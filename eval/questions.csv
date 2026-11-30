@@ -54,7 +54,7 @@ SELECT f.division_name, f.e AS enrollment_2015, l.e AS enrollment_latest,
 FROM first_year AS f INNER JOIN last_year AS l ON l.leaid = f.leaid
 ORDER BY pct_change ASC
 LIMIT 5",answer
-q009,Which divisions are growing the fastest?,g04,ambiguous,dev,"WITH first_year AS (
+q009,Which school divisions have the fastest-growing enrollment (number of students)?,g04,ambiguous,dev,"WITH first_year AS (
   SELECT leaid, division_name, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = 2015
 ),
 last_year AS (
@@ -65,7 +65,7 @@ SELECT f.division_name, f.e AS enrollment_2015, l.e AS enrollment_latest,
 FROM first_year AS f INNER JOIN last_year AS l ON l.leaid = f.leaid
 ORDER BY pct_change DESC
 LIMIT 5",answer
-q010,What are the five fastest-growing school districts in Virginia?,g04,ambiguous,dev,"WITH first_year AS (
+q010,What are the five school districts in Virginia whose student enrollment is growing the fastest?,g04,ambiguous,dev,"WITH first_year AS (
   SELECT leaid, division_name, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = 2015
 ),
 last_year AS (
@@ -227,3 +227,46 @@ q043,What will Virginia public school enrollment be in 2030?,o06,out of scope,te
 q044,What was Maryland's total public school enrollment in 2024?,o07,out of scope,dev,,decline
 q045,How many students are English language learners in Virginia?,o08,out of scope,dev,,decline
 q046,How many Title I schools were there in 2023?,o09,edge case,test,,decline
+q047,Which school district showed the largest increase in number of students from 2015?,g18,ranking,dev,"WITH first_year AS (
+  SELECT leaid, division_name, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = 2015
+),
+last_year AS (
+  SELECT leaid, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = (SELECT MAX(school_year) FROM gold.division_year_enrollment)
+)
+SELECT f.division_name, f.e AS enrollment_2015, l.e AS enrollment_latest, l.e - f.e AS change
+FROM first_year AS f INNER JOIN last_year AS l ON l.leaid = f.leaid
+ORDER BY change DESC
+LIMIT 1",answer
+q048,Which division gained the most students since 2015?,g18,ranking,dev,"WITH first_year AS (
+  SELECT leaid, division_name, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = 2015
+),
+last_year AS (
+  SELECT leaid, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = (SELECT MAX(school_year) FROM gold.division_year_enrollment)
+)
+SELECT f.division_name, f.e AS enrollment_2015, l.e AS enrollment_latest, l.e - f.e AS change
+FROM first_year AS f INNER JOIN last_year AS l ON l.leaid = f.leaid
+ORDER BY change DESC
+LIMIT 1",answer
+q049,Which school district showed the largest decline in number of students from 2015?,g19,ranking,test,"WITH first_year AS (
+  SELECT leaid, division_name, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = 2015
+),
+last_year AS (
+  SELECT leaid, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = (SELECT MAX(school_year) FROM gold.division_year_enrollment)
+)
+SELECT f.division_name, f.e AS enrollment_2015, l.e AS enrollment_latest, l.e - f.e AS change
+FROM first_year AS f INNER JOIN last_year AS l ON l.leaid = f.leaid
+ORDER BY change ASC
+LIMIT 1",answer
+q050,Which division lost the most students since 2015?,g19,ranking,test,"WITH first_year AS (
+  SELECT leaid, division_name, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = 2015
+),
+last_year AS (
+  SELECT leaid, total_enrollment AS e FROM gold.division_year_enrollment WHERE school_year = (SELECT MAX(school_year) FROM gold.division_year_enrollment)
+)
+SELECT f.division_name, f.e AS enrollment_2015, l.e AS enrollment_latest, l.e - f.e AS change
+FROM first_year AS f INNER JOIN last_year AS l ON l.leaid = f.leaid
+ORDER BY change ASC
+LIMIT 1",answer
+q051,Is Virginia school enrollment growing or shrinking in the latest year compared to the previous year?,g13,derived measure,test,"SELECT school_year, total_enrollment, change_from_prior_year, pct_change_from_prior_year
+FROM gold.state_year_enrollment
+WHERE school_year = (SELECT MAX(school_year) FROM gold.state_year_enrollment)",answer

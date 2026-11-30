@@ -22,17 +22,17 @@ SELECT school_year, total_enrollment FROM gold.state_year_enrollment ORDER BY sc
 Result today (10 rows, first 8 shown):
 
 | school_year | total_enrollment |
-|---|---|
-| 2015 | 1283548 |
-| 2016 | 1286853 |
-| 2017 | 1291462 |
-| 2018 | 1289367 |
-| 2019 | 1296941 |
-| 2020 | 1251627 |
-| 2021 | 1244624 |
-| 2022 | 1260351 |
+| ----------- | ---------------- |
+| 2015        | 1283548          |
+| 2016        | 1286853          |
+| 2017        | 1291462          |
+| 2018        | 1289367          |
+| 2019        | 1296941          |
+| 2020        | 1251627          |
+| 2021        | 1244624          |
+| 2022        | 1260351          |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g02: ranking (dev, expected: answer)
 
@@ -57,15 +57,15 @@ LIMIT 5
 
 Result today (5 rows):
 
-| division_name | enrollment_2015 | enrollment_latest | change |
-|---|---|---|---|
-| Loudoun County Public Schools | 76202 | 81486 | 5284 |
-| Chesterfield County Public Schools | 59659 | 64194 | 4535 |
-| Stafford County Public Schools | 27841 | 31812 | 3971 |
-| Arlington County Public Schools | 25364 | 27950 | 2586 |
-| Prince William County Public Schools | 87793 | 90242 | 2449 |
+| division_name                        | enrollment_2015 | enrollment_latest | change |
+| ------------------------------------ | --------------- | ----------------- | ------ |
+| Loudoun County Public Schools        | 76202           | 81486             | 5284   |
+| Chesterfield County Public Schools   | 59659           | 64194             | 4535   |
+| Stafford County Public Schools       | 27841           | 31812             | 3971   |
+| Arlington County Public Schools      | 25364           | 27950             | 2586   |
+| Prince William County Public Schools | 87793           | 90242             | 2449   |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: Add this too - which school district showed largest increase in number of students from 2015
 
 ## g03: ranking (test, expected: answer)
 
@@ -90,15 +90,15 @@ LIMIT 5
 
 Result today (5 rows):
 
-| division_name | enrollment_2015 | enrollment_latest | pct_change |
-|---|---|---|---|
-| King and Queen County Public Schools | 878 | 611 | -30.41 |
-| Mathews County Public Schools | 1106 | 790 | -28.57 |
-| Charles City County Public Schools | 719 | 523 | -27.26 |
-| Essex County Public Schools | 1489 | 1092 | -26.66 |
-| Nelson County Public Schools | 1959 | 1492 | -23.84 |
+| division_name                        | enrollment_2015 | enrollment_latest | pct_change |
+| ------------------------------------ | --------------- | ----------------- | ---------- |
+| King and Queen County Public Schools | 878             | 611               | -30.41     |
+| Mathews County Public Schools        | 1106            | 790               | -28.57     |
+| Charles City County Public Schools   | 719             | 523               | -27.26     |
+| Essex County Public Schools          | 1489            | 1092              | -26.66     |
+| Nelson County Public Schools         | 1959            | 1492              | -23.84     |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: which school district showed largest decline in number of students from 2015
 
 ## g04: ambiguous (dev, expected: answer)
 
@@ -123,15 +123,15 @@ LIMIT 5
 
 Result today (5 rows):
 
-| division_name | enrollment_2015 | enrollment_latest | pct_change |
-|---|---|---|---|
-| Radford City Public Schools | 1661 | 3321 | 99.94 |
-| Giles County Public Schools | 2408 | 3575 | 48.46 |
-| Alleghany Highlands Public Schools | 2238 | 2804 | 25.29 |
-| New Kent County Public Schools | 3042 | 3572 | 17.42 |
-| Stafford County Public Schools | 27841 | 31812 | 14.26 |
+| division_name                      | enrollment_2015 | enrollment_latest | pct_change |
+| ---------------------------------- | --------------- | ----------------- | ---------- |
+| Radford City Public Schools        | 1661            | 3321              | 99.94      |
+| Giles County Public Schools        | 2408            | 3575              | 48.46      |
+| Alleghany Highlands Public Schools | 2238            | 2804              | 25.29      |
+| New Kent County Public Schools     | 3042            | 3572              | 17.42      |
+| Stafford County Public Schools     | 27841           | 31812             | 14.26      |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: What is growing here? Size or performance? Make it clear
 
 ## g05: comparison (dev, expected: answer)
 
@@ -151,18 +151,18 @@ ORDER BY division_name, school_year
 
 Result today (24 rows, first 8 shown):
 
-| division_name | school_year | total_enrollment |
-|---|---|---|
-| Arlington County Public Schools | 2019 | 28151 |
-| Arlington County Public Schools | 2020 | 26831 |
-| Arlington County Public Schools | 2021 | 27027 |
-| Arlington County Public Schools | 2022 | 27562 |
-| Arlington County Public Schools | 2023 | 27508 |
-| Arlington County Public Schools | 2024 | 27950 |
-| Fairfax County Public Schools | 2019 | 188887 |
-| Fairfax County Public Schools | 2020 | 180028 |
+| division_name                   | school_year | total_enrollment |
+| ------------------------------- | ----------- | ---------------- |
+| Arlington County Public Schools | 2019        | 28151            |
+| Arlington County Public Schools | 2020        | 26831            |
+| Arlington County Public Schools | 2021        | 27027            |
+| Arlington County Public Schools | 2022        | 27562            |
+| Arlington County Public Schools | 2023        | 27508            |
+| Arlington County Public Schools | 2024        | 27950            |
+| Fairfax County Public Schools   | 2019        | 188887           |
+| Fairfax County Public Schools   | 2020        | 180028           |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g06: trend (test, expected: answer)
 
@@ -178,17 +178,17 @@ SELECT school_year, kindergarten_enrollment FROM gold.state_year_enrollment ORDE
 Result today (10 rows, first 8 shown):
 
 | school_year | kindergarten_enrollment |
-|---|---|
-| 2015 | 90942 |
-| 2016 | 90672 |
-| 2017 | 91002 |
-| 2018 | 91017 |
-| 2019 | 92359 |
-| 2020 | 80542 |
-| 2021 | 86656 |
-| 2022 | 86364 |
+| ----------- | ----------------------- |
+| 2015        | 90942                   |
+| 2016        | 90672                   |
+| 2017        | 91002                   |
+| 2018        | 91017                   |
+| 2019        | 92359                   |
+| 2020        | 80542                   |
+| 2021        | 86656                   |
+| 2022        | 86364                   |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g07: derived measure (dev, expected: answer)
 
@@ -207,18 +207,18 @@ ORDER BY school_year, race_code
 
 Result today (79 rows, first 8 shown):
 
-| school_year | race | enrollment | pct_of_division_enrollment |
-|---|---|---|---|
-| 2015 | White | 74168 | 39.92 |
-| 2015 | Black | 19017 | 10.23 |
-| 2015 | Hispanic | 45959 | 24.73 |
-| 2015 | Asian | 36271 | 19.52 |
-| 2015 | American Indian or Alaska Native | 495 | 0.27 |
-| 2015 | Native Hawaiian or other Pacific Islander | 247 | 0.13 |
-| 2015 | Two or more races | 9650 | 5.19 |
-| 2016 | White | 73634 | 39.28 |
+| school_year | race                                      | enrollment | pct_of_division_enrollment |
+| ----------- | ----------------------------------------- | ---------- | -------------------------- |
+| 2015        | White                                     | 74168      | 39.92                      |
+| 2015        | Black                                     | 19017      | 10.23                      |
+| 2015        | Hispanic                                  | 45959      | 24.73                      |
+| 2015        | Asian                                     | 36271      | 19.52                      |
+| 2015        | American Indian or Alaska Native          | 495        | 0.27                       |
+| 2015        | Native Hawaiian or other Pacific Islander | 247        | 0.13                       |
+| 2015        | Two or more races                         | 9650       | 5.19                       |
+| 2016        | White                                     | 73634      | 39.28                      |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g08: lookup (dev, expected: answer)
 
@@ -237,18 +237,18 @@ ORDER BY title_i_schools DESC
 
 Result today (12 rows, first 8 shown):
 
-| locale | title_i_schools |
-|---|---|
-| Suburb, large | 168 |
-| Rural, distant | 156 |
-| City, midsize | 132 |
-| Rural, fringe | 99 |
-| Town, distant | 54 |
-| City, small | 47 |
-| Rural, remote | 26 |
-| Suburb, small | 24 |
+| locale         | title_i_schools |
+| -------------- | --------------- |
+| Suburb, large  | 168             |
+| Rural, distant | 156             |
+| City, midsize  | 132             |
+| Rural, fringe  | 99              |
+| Town, distant  | 54              |
+| City, small    | 47              |
+| Rural, remote  | 26              |
+| Suburb, small  | 24              |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g09: derived measure (dev, expected: answer)
 
@@ -273,17 +273,17 @@ ORDER BY school_year
 Result today (10 rows, first 8 shown):
 
 | school_year | schools_opened | schools_closed |
-|---|---|---|
-| 2015 | 12 | 13 |
-| 2016 | 10 | 8 |
-| 2017 | 14 | 27 |
-| 2018 | 11 | 16 |
-| 2019 | 13 | 5 |
-| 2020 | 7 | 5 |
-| 2021 | 8 | 2 |
-| 2022 | 13 | 9 |
+| ----------- | -------------- | -------------- |
+| 2015        | 12             | 13             |
+| 2016        | 10             | 8              |
+| 2017        | 14             | 27             |
+| 2018        | 11             | 16             |
+| 2019        | 13             | 5              |
+| 2020        | 7              | 5              |
+| 2021        | 8              | 2              |
+| 2022        | 13             | 9              |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g10: edge case (test, expected: answer)
 
@@ -307,10 +307,10 @@ WHERE school_year = (SELECT MAX(school_year) FROM gold.school_year_profile)
 Result today (1 row):
 
 | charter_schools | charter_students | pct_of_state_enrollment |
-|---|---|---|
-| 7 | 1270 | 0.101 |
+| --------------- | ---------------- | ----------------------- |
+| 7               | 1270             | 0.101                   |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g11: lookup (dev, expected: answer)
 
@@ -329,11 +329,11 @@ LIMIT 1
 
 Result today (1 row):
 
-| division_name | total_enrollment |
-|---|---|
-| Fairfax County Public Schools | 179323 |
+| division_name                 | total_enrollment |
+| ----------------------------- | ---------------- |
+| Fairfax County Public Schools | 179323           |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g12: lookup (dev, expected: answer)
 
@@ -350,11 +350,11 @@ WHERE division_name = 'Loudoun County Public Schools' AND school_year = 2022
 
 Result today (1 row):
 
-| division_name | school_year | total_enrollment |
-|---|---|---|
-| Loudoun County Public Schools | 2022 | 81678 |
+| division_name                 | school_year | total_enrollment |
+| ----------------------------- | ----------- | ---------------- |
+| Loudoun County Public Schools | 2022        | 81678            |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g13: derived measure (test, expected: answer)
 
@@ -372,10 +372,10 @@ WHERE school_year = (SELECT MAX(school_year) FROM gold.state_year_enrollment)
 Result today (1 row):
 
 | school_year | total_enrollment | change_from_prior_year | pct_change_from_prior_year |
-|---|---|---|---|
-| 2024 | 1257315 | -1537 | -0.12 |
+| ----------- | ---------------- | ---------------------- | -------------------------- |
+| 2024        | 1257315          | -1537                  | -0.12                      |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: add: Is Virginia school enrollment growing or shrinking latest year copared to previous year?
 
 ## g14: derived measure (dev, expected: answer)
 
@@ -400,10 +400,10 @@ FROM top5
 Result today (1 row):
 
 | top5_students | all_division_students | pct_of_division_students |
-|---|---|---|
-| 479976 | 1257250 | 38.18 |
+| ------------- | --------------------- | ------------------------ |
+| 479976        | 1257250               | 38.18                    |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g15: trend (test, expected: answer)
 
@@ -423,18 +423,18 @@ ORDER BY division_name
 
 Result today (14 rows, first 8 shown):
 
-| division_name |
-|---|
-| Brunswick County Public Schools |
-| Carroll County Public Schools |
-| Dickenson County Public Schools |
-| Floyd County Public Schools |
-| Franklin County Public Schools |
-| Greene County Public Schools |
+| division_name                     |
+| --------------------------------- |
+| Brunswick County Public Schools   |
+| Carroll County Public Schools     |
+| Dickenson County Public Schools   |
+| Floyd County Public Schools       |
+| Franklin County Public Schools    |
+| Greene County Public Schools      |
 | Greensville County Public Schools |
-| Henry County Public Schools |
+| Henry County Public Schools       |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g16: lookup (test, expected: answer)
 
@@ -454,11 +454,11 @@ LIMIT 1
 
 Result today (1 row):
 
-| grade | students |
-|---|---|
-| Grade 9 | 102537 |
+| grade   | students |
+| ------- | -------- |
+| Grade 9 | 102537   |
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: keep
 
 ## g17: ambiguous (dev, expected: ask to clarify)
 
@@ -467,7 +467,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **ask to clarify**. Why: Richmond City and Richmond County are different school divisions, so the question needs a clarification.
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: ask to clarify
 
 ## o01: out of scope (dev, expected: decline)
 
@@ -475,7 +475,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Test scores are not in the data (left out on purpose).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o02: out of scope (test, expected: decline)
 
@@ -483,7 +483,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Budgets and spending are not in the data (left out on purpose).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o03: out of scope (test, expected: decline)
 
@@ -491,7 +491,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Staffing and salaries are not in the data (left out on purpose).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o04: out of scope (dev, expected: decline)
 
@@ -499,7 +499,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Staffing is not in the data (left out on purpose).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o05: out of scope (dev, expected: decline)
 
@@ -507,7 +507,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Graduation rates are not in the data (only enrollment and school directory are loaded).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o06: out of scope (test, expected: decline)
 
@@ -515,7 +515,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: The data is history only. No forecasts are produced.
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o07: out of scope (dev, expected: decline)
 
@@ -523,7 +523,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Only Virginia is loaded so far.
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o08: out of scope (dev, expected: decline)
 
@@ -531,7 +531,7 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: English learner counts are not loaded (only enrollment by grade and race).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
 ## o09: edge case (test, expected: decline)
 
@@ -539,5 +539,19 @@ Your review: keep / reword / drop / move split ____  Notes: ____
 
 No gold SQL. Correct behavior: **decline**. Why: Title I fields are empty after the 2021-22 school year (school year 2021 is the last with data).
 
-Your review: keep / reword / drop / move split ____  Notes: ____
+Your review: (no note, kept as is)
 
+Add few more questions - 1. Questions about enrolment in provate schools 2. Questions about enrolment in Transitional Kindergarten/Pre-K 3. Like how many high schools in Fairfax county? So make questions which answer elementary, middle, high school data too. 4. Top performing high schools/middleschool/elementary school in Loudon county type questions.
+Teacher to student ratio data and other important data must be included.
+
+## Review outcome (2026-11-30)
+
+Changes made to `eval/questions.csv` after this review (see decision D-019):
+
+- g04 reworded (q009, q010) so it is clear that "growing" means number of students, not performance.
+- New g18 (dev): q047, q048, the single division with the largest increase in students since 2015.
+- New g19 (test): q049, q050, the single division with the largest decline in students since 2015.
+- g13 gained a phrasing (q051): "growing or shrinking" in the latest year compared with the previous year.
+- All other groups kept as they were. g17 stays "ask to clarify".
+
+The gold SQL for g18 and g19 has not yet been run live (the CLI login had expired). Run `eval/validate_questions.py --live` after logging in again.

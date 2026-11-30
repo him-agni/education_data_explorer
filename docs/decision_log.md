@@ -86,3 +86,11 @@ Race enrollment (grade 99 split by race, 173,805 rows) is pulled, loaded and cle
 - Gold SQL uses the documented defaults (growth means percent change; "since 2015" compares 2015 with the latest year; Title I questions use 2021, the last year with data). It does not claim to be the true answer, for example Radford City tops the percent-growth ranking because of an unexplained 2020 jump.
 - `eval/validate_questions.py` enforces the structure (unit-tested) and, with `--live`, runs every gold SQL.
 - The questions are a draft for the project owner's review before Genie is built.
+
+## D-019: Benchmark changes after the owner's review (2026-11-30)
+The project owner reviewed all 26 groups. Everything was kept except:
+- g04 ("fastest-growing") was ambiguous between size and performance. Reworded so it says enrollment / number of students. The remaining choice (percent change, not headcount) is still the documented default.
+- Added g18 (dev, 2 phrasings): single division with the largest headcount increase since 2015.
+- Added g19 (test, 2 phrasings): single division with the largest headcount decline since 2015.
+- Added one phrasing to g13 ("growing or shrinking" latest year vs previous year).
+Result: 51 questions in 28 groups (18 answerable groups with gold SQL, 1 clarify, 9 declines); 32 dev, 19 test (37%). Phrasings of one question still share a split. The live run of the new gold SQL is pending a Databricks re-login.
