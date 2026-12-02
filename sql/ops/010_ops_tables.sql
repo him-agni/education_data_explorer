@@ -49,3 +49,14 @@ CREATE TABLE IF NOT EXISTS ops.app_events (
   error STRING COMMENT 'Error text when Genie failed or timed out'
 )
 COMMENT 'What people asked the app and how it went: one row per question, feedback click or blocked question. Written by the app service principal.';
+
+CREATE TABLE IF NOT EXISTS ops.bronze_loads (
+  file STRING COMMENT 'Raw file, relative to the raw root, for example ccd/enrollment/fips=51/year=2022/part.jsonl',
+  dataset STRING COMMENT 'Pull dataset: directory, district_directory, enrollment or enrollment_race',
+  sha256 STRING COMMENT 'Checksum of the file content that bronze now holds (from the pull manifest)',
+  rows BIGINT COMMENT 'Rows in that file (from the pull manifest)',
+  action STRING COMMENT 'loaded (first load), reloaded (the source revised the file), recorded (already in bronze when the ledger started)',
+  run_id STRING COMMENT 'Job run that did it; joins to ops.run_log',
+  loaded_at TIMESTAMP COMMENT 'When it happened'
+)
+COMMENT 'Ledger of raw files loaded into bronze, with checksums. A re-pulled file whose checksum differs is reloaded (D-029).';

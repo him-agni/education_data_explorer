@@ -1,0 +1,116 @@
+"""Keep bronze in step with the raw files when the source revises them (D-029).
+
+COPY INTO remembers files by path, so a raw file that is re-pulled with new content under the same name is
+skipped. The ledger (ops.bronze_loads) records the checksum of every file loaded into bronze. Each bronze run
+compares the manifest with the ledger and classifies every raw file:
+
+    new         not in the ledger and not in bronze: the normal COPY INTO loads it
+    unchanged   ledger checksum equals the manifest checksum: nothing to do
+    revised     ledger checksum differs, or the file's bronze rows differ from the manifest: delete the file's
+                bronze rows and force-reload that one file
+    bootstrap   in bronze but not yet in the ledger (loaded before the ledger existed), and its bronze row
+                count equals the manifest: record it once as loaded
+
+The planning functions are pure and unit-tested; run_step.py executes the plan.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+LEDGER_TABLE = "ops.bronze_loads"
+
+
+@dataclass
+class LoadPlan:
+    new: list[str] = field(default_factory=list)
+    unchanged: list[str] = field(default_factory=list)
+    revised: list[str] = field(default_factory=list)
+    bootstrap: list[str] = field(default_factory=list)
+
+
+def manifest_files(manifest: dict) -> dict[str, dict]:
+    """Relative file path -> {dataset, sha256, rows} for every file the manifest says exists."""
+    return {
+        entry["file"]: {"dataset": entry["dataset"], "sha256": entry["sha256"], "rows": int(entry["rows"])}
+        for entry in manifest["files"].values()
+        if entry.get("file")
+    }
+
+
+def plan_loads(files: dict[str, dict], ledger: dict[str, str], bronze_rows: dict[str, int]) -> LoadPlan:
+    """Classify each manifest file.
+
+    ledger: path -> last loaded sha256. bronze_rows: path -> rows now in bronze.
+    """
+    plan = LoadPlan()
+    for path in sorted(files):
+        info = files[path]
+        if path in ledger:
+            target = plan.unchanged if ledger[path] == info["sha256"] else plan.revised
+        elif path not in bronze_rows:
+            target = plan.new
+        elif bronze_rows[path] == info["rows"]:
+            target = plan.bootstrap
+        else:
+            target = plan.revised  # loaded before the ledger existed, and bronze no longer matches the file
+        target.append(path)
+    return plan
+
+
+def split_path(path: str) -> tuple[str, str]:
+    """Split a raw path into its dataset folder and the path inside it.
+
+    'ccd/enrollment/fips=51/year=2022/part.jsonl' -> ('ccd/enrollment/', 'fips=51/year=2022/part.jsonl')
+    """
+    parts = path.split("/")
+    if len(parts) < 3:
+        raise ValueError(f"unexpected raw file path: {path}")
+    return "/".join(parts[:2]) + "/", "/".join(parts[2:])
+
+
+def reload_statements(table: str, raw_root: str, path: str) -> list[str]:
+    """Delete one file's bronze rows, then load that file again even though COPY INTO has seen its path."""
+    folder, inner = split_path(path)
+    quoted = path.replace("'", "''")
+    return [
+        f"DELETE FROM {table} WHERE endswith(_source_file, '/urban/{quoted}')",
+        f"""COPY INTO {table}
+FROM (
+  SELECT *, _metadata.file_path AS _source_file, current_timestamp() AS _ingested_at
+  FROM '{raw_root.rstrip("/")}/{folder}'
+)
+FILEFORMAT = JSON
+FILES = ('{inner}')
+FORMAT_OPTIONS ('primitivesAsString' = 'true')
+COPY_OPTIONS ('force' = 'true', 'mergeSchema' = 'true')""",
+    ]
+
+
+def ledger_rows(plan: LoadPlan, files: dict[str, dict], run_id: str, loaded_at) -> list[dict]:
+    """Ledger entries to add for this run (new, revised and bootstrap files; unchanged files add nothing)."""
+    rows = []
+    for action, paths in (("loaded", plan.new), ("reloaded", plan.revised), ("recorded", plan.bootstrap)):
+        for path in paths:
+            rows.append(
+                {
+                    "file": path,
+                    "dataset": files[path]["dataset"],
+                    "sha256": files[path]["sha256"],
+                    "rows": files[path]["rows"],
+                    "action": action,
+                    "run_id": run_id,
+                    "loaded_at": loaded_at,
+                }
+            )
+    return rows
+
+
+def mismatched_files(files: dict[str, dict], ledger: dict[str, str]) -> list[str]:
+    """Manifest files whose loaded checksum (per the ledger) is missing or different. Used by the DQ rule."""
+    return sorted(path for path, info in files.items() if ledger.get(path) != info["sha256"])
+
+
+def ledger_query(table: str) -> str:
+    """Latest checksum per file from the ledger."""
+    return f"SELECT file, max_by(sha256, loaded_at) FROM {table} GROUP BY file"

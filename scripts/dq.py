@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import bronze_ledger
 import check_bronze
 import check_gold
 import check_silver
@@ -106,6 +107,26 @@ def bronze_rules(prefix: str, manifest: dict) -> list[Rule]:
                 measure,
             )
         )
+
+    ledger = qualify(bronze_ledger.LEDGER_TABLE, prefix)
+
+    def ledger_measure(query: Query):
+        files = bronze_ledger.manifest_files(manifest)
+        loaded = {path: sha for path, sha in query(bronze_ledger.ledger_query(ledger))}
+        stale = bronze_ledger.mismatched_files(files, loaded)
+        if stale:
+            return float(len(stale)), "loaded checksum differs from the manifest: " + "; ".join(stale[:5])
+        return 0.0, f"all {len(files)} files loaded with the manifest's checksum"
+
+    rules.append(
+        Rule(
+            "bronze.checksums_match_manifest",
+            "bronze",
+            ledger,
+            "Every manifest file is in bronze with the same content (files whose checksum differs)",
+            ledger_measure,
+        )
+    )
     return rules
 
 

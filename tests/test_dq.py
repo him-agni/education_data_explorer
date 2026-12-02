@@ -16,12 +16,14 @@ MANIFEST = {
             "dataset": "directory",
             "file": "ccd/directory/fips=51/year=2015/part.jsonl",
             "rows": 3,
+            "sha256": "aaa",
             "fetched_at": "2026-11-25T13:59:29+00:00",
         },
         "enrollment/fips=51/year=2015": {
             "dataset": "enrollment",
             "file": "ccd/enrollment/fips=51/year=2015/part.jsonl",
             "rows": 5,
+            "sha256": "bbb",
             "fetched_at": "2026-11-26T01:00:00+00:00",
         },
         "directory/fips=51/year=2025": {"dataset": "directory", "file": None, "rows": 0, "fetched_at": None},
@@ -76,7 +78,7 @@ def test_rule_ids_are_unique_and_named_by_layer():
 
 
 def test_rule_counts_per_layer():
-    assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 4
+    assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 5
     assert len(dq.build_rules("silver")) == 24
     assert len(dq.build_rules("gold", years=[2015])) == 19
 

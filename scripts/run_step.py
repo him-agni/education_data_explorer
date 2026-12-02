@@ -29,6 +29,7 @@ except NameError:
     SCRIPTS = pathlib.Path(sys.argv[0]).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
+import bronze_ledger  # noqa: E402
 import check_bronze  # noqa: E402
 import check_gold  # noqa: E402
 import check_silver  # noqa: E402
@@ -102,6 +103,28 @@ def main(argv: list[str] | None = None) -> int:
             total += int(rows[0][0])
         return total
 
+    def ledger_state() -> dict[str, str]:
+        sql = bronze_ledger.ledger_query(run_sql.redirect(bronze_ledger.LEDGER_TABLE, prefix))
+        return {path: sha for path, sha in run_sql.query_rows(client, warehouse_id, args.catalog, sql)}
+
+    def bronze_file_rows() -> dict[str, int]:
+        found: dict[str, int] = {}
+        for table in BRONZE_TABLES:
+            try:
+                rows = run_sql.query_rows(
+                    client,
+                    warehouse_id,
+                    args.catalog,
+                    f"SELECT _source_file, COUNT(*) FROM {run_sql.redirect(table, prefix)} "
+                    "GROUP BY _source_file",
+                )
+            except run_sql.SqlError:
+                continue  # first run: the table does not exist yet
+            for source, count in rows:
+                key = check_bronze.relative_file_key(source)
+                found[key] = found.get(key, 0) + int(count)
+        return found
+
     ops_log.ensure_ops_tables(client, warehouse_id, args.catalog, repo_root, prefix)
     started = datetime.now(timezone.utc).replace(tzinfo=None)
     row = {
@@ -125,8 +148,34 @@ def main(argv: list[str] | None = None) -> int:
         else:
             row["rows_in"] = count(SILVER_TABLES)
 
+        if args.step == "bronze":  # decide before loading which raw files are new, unchanged or revised
+            files = bronze_ledger.manifest_files(manifest)
+            plan = bronze_ledger.plan_loads(files, ledger_state(), bronze_file_rows())
+            print(
+                f"raw files: {len(plan.new)} new, {len(plan.unchanged)} unchanged, "
+                f"{len(plan.revised)} revised, "
+                f"{len(plan.bootstrap)} already in bronze (recorded once)"
+            )
+
         for path in sql_files(repo_root, args.step):
             run_sql.run_file(client, warehouse_id, args.catalog, path, variables, prefix)
+
+        if args.step == "bronze":
+            table_for = {dataset: table for table, dataset in check_bronze.TABLES.items()}
+            for path in plan.revised:  # COPY INTO skipped these (same path): replace their rows
+                table = run_sql.redirect(table_for[files[path]["dataset"]], prefix)
+                for statement in bronze_ledger.reload_statements(table, raw_root, path):
+                    execute(statement)
+                print(f"reloaded revised file {path} into {table}")
+            entries = bronze_ledger.ledger_rows(
+                plan, files, run_id, datetime.now(timezone.utc).replace(tzinfo=None)
+            )
+            if entries:
+                execute(
+                    ops_log.insert_statement(
+                        run_sql.redirect(bronze_ledger.LEDGER_TABLE, prefix), list(entries[0]), entries
+                    )
+                )
 
         if args.step == "bronze":
             labels = comment_bronze.load_labels(repo_root / "docs" / "codebook" / "api-variables.json")
