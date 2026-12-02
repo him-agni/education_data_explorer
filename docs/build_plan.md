@@ -1,6 +1,22 @@
 # Education Data Explorer: Final Build Plan
 
-Written for: Himani (project owner and sole builder). Nothing has been built yet. The repo folder `c:\dev\education_data_explorer` is empty and is not yet a git repo.
+Written for: Himani (project owner and sole builder). Approved and started on 2026-11-23.
+
+This file is the plan. For current status, open items and the next step, see [`docs/handoff.md`](handoff.md). Where the build changed the plan, the change is noted inline as **Update** and points to the decision in [`docs/decision_log.md`](decision_log.md).
+
+## Status (updated 2026-12-02)
+
+| Phase | Status |
+|---|---|
+| 0. Setup and feasibility | Done 2026-11-23. All 5 checks passed, so no Genie fallback is needed. |
+| 1. Pull data | Done 2026-11-25. 40 raw files and 323,523 rows (Virginia 2015-2024). |
+| 2. Bronze | Done 2026-11-25. 4 tables, 40 of 40 files match the manifest. |
+| 3. Silver | Done 2026-11-25. Bronze = silver + quarantine for all 4 sources. Rules proved with injected bad rows. |
+| 4. Gold and benchmark | Done 2026-12-02. 6 gold tables. Owner reviewed the benchmark 2026-11-30 (51 questions). All 18 gold SQL queries verified live. |
+| 5. Data quality and orchestration | **Next.** Not started. |
+| 6-10 | Not started. |
+
+Pace: Phases 0-4 took about 3 working days against the 4 weeks the plan allowed, so the build is ahead of the timeline below.
 
 ## Context
 
@@ -10,13 +26,13 @@ Build a pipeline and natural-language interface over public school data from the
 
 | Topic | Decision |
 |---|---|
-| Workspace | Free Edition account exists. Nothing built yet (no schemas, Volume or CLI login). |
+| Workspace | Free Edition account exists. **Update:** catalog `workspace`, with schemas `bronze`, `silver`, `gold`, `ops` and Volume `bronze.raw`, created 2026-11-23. |
 | Working style | Step by step. I do one phase, then stop for your review before the next. |
-| Years | 2015 to the latest year with real Virginia data, confirmed in Phase 1. |
+| Years | 2015 to the latest year with real Virginia data, confirmed in Phase 1. **Update:** 2015-2024 (D-001). |
 | Multi-state | State-ready design. Tables carry `state_fips` and `state_name`. The pull script and job take a list of states. Only 51 is loaded in v1. |
-| GitHub | You create the private repo and give me the URL. I run only local git commands, each after your approval. |
-| Genie fallback | Decided after Phase 0 results. |
-| Seed questions | The 9 seed bullets in the source plan, plus phrasings and 6 more base questions I propose for your review. |
+| GitHub | You create the private repo and give me the URL. I run only local git commands, each after your approval. **Update:** repo is `github.com/him-agni/education_data_explorer`. |
+| Genie fallback | Decided after Phase 0 results. **Update:** not needed, all checks passed. |
+| Seed questions | The 9 seed bullets in the source plan, plus phrasings and 6 more base questions I propose for your review. **Update:** after your review, 51 questions in 28 groups (D-018, D-019). |
 | Pace | 10-12 hours a week, about 6-8 weeks. The calendar is in the Timeline section. |
 | Portfolio | README and evaluation report, demo video script, Substack/LinkedIn draft, resume bullets and a one-page case study. |
 | Plan delivery | This plan file, copied to `docs/build_plan.md` once you approve and the build begins. |
@@ -27,7 +43,7 @@ Build a pipeline and natural-language interface over public school data from the
   - Race enrollment and the `division_year_demographics` gold table. A benchmark question depends on them.
   - The Genie API eval harness (`eval/run_eval.py`). It gives the latency metric and lets us test out-of-scope refusals at scale.
 - **After v1.0.0:**
-  - The district directory table. The school directory should already carry division names, so this is not needed yet.
+  - The district directory table. The school directory should already carry division names, so this is not needed yet. **Update:** it was pulled in v1 after all (D-012). It is the only source with agency type, which is needed to count divisions correctly.
   - Lakeflow pipeline expectations. The SQL assertions already meet every quality rule, so expectations are a learning exercise. I'd add them as a v1.1 note.
 
 If you disagree with either, say so at the approval prompt.
@@ -49,6 +65,16 @@ Still unverified, so Phase 0 and Phase 1 must settle them. I have not assumed an
 6. The latest year with real Virginia data.
 7. Your catalog name, LinkedIn verification status, and whether the CLI is logged in.
 8. The email for job-failure alerts. I will ask for it in Phase 5.
+
+**Update (2026-11-25): how each item was settled**
+1. The `grade-{n}` path is valid. 99 is the all-grades total. Pre-K is spelled `grade-pk`. All codes are requested (D-008, data dictionary).
+2. Yes. `year` is the fall of the school year, so 2019 means 2019-20.
+3. The codes are -1, -2 and -3, but none appear in the Virginia data. Urban returns JSON `null`, which silver records as `missing`.
+4. Title I is filled for 2015-2021 and empty for 2022-2024. The question is kept, limited to 2015-2021 (D-004).
+5. `ncessch` is a 12-character string, and Virginia IDs cannot lose a leading zero. A padding function is kept and tested for other states.
+6. The latest year is 2024 (D-001).
+7. The catalog is `workspace` and the CLI works, but its login expires. LinkedIn verification is still pending.
+8. Still open. I will ask for it in Phase 5.
 
 ## Repo layout (as in the source plan, plus state parameterization)
 
@@ -136,6 +162,8 @@ Naming: one catalog, schemas `bronze`, `silver`, `gold`, `ops`. Plain-word table
 - Demo video script (shot list for the 3-minute video, which you record), Substack/LinkedIn draft, resume bullets, and a one-page case study.
 
 ## Timeline (10-12 hours/week, starting after approval)
+
+This is the original estimate. Actual progress is in the Status table at the top.
 
 | Weeks | Work |
 |---|---|

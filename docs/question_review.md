@@ -554,4 +554,4 @@ Changes made to `eval/questions.csv` after this review (see decision D-019):
 - g13 gained a phrasing (q051): "growing or shrinking" in the latest year compared with the previous year.
 - All other groups kept as they were. g17 stays "ask to clarify".
 
-The gold SQL for g18 and g19 has not yet been run live (the CLI login had expired). Run `eval/validate_questions.py --live` after logging in again.
+The gold SQL for g18 and g19 ran live on 2026-12-02 (`eval/validate_questions.py --live`, all 18 queries OK). g18 returns Loudoun County Public Schools (76,202 to 81,486, +5,284). g19 returns Fairfax County Public Schools (185,807 to 179,323, -6,484).

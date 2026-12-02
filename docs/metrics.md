@@ -69,7 +69,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Metric | Value | How measured |
 |---|---|---|
 | Questions | 51 in 28 groups (after owner review, D-019) | `eval/validate_questions.py` |
-| Answerable base questions with gold SQL | 18 (16 verified live on 2026-11-25; the 2 added in D-019 are pending a live run) | `eval/validate_questions.py --live` |
+| Answerable base questions with gold SQL | 18, all verified live (16 on 2026-11-25, g18 and g19 on 2026-12-02) | `eval/validate_questions.py --live` |
 | Tables joined per gold SQL | 17 of 18 gold SQL queries use 1 gold table and 1 uses 2 (the charter share question); a raw-table equivalent has not been measured | Count of `gold.` table names in each distinct gold SQL in `eval/questions.csv` |
 | Split | 32 dev rows, 19 test rows (37%), phrasings of a question always in the same split | `eval/validate_questions.py` |
 | Genie accuracy | not measured yet (no Genie space exists) | |

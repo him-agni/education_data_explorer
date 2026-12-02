@@ -94,3 +94,4 @@ The project owner reviewed all 26 groups. Everything was kept except:
 - Added g19 (test, 2 phrasings): single division with the largest headcount decline since 2015.
 - Added one phrasing to g13 ("growing or shrinking" latest year vs previous year).
 Result: 51 questions in 28 groups (18 answerable groups with gold SQL, 1 clarify, 9 declines); 32 dev, 19 test (37%). Phrasings of one question still share a split. The live run of the new gold SQL is pending a Databricks re-login.
+Update (2026-12-02): `eval/validate_questions.py --live` passed for all 18 gold SQL queries. g18 returns Loudoun County (+5,284 students, 2015 to 2024) and g19 returns Fairfax County (-6,484).
