@@ -1,0 +1,18 @@
+{
+  "title": "Virginia School Enrollment Explorer",
+  "description": "Ask plain-English questions about Virginia public school enrollment, 2015-16 to 2024-25: statewide and division totals, grades, race and ethnicity, school openings and closings. Source: NCES Common Core of Data via the Urban Institute Education Data Portal.",
+  "tables": [
+    "gold.state_year_enrollment",
+    "gold.division_year_enrollment",
+    "gold.division_year_grade",
+    "gold.division_year_demographics",
+    "gold.school_year_profile",
+    "gold.school_openings_closings"
+  ],
+  "sample_questions": [
+    "Show pre-kindergarten enrollment by year for Arlington County.",
+    "What share of Prince William County students were Hispanic in each school year?",
+    "Which schools in Henrico County opened after 2018?",
+    "How many students did Virginia Beach have in each school year?"
+  ]
+}

@@ -1,0 +1,235 @@
+"""Define the Genie space in the repo and deploy it (genie/space.json, instructions.md, examples.sql).
+
+The space is found by its title, so there is no ID to keep: deploy updates it if it exists, else creates it.
+Sections can be switched on one at a time (for the Phase 7 tuning loop, which starts from comments only):
+    tables        always on: the six gold tables, described by their column comments
+    instructions  genie/instructions.md as text instructions
+    examples      genie/examples.sql as example question-and-SQL pairs
+    samples       sample questions shown to users
+
+Usage:
+    python scripts/genie_space.py check            # structure and benchmark-leak checks (no workspace)
+    python scripts/genie_space.py check --live     # also run every example SQL on the warehouse
+    python scripts/genie_space.py show             # print the payload that would be deployed
+    python scripts/genie_space.py deploy           # all sections
+    python scripts/genie_space.py deploy --sections tables          # baseline: comments only
+
+The leak check refuses any example or sample question that matches a benchmark question, and any example SQL
+that matches a benchmark gold SQL, after normalizing case, spacing and punctuation.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import pathlib
+import re
+import sys
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+GENIE_DIR = REPO / "genie"
+QUESTIONS_CSV = REPO / "eval" / "questions.csv"
+SECTIONS = ("tables", "instructions", "examples", "samples")
+QUESTION_MARK = re.compile(r"^--\s*question:\s*(.+?)\s*$", re.MULTILINE)
+TWO_PART_GOLD = re.compile(r"(?<![\w.`])gold\.")
+
+
+class SpaceError(Exception):
+    """The space definition is invalid or leaks benchmark content."""
+
+
+def parse_examples(text: str) -> list[tuple[str, str]]:
+    """Split examples.sql into (question, sql) pairs. Text before the first question is a header."""
+    matches = list(QUESTION_MARK.finditer(text))
+    pairs = []
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        body = "\n".join(
+            line
+            for line in text[match.end() : end].strip().splitlines()
+            if not line.lstrip().startswith("--")
+        ).strip()
+        sql = body.rstrip().rstrip(";").rstrip()
+        if not sql:
+            raise SpaceError(f"example has no SQL: {match.group(1)}")
+        pairs.append((match.group(1), sql))
+    return pairs
+
+
+def normalize(text: str) -> str:
+    """Lower case, letters and digits only, single spaces: for comparing questions and SQL."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def leak_problems(examples, samples, benchmark) -> list[str]:
+    """Problems when an example or sample repeats a benchmark question or an example repeats a gold SQL."""
+    questions = {normalize(row["question"]): row["id"] for row in benchmark}
+    gold_sqls = {normalize(row["gold_sql"]): row["group"] for row in benchmark if row.get("gold_sql")}
+    problems = []
+    for question, sql in examples:
+        if normalize(question) in questions:
+            problems.append(
+                f"example question repeats benchmark {questions[normalize(question)]}: {question}"
+            )
+        if normalize(sql) in gold_sqls:
+            problems.append(f"example SQL repeats the gold SQL of {gold_sqls[normalize(sql)]}: {question}")
+    for question in samples:
+        if normalize(question) in questions:
+            problems.append(f"sample question repeats benchmark {questions[normalize(question)]}: {question}")
+    return problems
+
+
+def qualify(sql: str, catalog: str) -> str:
+    """gold.x -> <catalog>.gold.x, so Genie needs no default catalog. Qualified names are left alone."""
+    return TWO_PART_GOLD.sub(f"{catalog}.gold.", sql)
+
+
+def stable_id(*parts: str) -> str:
+    """A 32-hex ID derived from the content, so redeploying unchanged content keeps the same IDs."""
+    return hashlib.md5("\x1f".join(parts).encode("utf-8")).hexdigest()
+
+
+def lines(text: str) -> list[str]:
+    """Genie stores text as a list of lines that keep their newline."""
+    return text.splitlines(keepends=True)
+
+
+def build_space(space: dict, instructions: str, examples, catalog: str, sections) -> dict:
+    """The serialized_space document (version 2) for the chosen sections."""
+    unknown = set(sections) - set(SECTIONS)
+    if unknown:
+        raise SpaceError(f"unknown sections: {sorted(unknown)}")
+    doc: dict = {
+        "version": 2,
+        "data_sources": {
+            "tables": [{"identifier": qualify(t, catalog)} for t in sorted(space["tables"])],
+        },
+    }
+    if "samples" in sections:
+        doc["config"] = {
+            "sample_questions": sorted(
+                ({"id": stable_id("sample", q), "question": [q]} for q in space["sample_questions"]),
+                key=lambda item: item["id"],
+            )
+        }
+    block: dict = {}
+    if "instructions" in sections:
+        block["text_instructions"] = [
+            {"id": stable_id("instructions"), "content": lines(instructions.strip())}
+        ]
+    if "examples" in sections:
+        block["example_question_sqls"] = sorted(
+            (
+                {"id": stable_id("example", q), "question": [q], "sql": lines(qualify(sql, catalog))}
+                for q, sql in examples
+            ),
+            key=lambda item: item["id"],
+        )
+    if block:
+        doc["instructions"] = block
+    return doc
+
+
+def load(catalog: str, sections) -> tuple[dict, dict, list]:
+    space = json.loads((GENIE_DIR / "space.json").read_text(encoding="utf-8"))
+    instructions = (GENIE_DIR / "instructions.md").read_text(encoding="utf-8")
+    examples = parse_examples((GENIE_DIR / "examples.sql").read_text(encoding="utf-8"))
+    return space, build_space(space, instructions, examples, catalog, sections), examples
+
+
+def find_space(client, title: str):
+    """The one space with this title, or None. More than one is an error (ambiguous)."""
+    found, token = [], None
+    while True:
+        page = client.genie.list_spaces(page_token=token)
+        found += [s for s in (page.spaces or []) if s.title == title]
+        token = page.next_page_token
+        if not token:
+            break
+    if len(found) > 1:
+        raise SpaceError(f"{len(found)} spaces are titled {title!r}; trash the extras")
+    return found[0] if found else None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check, show or deploy the Genie space.")
+    parser.add_argument("action", choices=["check", "show", "deploy"])
+    parser.add_argument(
+        "--sections", default=",".join(SECTIONS), help=f"comma list from {', '.join(SECTIONS)}"
+    )
+    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
+    parser.add_argument("--warehouse-id", default=None)
+    parser.add_argument("--live", action="store_true", help="check: also run each example SQL")
+    args = parser.parse_args(argv)
+    sections = [s.strip() for s in args.sections.split(",") if s.strip()]
+    if "tables" not in sections:
+        sections.insert(0, "tables")
+
+    try:
+        space, doc, examples = load(args.catalog, sections)
+        benchmark = list(csv.DictReader(QUESTIONS_CSV.open(encoding="utf-8")))
+        problems = leak_problems(examples, space["sample_questions"], benchmark)
+        if problems:
+            raise SpaceError("benchmark leak:\n  " + "\n  ".join(problems))
+    except SpaceError as exc:
+        print(f"FAILED: {exc}", file=sys.stderr)
+        return 1
+
+    if args.action == "show":
+        print(json.dumps(doc, indent=2))
+        return 0
+
+    print(
+        f"space {space['title']!r}: {len(space['tables'])} tables, {len(examples)} examples, "
+        f"{len(space['sample_questions'])} sample questions, no benchmark leaks"
+    )
+    if args.action == "check" and not args.live:
+        return 0
+
+    from databricks.sdk import WorkspaceClient
+
+    sys.path.insert(0, str(REPO / "scripts"))
+    import run_sql
+
+    client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
+    warehouse_id = args.warehouse_id or run_sql.find_warehouse(client)
+
+    if args.action == "check":
+        failed = False
+        for question, sql in examples:
+            try:
+                rows = run_sql.query_rows(client, warehouse_id, args.catalog, qualify(sql, args.catalog))
+                print(f"   OK   {len(rows):4} row(s)  {question}")
+                failed = failed or not rows
+            except run_sql.SqlError as exc:
+                print(f"   FAIL {question}\n        {exc}")
+                failed = True
+        return 1 if failed else 0
+
+    serialized = json.dumps(doc)
+    existing = find_space(client, space["title"])
+    if existing:
+        client.genie.update_space(
+            existing.space_id,
+            serialized_space=serialized,
+            title=space["title"],
+            description=space["description"],
+            warehouse_id=warehouse_id,
+        )
+        print(f"updated space {existing.space_id} with sections: {', '.join(sections)}")
+    else:
+        created = client.genie.create_space(
+            warehouse_id, serialized, title=space["title"], description=space["description"]
+        )
+        print(f"created space {created.space_id} with sections: {', '.join(sections)}")
+    return 0
+
+
+if __name__ == "__main__":
+    exit_code = main()
+    if exit_code:
+        sys.exit(exit_code)
