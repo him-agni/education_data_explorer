@@ -84,9 +84,9 @@ COMMENT ON COLUMN gold.school_openings_closings.first_status IS 'Status in the f
 COMMENT ON COLUMN gold.school_openings_closings.last_status IS 'Status in the last listed year: Open, New, Closed, Reopened, Changed agency, Future.';
 COMMENT ON COLUMN gold.school_openings_closings.opened_school_year IS 'School year (beginning year) the school opened: the first year its status is New. Empty for schools already open when the data starts in 2015. To count schools opened per year, group by this column.';
 COMMENT ON COLUMN gold.school_openings_closings.reopened_school_year IS 'School year (beginning year) the school reopened after closing, when its status is Reopened.';
-COMMENT ON COLUMN gold.school_openings_closings.closed_school_year IS 'School year (beginning year) of a permanent closing: the last listed year, only when the last status is Closed. To count schools closed per year, group by this column. Schools that changed division are not closings.';
+COMMENT ON COLUMN gold.school_openings_closings.closed_school_year IS 'School year (beginning year) of a permanent closing: the last listed year, only when the last status is Closed. To count schools closed per year, group by this column. A move to another division is not a closing, but a school that moved can close later and is then counted here (for example Covington High, closed 2023).';
 COMMENT ON COLUMN gold.school_openings_closings.had_temporary_closed_status IS 'True when the school shows Closed in some year but appears again later, so it did not permanently close.';
-COMMENT ON COLUMN gold.school_openings_closings.changed_agency IS 'True when the school moved to another division and got a new identifier. This is not an opening or a closing.';
+COMMENT ON COLUMN gold.school_openings_closings.changed_agency IS 'True when the school moved to another division and got a new identifier. The move itself is not an opening or a closing. opened_school_year and closed_school_year already account for moves, so do not filter on this column when counting openings or closings.';
 COMMENT ON COLUMN gold.school_openings_closings.is_open_in_latest_year IS 'True when the school is listed in the latest school year with status Open, New or Reopened.';
 
 -- ===== gold.division_year_demographics =====
