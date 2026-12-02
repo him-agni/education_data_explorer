@@ -99,3 +99,15 @@ def test_repo_space_has_no_benchmark_leaks_and_only_gold_tables():
     assert len(space["tables"]) == 6 and 8 <= len(examples) <= 12
     for _, sql in examples:
         assert "silver." not in sql and "bronze." not in sql
+
+
+def test_record_space_id_keeps_other_overrides(tmp_path):
+    path = tmp_path / "bundle" / "variable-overrides.json"
+    gs.record_space_id(path, "space-1")
+    assert json.loads(path.read_text(encoding="utf-8")) == {"genie_space_id": "space-1"}
+    path.write_text(json.dumps({"alert_email": "a@example.com", "genie_space_id": "old"}), encoding="utf-8")
+    gs.record_space_id(path, "space-2")
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "alert_email": "a@example.com",
+        "genie_space_id": "space-2",
+    }

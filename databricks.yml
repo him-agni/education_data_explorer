@@ -20,8 +20,10 @@ variables:
     description: Unity Catalog catalog that holds the bronze, silver, gold and ops schemas.
     default: workspace
   genie_space_id:
-    description: The Genie space "Virginia School Enrollment Explorer" (created by scripts/genie_space.py deploy).
-    default: 01f1ee767e0f1c87a39948f7cb5b0ab0
+    description: >-
+      The Genie space the app uses. No default on purpose: `python scripts/genie_space.py deploy` writes the
+      current ID into .databricks/bundle/dev/variable-overrides.json (gitignored), so a recreated space is
+      picked up automatically. Run it before the first `databricks bundle deploy`.
   warehouse_id:
     description: SQL warehouse used by the app.
     lookup:

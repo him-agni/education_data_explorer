@@ -33,6 +33,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 GENIE_DIR = REPO / "genie"
 QUESTIONS_CSV = REPO / "eval" / "questions.csv"
 SECTIONS = ("tables", "instructions", "examples", "samples")
+BUNDLE_OVERRIDES = REPO / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
 QUESTION_MARK = re.compile(r"^--\s*question:\s*(.+?)\s*$", re.MULTILINE)
 TWO_PART_GOLD = re.compile(r"(?<![\w.`])gold\.")
 
@@ -154,6 +155,19 @@ def find_space(client, title: str):
     return found[0] if found else None
 
 
+def record_space_id(path: pathlib.Path, space_id: str) -> None:
+    """Write genie_space_id into the bundle's local variable overrides (gitignored), keeping other values.
+
+    The app's bundle resource needs the space ID. Keeping it here, instead of a default in databricks.yml,
+    means a recreated space is picked up by the next `databricks bundle deploy` with no manual edit (found
+    in the 2026-12-02 rebuild rehearsal: a stale ID in databricks.yml broke the deploy).
+    """
+    values = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    values["genie_space_id"] = space_id
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(values, indent=2) + chr(10), encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check, show or deploy the Genie space.")
     parser.add_argument("action", choices=["check", "show", "deploy"])
@@ -220,12 +234,16 @@ def main(argv: list[str] | None = None) -> int:
             description=space["description"],
             warehouse_id=warehouse_id,
         )
-        print(f"updated space {existing.space_id} with sections: {', '.join(sections)}")
+        space_id = existing.space_id
+        print(f"updated space {space_id} with sections: {', '.join(sections)}")
     else:
         created = client.genie.create_space(
             warehouse_id, serialized, title=space["title"], description=space["description"]
         )
-        print(f"created space {created.space_id} with sections: {', '.join(sections)}")
+        space_id = created.space_id
+        print(f"created space {space_id} with sections: {', '.join(sections)}")
+    record_space_id(BUNDLE_OVERRIDES, space_id)
+    print(f"recorded genie_space_id in {BUNDLE_OVERRIDES.relative_to(REPO)} for the app's bundle resource")
     return 0
 
 
