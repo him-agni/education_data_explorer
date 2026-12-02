@@ -42,7 +42,8 @@ flagged AS (
       WHEN ncessch IS NULL OR year IS NULL THEN 'missing_key'
       WHEN year NOT BETWEEN 2000 AND 2100 THEN 'bad_year'
       WHEN NOT (ncessch RLIKE '^[0-9]{12}$') OR leaid IS NULL OR NOT (leaid RLIKE '^[0-9]{7}$') THEN 'bad_id_format'
-      WHEN state_fips IS NULL
+      WHEN
+        state_fips IS NULL
         OR substr(ncessch, 1, 2) <> lpad(CAST(state_fips AS STRING), 2, '0')
         OR substr(leaid, 1, 2) <> lpad(CAST(state_fips AS STRING), 2, '0') THEN 'state_mismatch'
     END AS reason

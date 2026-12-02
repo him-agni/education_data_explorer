@@ -58,8 +58,8 @@ SELECT
   CASE WHEN p.last_status = 'Closed' THEN p.last_school_year_listed END AS closed_school_year,
   COALESCE(p.latest_closed_status_year < p.last_school_year_listed, false) AS had_temporary_closed_status,
   p.changed_agency,
-  p.last_school_year_listed = (SELECT MAX(year) FROM silver.school_year)
-    AND p.last_status IN ('Open', 'New', 'Reopened') AS is_open_in_latest_year
+  p.last_school_year_listed = (SELECT MAX(sy.year) FROM silver.school_year AS sy)
+  AND p.last_status IN ('Open', 'New', 'Reopened') AS is_open_in_latest_year
 FROM per_school AS p
 LEFT JOIN latest AS l ON l.leaid = p.leaid
 LEFT JOIN silver.dim_state AS st ON st.code = p.state_fips;

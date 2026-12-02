@@ -1,0 +1,90 @@
+"""Check that the app's service principal holds exactly the grants in sql/governance/grants.sql: none missing,
+none extra. Extra privileges are how least privilege erodes, so they fail too.
+
+It looks at the catalog, every schema (bronze, silver, gold, ops) and every table in gold and ops, and
+compares what SHOW GRANTS reports for the app's identity with EXPECTED below (keep the two files in step).
+
+Usage:
+    python scripts/check_grants.py --app enrollment-explorer
+Exit code 0 when the grants match exactly, 1 otherwise.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+SCHEMAS = ("bronze", "silver", "gold", "ops")
+
+
+def expected_grants(catalog: str) -> set[tuple[str, str, str]]:
+    """(object type, object, privilege) the app must hold: the content of sql/governance/grants.sql."""
+    return {
+        ("CATALOG", catalog, "USE CATALOG"),
+        ("SCHEMA", f"{catalog}.gold", "USE SCHEMA"),
+        ("SCHEMA", f"{catalog}.gold", "SELECT"),
+        ("SCHEMA", f"{catalog}.ops", "USE SCHEMA"),
+        ("TABLE", f"{catalog}.ops.app_events", "MODIFY"),
+        ("TABLE", f"{catalog}.ops.app_events", "SELECT"),
+    }
+
+
+def compare(expected: set, actual: set) -> tuple[list, list]:
+    """(missing, extra), each sorted."""
+    return sorted(expected - actual), sorted(actual - expected)
+
+
+def parse_show_grants(rows: list[list], principal: str) -> set[tuple[str, str, str]]:
+    """SHOW GRANTS rows are [principal, privilege, object type, object]. Keep only this principal's."""
+    return {(r[2].upper(), r[3], r[1].upper()) for r in rows if r[0] == principal}
+
+
+def main(argv: list[str] | None = None) -> int:
+    from databricks.sdk import WorkspaceClient
+
+    import run_sql
+
+    parser = argparse.ArgumentParser(description="Check the app's grants against sql/governance/grants.sql.")
+    parser.add_argument("--app", default="enrollment-explorer")
+    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
+    args = parser.parse_args(argv)
+    client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
+    warehouse_id = run_sql.find_warehouse(client)
+    principal = client.apps.get(args.app).service_principal_client_id
+
+    def rows(sql: str) -> list[list]:
+        return run_sql.query_rows(client, warehouse_id, args.catalog, sql)
+
+    actual: set[tuple[str, str, str]] = set()
+    actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON CATALOG {args.catalog}"), principal)
+    checked = 1
+    for schema in SCHEMAS:
+        actual |= parse_show_grants(
+            rows(f"SHOW GRANTS `{principal}` ON SCHEMA {args.catalog}.{schema}"), principal
+        )
+        checked += 1
+    for schema in ("gold", "ops"):
+        for (table,) in rows(
+            f"SELECT table_name FROM {args.catalog}.information_schema.tables WHERE table_schema = '{schema}'"
+        ):
+            name = f"{args.catalog}.{schema}.{table}"
+            actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON TABLE {name}"), principal)
+            checked += 1
+
+    missing, extra = compare(expected_grants(args.catalog), actual)
+    print(f"app {args.app}: {len(actual)} grants found on {checked} objects")
+    for grant in sorted(actual):
+        print(f"   {'OK   ' if grant not in extra else 'EXTRA'} {grant[2]} on {grant[0].lower()} {grant[1]}")
+    for grant in missing:
+        print(f"   MISSING {grant[2]} on {grant[0].lower()} {grant[1]}")
+    ok = not missing and not extra
+    print("result:", "grants match sql/governance/grants.sql" if ok else "grants differ")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    exit_code = main()
+    if exit_code:
+        sys.exit(exit_code)

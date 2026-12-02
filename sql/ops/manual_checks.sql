@@ -143,7 +143,7 @@ with_prior AS (
 )
 
 SELECT
-  (SELECT MAX_BY(lea_name, year) FROM silver.district_year AS n WHERE n.leaid = w.leaid) AS division,
+  (SELECT MAX_BY(n.lea_name, n.year) FROM silver.district_year AS n WHERE n.leaid = w.leaid) AS division,
   year,
   prior_students,
   students,
@@ -205,7 +205,8 @@ ORDER BY school_year;
 -- Expected: 510099000367: listed 2015 to 2021, last status Open, closed year empty, changed_agency false
 --           510015200367: listed 2022 to 2023, first status "Changed agency", last status Closed, closed year 2023
 --                         (a real closing in 2023), opened year empty, changed_agency true
-SELECT ncessch, first_school_year_listed, last_school_year_listed, first_status, last_status,
+SELECT
+  ncessch, first_school_year_listed, last_school_year_listed, first_status, last_status,
   opened_school_year, closed_school_year, changed_agency
 FROM gold.school_openings_closings
 WHERE school_name LIKE 'Covington High%' OR school_name LIKE 'COVINGTON HIGH%'
@@ -222,9 +223,10 @@ ORDER BY title_i_schools DESC;
 
 -- CHECK 22. Charter schools in the latest year: a tiny sector.
 -- Expected: 7 schools, 1270 students, 0.101 percent of state enrollment.
-SELECT COUNT(*) AS charter_schools, SUM(total_enrollment) AS charter_students,
-  ROUND(100.0 * SUM(total_enrollment) / (
-    SELECT total_enrollment FROM gold.state_year_enrollment WHERE school_year = 2024
+SELECT
+  COUNT(*) AS charter_schools, SUM(p.total_enrollment) AS charter_students,
+  ROUND(100.0 * SUM(p.total_enrollment) / (
+    SELECT st.total_enrollment FROM gold.state_year_enrollment AS st WHERE st.school_year = 2024
   ), 3) AS pct_of_state_enrollment
-FROM gold.school_year_profile
-WHERE school_year = 2024 AND is_charter AND school_status IN ('Open', 'New', 'Reopened');
+FROM gold.school_year_profile AS p
+WHERE p.school_year = 2024 AND p.is_charter AND p.school_status IN ('Open', 'New', 'Reopened');

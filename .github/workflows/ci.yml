@@ -1,0 +1,47 @@
+# CI: runs on every push and pull request. No Databricks credentials are stored in GitHub, so everything
+# here runs offline: lint, SQL lint, unit tests and a secrets scan. The warehouse and live-app tests skip
+# themselves without credentials (see tests/integration/) and are run from a laptop instead.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install pinned dev requirements
+        run: pip install -r requirements-dev.txt
+      - name: Python lint (ruff)
+        run: |
+          ruff check scripts tests eval app
+          ruff format --check scripts tests eval app
+      - name: SQL lint (sqlfluff)
+        run: sqlfluff lint sql
+      - name: Unit tests (pytest)
+        run: pytest -q
+
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # scan the whole history, not only the last commit
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"

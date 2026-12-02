@@ -39,7 +39,8 @@ flagged AS (
       WHEN t.ncessch IS NULL OR t.year IS NULL OR t.grade_code IS NULL OR t.race_code IS NULL THEN 'missing_key'
       WHEN t.year NOT BETWEEN 2000 AND 2100 THEN 'bad_year'
       WHEN NOT (t.ncessch RLIKE '^[0-9]{12}$') OR t.leaid IS NULL OR NOT (t.leaid RLIKE '^[0-9]{7}$') THEN 'bad_id_format'
-      WHEN t.state_fips IS NULL
+      WHEN
+        t.state_fips IS NULL
         OR substr(t.ncessch, 1, 2) <> lpad(CAST(t.state_fips AS STRING), 2, '0')
         OR substr(t.leaid, 1, 2) <> lpad(CAST(t.state_fips AS STRING), 2, '0') THEN 'state_mismatch'
       WHEN g.code IS NULL THEN 'unknown_grade'
