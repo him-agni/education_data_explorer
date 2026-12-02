@@ -95,3 +95,26 @@ The project owner reviewed all 26 groups. Everything was kept except:
 - Added one phrasing to g13 ("growing or shrinking" latest year vs previous year).
 Result: 51 questions in 28 groups (18 answerable groups with gold SQL, 1 clarify, 9 declines); 32 dev, 19 test (37%). Phrasings of one question still share a split. The live run of the new gold SQL is pending a Databricks re-login.
 Update (2026-12-02): `eval/validate_questions.py --live` passed for all 18 gold SQL queries. g18 returns Loudoun County (+5,284 students, 2015 to 2024) and g19 returns Fairfax County (-6,484).
+
+## D-020: Data-quality rules and limits (2026-12-02)
+47 rules in `scripts/dq.py`: 4 bronze, 24 silver and 19 gold. Each rule measures one number and grades it pass, warn (recorded, the job goes on) or fail (the job stops before the next layer). A check that cannot run is a fail, never a silent pass. Every run writes one row per rule to `ops.dq_results`. The rules come from the earlier check scripts and manual checks, so there is one definition of each check. `check_bronze.py`, `check_silver.py` and `check_gold.py` now print the same rules without recording them.
+Limits set from the real data (measured 2026-12-02):
+- Count rules (manifest match, bronze = silver + quarantine, unique keys, ID lengths, grade and race sums, comments, primary keys, the division-versus-state gap, one name per division, years present): fail above 0. The real data has 0 everywhere.
+- Quarantine share per bronze table: warn above 0%, fail above 1%. The real data quarantines 0 rows, so any rejection deserves a look, and more than 1% means the source changed shape.
+- Schools with no reported total, in the worst year: warn above 1%, fail above 5%. Observed: 0.80% (2022, 15 of 1,884).
+- Largest one-year statewide change: warn above 5%, fail above 10%. Observed: 3.49% (2020, the pandemic year). A 10% change in one year would mean a lost or doubled load, not a real change.
+- Division-years with a swing of 15% or more: warn only, above the 11 known and documented ones (D-015). This is the only rule that never fails.
+
+## D-021: Pipeline job design (2026-12-02)
+- Defined as a Databricks Asset Bundle (`databricks.yml`, `jobs/education_pipeline.job.yml`), deployed with `databricks bundle deploy`. Bundles work on Free Edition.
+- Tasks: should_pull → pull (optional, off by default) → bronze → check_bronze → silver → check_silver → gold → check_gold. Each layer is checked before the next is built, so a fail stops bad data from moving up. Gold is still replaced before `check_gold` runs. A staged swap was judged too much for this size.
+- The tasks are serverless Python tasks (environment version 4, `databricks-sdk` and `requests` pinned to the tested versions). They run the repo's SQL on the SQL warehouse through `scripts/run_sql.py`, the same code used from a laptop, so what is tested is what runs. `scripts/run_step.py` builds a layer and writes `ops.run_log`, and `scripts/run_dq.py` runs the rules.
+- Parameters: `pull`, `states`, `years`, `datasets`, `catalog`, `raw_root`, `schema_prefix`. Silver and gold always rebuild from all of bronze, so `states` and `years` limit the pull and are recorded in the run log. `schema_prefix=test_` runs the whole job against scratch schemas (`test_bronze`, …), which is how the job was tested. The bronze SQL takes `${raw_root}` instead of a fixed Volume path for the same reason.
+- The failure-alert email is a bundle variable with no default. Its value lives only in `.databricks/bundle/dev/variable-overrides.json`, which is gitignored, so the address is never committed.
+- Task arguments use the single-token `--flag=value` form, so an empty parameter such as `schema_prefix` cannot shift the arguments after it.
+
+## D-022: Two platform traps found while building the job (2026-12-02)
+- **A skipped task skips everything after it, and the run still shows success.** With `bronze` depending only on `pull`, a run with `pull=false` excluded every task and reported SUCCESS in 7 seconds. `bronze` now depends on both branches (`should_pull` false, or `pull`) with `run_if: AT_LEAST_ONE_SUCCESS`. A failed pull still stops the run.
+- **A doubled quote in a SQL value drops the apostrophe.** On the warehouse, `SELECT 'It''s'` returns `Its` (two literals joined), while `'It\'s'` returns `It's`. In `COMMENT` statements a doubled quote works: the live gold comments keep their apostrophes, and no bronze codebook label has one. New code that writes values (`scripts/ops_log.py`) uses backslash escaping, and a unit test pins this down.
+- **Serverless retries a failed task once by default, and `max_retries: 0` does not stop it.** A zero is dropped on deploy, and serverless auto-optimization then retries the task. A retried check only fails again and writes its `ops.dq_results` rows twice. Build steps keep one retry on purpose (`max_retries: 1`): each is safe to repeat (bronze loads are idempotent, silver and gold are full rebuilds). Check tasks set `disable_auto_optimization: true`, which switches the retry off.
+- **Git Bash rewrites `/Volumes/...` in CLI arguments** to `C:/Program Files/Git/Volumes/...`. One test run failed this way: the bronze step logged the bad path and failed, and the alert email arrived. Always set `MSYS_NO_PATHCONV=1` before `databricks bundle run --params raw_root=/Volumes/...`.

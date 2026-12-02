@@ -49,7 +49,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Rejection rules proved with injected bad rows | All 9 enrollment reasons, the race rules (including zeros to missing), directory duplicate and bad-year, district state-mismatch | `tests/integration/test_silver_rules.py` (11 tests on scratch schemas) |
 | School totals with null enrollment (status `missing`) | 2020: 1, 2021: 5, 2022: 15 | `silver.enrollment_total` where `enrollment_status <> 'reported'` |
 | Race rows whose placeholder zero was set to missing | 168 (21 school-years x 8 race groups) | `silver.enrollment_race` where `enrollment_status = 'missing'` |
-| Silver rebuild from bronze gives identical tables | 14 of 14 tables identical (row counts and row hashes), also from a fresh clone of the repo | Fingerprint before and after a full rebuild (measured before the race tables were added; the race tables are covered by the same SQL pattern but not yet fingerprinted) |
+| Silver rebuild from bronze gives identical tables | 14 of 14 tables identical (row counts and row hashes), also from a fresh clone of the repo | Fingerprint before and after a full rebuild (2026-11-25, before the race tables). Superseded by the full raw-to-gold rebuild in the Pipeline section below, which covers all 17 silver tables |
 
 ## Gold layer (Phase 4, measured 2026-11-25)
 
@@ -74,11 +74,25 @@ Every number planned for the README or a resume goes here with how it was measur
 | Split | 32 dev rows, 19 test rows (37%), phrasings of a question always in the same split | `eval/validate_questions.py` |
 | Genie accuracy | not measured yet (no Genie space exists) | |
 
+## Pipeline and data quality (Phase 5, measured 2026-12-02)
+
+| Metric | Value | How measured |
+|---|---|---|
+| Data-quality rules | 47 (4 bronze, 24 silver, 19 gold), 46 that can fail and 1 warn-only | `scripts/dq.py`, `tests/test_dq.py` |
+| Rules passing on the real data | 47 of 47 (0 warnings) | `ops.dq_results`, job run 200928143042127 |
+| Full pipeline run (bronze, silver, gold, all checks; no pull) | 7.9 minutes end to end on serverless compute and the 2X-Small warehouse | Databricks job run 200928143042127 |
+| Rows through the pipeline | 323,523 raw rows → 323,523 bronze → 0 quarantined → 323,523 silver → 54,000 gold | `ops.run_log` |
+| Rows added by re-running bronze | 0 | `ops.run_log` rows_out unchanged |
+| Rebuild from raw files gives identical tables | 23 of 23 identical (17 silver, 6 gold), by row count and a row hash of every column except load-time lineage | Job run into scratch schemas (`schema_prefix=test_`), then `scripts/compare_tables.py --right-prefix test_` |
+| Corrupted-file test A: file cut short by 500 rows | Caught by `bronze.manifest_match.ccd_enrollment` (manifest 12,475, bronze 11,975 for 2015). Silver and gold not built | Scratch run 1106975984982956; failure email received |
+| Corrupted-file test B: 12,502 rows with an unreadable grade, row count unchanged | Bronze passed (correct). Silver quarantined exactly 12,502 rows. Caught by `silver.quarantine_share.ccd_enrollment` (9.92%, limit 1%) and `silver.race_total_matches_grade_total` (1,876 school-years). Gold not built | Scratch run 720898767953889 |
+| Failure alert | Email received by the project owner for a failed run | Owner confirmed 2026-12-02 |
+
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 80 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` |
+| Unit tests | 122 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

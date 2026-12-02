@@ -13,8 +13,9 @@ This file is the plan. For current status, open items and the next step, see [`d
 | 2. Bronze | Done 2026-11-25. 4 tables, 40 of 40 files match the manifest. |
 | 3. Silver | Done 2026-11-25. Bronze = silver + quarantine for all 4 sources. Rules proved with injected bad rows. |
 | 4. Gold and benchmark | Done 2026-12-02. 6 gold tables. Owner reviewed the benchmark 2026-11-30 (51 questions). All 18 gold SQL queries verified live. |
-| 5. Data quality and orchestration | **Next.** Not started. |
-| 6-10 | Not started. |
+| 5. Data quality and orchestration | Built 2026-12-02, **waiting for owner review.** 47 rules, `ops.run_log` and `ops.dq_results`, Asset Bundle job with a failure email. Both corrupted-file tests passed. A rebuild from raw gives identical tables. |
+| 6-7. Genie space and evaluation | Next, after the Phase 5 review. |
+| 8-10 | Not started. |
 
 Pace: Phases 0-4 took about 3 working days against the 4 weeks the plan allowed, so the build is ahead of the timeline below.
 
@@ -139,6 +140,7 @@ Naming: one catalog, schemas `bronze`, `silver`, `gold`, `ops`. Plain-word table
 - `ops.run_log` gets one row per step.
 - Lakeflow job: ingest bronze, build silver, build gold, quality checks, publish comments. Parameters: `states` and `years`. Failure alert to the email you give me then.
 - Test with a deliberately corrupted file. Confirm the right rule fails and the job stops.
+- **Update (2026-12-02):** the job is defined as an Asset Bundle with serverless Python tasks. Each layer gets its own check task, so a fail stops the build before the next layer instead of at the end. The rules run from `scripts/dq.py` rather than standalone SQL files. See D-020 to D-022.
 
 ### Phases 6-7: Genie space and evaluation (weeks 4-5)
 - Space over gold tables only, with instructions, synonyms, about 10 example SQL patterns, and sample questions.
