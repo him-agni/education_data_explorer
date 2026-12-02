@@ -1,0 +1,113 @@
+# Virginia School Enrollment Explorer
+
+Ask plain-English questions about Virginia public school enrollment, and get an answer, a chart and the SQL behind it.
+
+This repo holds a complete data product built on Databricks Free Edition:
+- a tested pipeline that turns ten years of federal school data into clean tables
+- a Databricks Genie space that answers questions about those tables
+- a measured accuracy score
+- a small web app
+
+> **"How many students did Fairfax County have in the 2019-20 school year?"** → 188,887, with the SQL it ran.
+> **"How many students are in Richmond?"** → "Do you mean Richmond City or Richmond County?"
+> **"What is the average class size?"** → "The data does not include class sizes." No guess.
+
+## Results
+
+| | |
+|---|---|
+| Accuracy on held-out test questions (asked once) | **17 of 19 (89.5%)** |
+| Accuracy on dev questions (used for tuning) | 28 of 32 (87.5%), up from 65.6% with table comments only |
+| Questions outside the data, declined instead of guessed | 9 of 9 |
+| Median answer time | about 15 seconds |
+| Data-quality rules passing | 48 of 48 |
+| Rebuild from raw files | identical tables (row-hash check); a teardown-and-rebuild rehearsal took 12 minutes |
+
+How these were measured, and their limits (the test set is small): [evaluation report](docs/evaluation_report.md) and [metrics](docs/metrics.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    API["Urban Institute<br/>Education Data API"] -->|pull_urban.py| RAW["Raw JSON files<br/>+ manifest<br/>(Volume)"]
+    RAW -->|COPY INTO| B[Bronze<br/>as delivered]
+    B -->|clean, type, quarantine| S[Silver]
+    S -->|model| G[Gold<br/>6 tables]
+    G --> GE[Genie space]
+    GE --> APP[Streamlit app]
+    B -. check .-> DQ{{48 data-quality<br/>rules}}
+    S -. check .-> DQ
+    G -. check .-> DQ
+    DQ --> OPS[(ops: run log,<br/>rule results,<br/>app events)]
+```
+
+1. **Pull.** `scripts/pull_urban.py` downloads Virginia's school directory, district directory and enrollment (by grade and by race) for 2015-2024: 40 files, 323,523 rows. A manifest records every file's checksum.
+2. **Bronze → silver → gold.** A Databricks job (defined as an Asset Bundle) loads the raw files as delivered, then cleans them. Bad rows go to a quarantine table with a reason, never silently dropped. The result is six gold tables with one grain each and a comment on every column.
+3. **Quality gates.** After each layer, data-quality rules check reconciliation, keys, IDs, coverage and plausibility. A failed rule stops the job before the next layer and sends an email. A load ledger catches source files that change after publication.
+4. **Genie.** The space is defined in the repo ([`genie/`](genie/)): the gold tables, instructions and example SQL. It was tuned one change at a time against a benchmark it never sees.
+5. **App.** A Streamlit app on Databricks Apps shows the answer, a chart, a table and the SQL. It asks back when a name is ambiguous, blocks out-of-scope topics instantly, and logs questions and feedback. It runs with read-only access to gold.
+
+## What is in the data
+
+Virginia public schools, school years **2015-16 to 2024-25**: total enrollment for the state, its 132 school divisions and about 2,150 schools, by grade and by race and ethnicity. Also school openings and closings, charter status, locale, and Title I eligibility (to 2021-22).
+
+There are no test scores, staff, spending, attendance or forecasts, and the app says so rather than guessing. Statewide totals agree with the Virginia Department of Education's own fall-membership counts to within 0.6% in every year checked (2019-2024).
+
+## Engineering choices worth a look
+
+- **Everything is code.** Pipeline, job, app, Genie space and grants all live in the repo. A teardown-and-rebuild from the runbook alone gave identical tables (D-028).
+- **Honest evaluation.** The benchmark and its gold SQL were written before Genie existed. The test split was held out and asked once. A check blocks benchmark text from the space. A scorer bug was found, fixed and every stored run was re-scored, all in the open ([changelog](docs/eval/changelog.md)).
+- **Least privilege.** The app's identity can read gold and add event rows, nothing else, and a drift check fails on any missing **or extra** grant. A browser test caught that `INSERT` also needs `SELECT` in Unity Catalog (D-026).
+- **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
+- **CI** on GitHub Actions: ruff, sqlfluff, 221 unit tests, and gitleaks over the whole history. No cloud credentials are stored in GitHub.
+- **Decisions are written down:** 30 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+
+## Repository layout
+
+```
+scripts/      pull, run SQL, build a layer, data-quality rules, load ledger, grant and smoke checks
+sql/          bronze, silver, gold, ops tables, governance (grants)
+jobs/         the pipeline job (Asset Bundle)        resources/   the app (Asset Bundle)
+genie/        the Genie space: tables, instructions, example SQL
+app/          the Streamlit app
+eval/         the 51-question benchmark, its validator and the evaluation harness
+tests/        unit tests; tests/integration/ needs a workspace and is run by hand
+docs/         runbook, evaluation report, metrics, decision log, data dictionary, build plan
+databricks.yml  bundle settings
+```
+
+## Run it yourself
+
+You need a Databricks workspace (Free Edition works), the Databricks CLI, and Python 3.10.
+
+```bash
+python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
+pip install -r requirements-dev.txt
+pytest                                                   # 221 unit tests, no workspace needed
+databricks auth login --profile <your-profile>
+```
+
+Then follow **"Rebuilding from nothing"** in the [runbook](docs/runbook.md). In short:
+1. create the schemas and Volume, and set the alert email in a local settings file
+2. `databricks bundle deploy`
+3. run the pipeline (`databricks bundle run education_pipeline --params pull=true`)
+4. create the Genie space (`python scripts/genie_space.py deploy`)
+5. deploy the app and apply its grants
+6. check everything with `python scripts/smoke_test.py`
+
+Before running it on your own workspace, change the workspace host and profile in `databricks.yml` and the runbook. Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
+| [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
+| [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-030) |
+| [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
+| [Release notes](docs/release_notes.md) | What each version contains |
+
+## Data source and credit
+
+Data: **NCES Common Core of Data (CCD)**, via the **Urban Institute Education Data Portal**, licensed under the Open Data Commons Attribution License (ODC-By 1.0). This is an independent project, not produced or endorsed by the Urban Institute, NCES or the Virginia Department of Education. Raw data files are not stored in this repo: `scripts/pull_urban.py` downloads them, and `manifests/urban_manifest.json` records exactly what was pulled. Genie's answers are generated by AI and can be wrong, so the app always shows the SQL.
