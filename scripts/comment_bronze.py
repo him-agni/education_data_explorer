@@ -60,6 +60,15 @@ def comment_statement(table: str, column: str, comment: str) -> str:
     return f"ALTER TABLE {table} ALTER COLUMN `{column}` COMMENT {sql_literal(comment)}"
 
 
+def comment_table(execute, query, table: str, labels: dict[str, str], pulled_on: str) -> int:
+    """Comment every column of one table. execute runs a statement, query returns rows. Returns the count."""
+    described = query(f"DESCRIBE TABLE {table}")
+    columns = [row[0] for row in described if row[0] and not row[0].startswith("#")]
+    for column in columns:
+        execute(comment_statement(table, column, build_comment(column, labels, pulled_on)))
+    return len(columns)
+
+
 def main(argv: list[str] | None = None) -> int:
     from databricks.sdk import WorkspaceClient
 
@@ -78,14 +87,14 @@ def main(argv: list[str] | None = None) -> int:
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse_id = run_sql.find_warehouse(client)
     for table in TABLES:
-        described = run_sql.query_rows(client, warehouse_id, args.catalog, f"DESCRIBE TABLE {table}")
-        columns = [row[0] for row in described if row[0] and not row[0].startswith("#")]
-        for column in columns:
-            comment = build_comment(column, labels, args.pulled_on)
-            run_sql.run_statement(
-                client, warehouse_id, args.catalog, comment_statement(table, column, comment)
-            )
-        print(f"commented {len(columns)} columns on {table}")
+        commented = comment_table(
+            lambda sql: run_sql.run_statement(client, warehouse_id, args.catalog, sql),
+            lambda sql: run_sql.query_rows(client, warehouse_id, args.catalog, sql),
+            table,
+            labels,
+            args.pulled_on,
+        )
+        print(f"commented {commented} columns on {table}")
     return 0
 
 

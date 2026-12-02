@@ -3,7 +3,7 @@
 -- The grade 99 rows are the API's "Total" rows: never add them to the individual grades.
 -- Lineage: _source_file (the file each row came from) and _ingested_at (load time).
 -- Append only. COPY INTO remembers which files it has loaded, so re-running adds zero rows.
--- Run: python scripts/run_sql.py sql/bronze/020_ccd_enrollment.sql --set pulled_on=YYYY-MM-DD
+-- Run: python scripts/run_step.py --step bronze (or run_sql.py sql/bronze/020_ccd_enrollment.sql --set raw_root=... --set pulled_on=...)
 
 CREATE TABLE IF NOT EXISTS bronze.ccd_enrollment;
 
@@ -13,7 +13,7 @@ FROM (
     *,
     _metadata.file_path AS _source_file,
     current_timestamp() AS _ingested_at
-  FROM '/Volumes/${catalog}/bronze/raw/urban/ccd/enrollment/'
+  FROM '${raw_root}/ccd/enrollment/'
 )
 FILEFORMAT = JSON
 PATTERN = '*/*/part.jsonl'

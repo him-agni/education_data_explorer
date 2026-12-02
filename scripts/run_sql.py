@@ -5,8 +5,11 @@ where a full path is unavoidable (for example Volume paths). The catalog is also
 set as the session catalog, so two-part names resolve inside it.
 
 Usage:
-    python scripts/run_sql.py sql/bronze/010_ccd_directory.sql --catalog workspace
-    python scripts/run_sql.py sql/bronze/*.sql --profile my-profile --warehouse-id abc123
+    python scripts/run_sql.py sql/silver/*.sql --catalog workspace
+    python scripts/run_sql.py sql/bronze/*.sql --set raw_root=/Volumes/workspace/bronze/raw/urban \
+        --set pulled_on=2026-11-25
+    python scripts/run_sql.py sql/silver/*.sql --schema-prefix test_   # scratch schemas test_bronze, ...
+The pipeline job runs the same files through scripts/run_step.py.
 
 Auth uses the Databricks CLI profile (--profile, or DATABRICKS_CONFIG_PROFILE).
 """
@@ -22,6 +25,7 @@ import time
 
 PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 TERMINAL_STATES = {"SUCCEEDED", "FAILED", "CANCELED", "CLOSED"}
+LAYER_NAME = re.compile(r"\b(bronze|silver|gold|ops)\.")
 
 
 class SqlError(Exception):
@@ -93,6 +97,17 @@ def render(statement: str, variables: dict[str, str]) -> str:
     return PLACEHOLDER.sub(substitute, statement)
 
 
+def redirect(statement: str, prefix: str) -> str:
+    """Point two-part names at prefixed schemas: bronze.x -> test_bronze.x when prefix is 'test_'.
+
+    Used to run the real SQL against scratch schemas. The word boundary leaves names that already carry the
+    prefix (test_bronze.x) alone. An empty prefix changes nothing.
+    """
+    if not prefix:
+        return statement
+    return LAYER_NAME.sub(lambda match: f"{prefix}{match.group(1)}.", statement)
+
+
 def run_statement(client, warehouse_id: str, catalog: str, statement: str, poll_seconds: float = 2.0):
     """Execute one statement and wait for it to finish. Returns the SDK response."""
     response = client.statement_execution.execute_statement(
@@ -114,11 +129,18 @@ def query_rows(client, warehouse_id: str, catalog: str, statement: str) -> list[
     return (response.result.data_array if response.result else None) or []
 
 
-def run_file(client, warehouse_id: str, catalog: str, path: pathlib.Path, variables: dict[str, str]) -> None:
+def run_file(
+    client,
+    warehouse_id: str,
+    catalog: str,
+    path: pathlib.Path,
+    variables: dict[str, str],
+    schema_prefix: str = "",
+) -> None:
     statements = split_statements(path.read_text(encoding="utf-8"))
     print(f"== {path} ({len(statements)} statement(s))")
     for number, raw in enumerate(statements, start=1):
-        statement = render(raw, variables)
+        statement = redirect(render(raw, variables), schema_prefix)
         headline = " ".join(statement.split())[:90]
         started = time.time()
         response = run_statement(client, warehouse_id, catalog, statement)
@@ -142,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--warehouse-id", default=None, help="default: the only warehouse")
     parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="extra ${NAME}")
+    parser.add_argument("--schema-prefix", default="", help="run against prefixed schemas, e.g. test_")
     return parser
 
 
@@ -157,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         warehouse_id = args.warehouse_id or find_warehouse(client)
         for path in args.files:
-            run_file(client, warehouse_id, args.catalog, path, variables)
+            run_file(client, warehouse_id, args.catalog, path, variables, args.schema_prefix)
     except SqlError as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 1

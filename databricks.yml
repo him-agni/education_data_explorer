@@ -1,0 +1,36 @@
+# Databricks Asset Bundle: deploys the pipeline job and the repo files it runs.
+#   databricks bundle validate        check the configuration
+#   databricks bundle deploy          upload scripts, SQL and codebook; create or update the job
+#   databricks bundle run education_pipeline
+# The failure-alert address is a variable with no default, kept out of git. Set it once per machine in
+# .databricks/bundle/dev/variable-overrides.json (gitignored): {"alert_email": "you@example.com"}
+
+bundle:
+  name: education_data_explorer
+
+include:
+  - jobs/*.yml
+
+variables:
+  alert_email:
+    description: Address that receives job-failure emails. Not stored in git (see the header).
+  catalog:
+    description: Unity Catalog catalog that holds the bronze, silver, gold and ops schemas.
+    default: workspace
+
+sync:
+  exclude:
+    - app/**
+    - feasibility/**
+    - tests/**
+    - eval/**
+    - manifests/**
+    - docs/*.md
+    - "**/__pycache__/**"
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: https://dbc-bc1b7c53-b562.cloud.databricks.com

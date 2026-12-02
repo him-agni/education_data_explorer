@@ -1,0 +1,391 @@
+"""Data-quality rules for every layer, and the pure logic that grades a measured value.
+
+Each rule measures one number (usually a count of bad rows or years) and compares it with two limits:
+    observed > fail_above  -> fail   the job stops before the next layer is built
+    observed > warn_above  -> warn   recorded in ops.dq_results, the job goes on
+    otherwise              -> pass
+A rule whose measurement cannot be taken (None, for example the query errored) fails, so a broken check can
+never pass silently. Limits and their reasons are in docs/decision_log.md (D-020).
+
+Rules are built from the same constants the earlier check scripts used (check_bronze, check_silver,
+check_gold), so there is one definition of "what is checked". Table names take an optional schema prefix
+so the rules can run against scratch schemas (test_bronze, ...).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import check_bronze
+import check_gold
+import check_silver
+
+Query = Callable[[str], list[list]]  # runs one SELECT, returns its rows
+Measure = Callable[[Query], tuple[float | None, str]]  # returns (observed value, detail)
+
+STATUSES = ("pass", "warn", "fail")
+
+
+@dataclass(frozen=True)
+class Rule:
+    rule_id: str
+    layer: str
+    table: str
+    description: str
+    measure: Measure
+    fail_above: float | None = 0.0
+    warn_above: float | None = None
+
+
+def grade(observed: float | None, fail_above: float | None, warn_above: float | None) -> str:
+    """pass, warn or fail for one measured value."""
+    if observed is None:
+        return "fail"
+    if fail_above is not None and observed > fail_above:
+        return "fail"
+    if warn_above is not None and observed > warn_above:
+        return "warn"
+    return "pass"
+
+
+def worst(statuses: list[str]) -> str:
+    """The most severe status in a list (pass when the list is empty)."""
+    return max(statuses, key=STATUSES.index, default="pass")
+
+
+def qualify(name: str, prefix: str) -> str:
+    """'silver.enrollment' -> 'test_silver.enrollment' for prefix 'test_'. Works for bare schema names too."""
+    return f"{prefix}{name}"
+
+
+def number(query: Query, sql: str) -> float | None:
+    rows = query(sql)
+    if not rows or rows[0][0] is None:
+        return None
+    return float(rows[0][0])
+
+
+def count_rule(rule_id, layer, table, description, sql, fail_above=0.0, warn_above=None, detail="") -> Rule:
+    """A rule whose measurement is a single SELECT returning one number."""
+
+    def measure(query: Query):
+        return number(query, sql), detail
+
+    return Rule(rule_id, layer, table, description, measure, fail_above, warn_above)
+
+
+def short(name: str) -> str:
+    """'silver.enrollment_total' -> 'enrollment_total' (for rule IDs)."""
+    return name.split(".", 1)[1]
+
+
+# ---------------------------------------------------------------- bronze
+
+
+def bronze_rules(prefix: str, manifest: dict) -> list[Rule]:
+    rules = []
+    for table, dataset in check_bronze.TABLES.items():
+        name = qualify(table, prefix)
+
+        def measure(query: Query, name=name, dataset=dataset):
+            expected = check_bronze.expected_counts(manifest, dataset)
+            rows = query(f"SELECT _source_file, COUNT(*) FROM {name} GROUP BY _source_file")
+            loaded = {check_bronze.relative_file_key(path): int(count) for path, count in rows}
+            problems = check_bronze.compare_counts(expected, loaded)
+            if problems:
+                return float(len(problems)), "; ".join(problems[:5])
+            return 0.0, f"{len(loaded)} files, {sum(loaded.values())} rows, all equal to the manifest"
+
+        rules.append(
+            Rule(
+                f"bronze.manifest_match.{short(table)}",
+                "bronze",
+                name,
+                "Rows per raw file in bronze equal the pull manifest (files with a problem)",
+                measure,
+            )
+        )
+    return rules
+
+
+# ---------------------------------------------------------------- silver
+
+# Percent of a bronze table's rows that may be quarantined. Real Virginia data quarantines 0 rows, so any
+# rejection is worth a look (warn); more than 1% means the source changed shape (fail).
+QUARANTINE_WARN_PCT = 0.0
+QUARANTINE_FAIL_PCT = 1.0
+
+# Percent of school totals with no reported enrollment, worst year. Observed: 0.80% (2022, 15 of 1,884).
+MISSING_TOTAL_WARN_PCT = 1.0
+MISSING_TOTAL_FAIL_PCT = 5.0
+
+
+def silver_rules(prefix: str) -> list[Rule]:
+    q = lambda name: qualify(name, prefix)  # noqa: E731
+    quarantine = q("silver.quarantine")
+    rules = []
+
+    for bronze, (silvers, source) in check_silver.BALANCES.items():
+
+        def measure(query: Query, bronze=bronze, silvers=silvers, source=source):
+            b = int(number(query, f"SELECT COUNT(*) FROM {q(bronze)}"))
+            s = sum(int(number(query, f"SELECT COUNT(*) FROM {q(t)}")) for t in silvers)
+            n = int(number(query, f"SELECT COUNT(*) FROM {quarantine} WHERE source_table = '{q(source)}'"))
+            problem = check_silver.balance_problem(b, s, n)
+            return float(abs(b - s - n)), problem or f"{b} bronze = {s} silver + {n} quarantined"
+
+        rules.append(
+            Rule(
+                f"silver.balance.{short(bronze)}",
+                "silver",
+                q(bronze),
+                "Bronze rows = silver rows + quarantined rows (rows unaccounted for)",
+                measure,
+            )
+        )
+
+        rules.append(
+            count_rule(
+                f"silver.quarantine_share.{short(bronze)}",
+                "silver",
+                q(bronze),
+                "Percent of bronze rows rejected into quarantine",
+                f"SELECT 100.0 * (SELECT COUNT(*) FROM {quarantine} WHERE source_table = '{q(source)}') "
+                f"/ GREATEST((SELECT COUNT(*) FROM {q(bronze)}), 1)",
+                fail_above=QUARANTINE_FAIL_PCT,
+                warn_above=QUARANTINE_WARN_PCT,
+            )
+        )
+
+    for table, cols in check_silver.KEYS.items():
+        key = ", ".join(cols)
+        rules.append(
+            count_rule(
+                f"silver.unique_key.{short(table)}",
+                "silver",
+                q(table),
+                f"No duplicate ({key}) keys",
+                f"SELECT COUNT(*) FROM (SELECT {key} FROM {q(table)} GROUP BY {key} HAVING COUNT(*) > 1)",
+            )
+        )
+
+    by_table: dict[str, list[tuple[str, int]]] = {}
+    for table, column, length in check_silver.ID_LENGTHS:
+        by_table.setdefault(table, []).append((column, length))
+    for table, checks in by_table.items():
+        bad = " OR ".join(f"{c} IS NULL OR length({c}) <> {n}" for c, n in checks)
+        rules.append(
+            count_rule(
+                f"silver.id_length.{short(table)}",
+                "silver",
+                q(table),
+                "IDs are present and exactly 12 (school) or 7 (district) characters (bad rows)",
+                f"SELECT COUNT(*) FROM {q(table)} WHERE {bad}",
+            )
+        )
+
+    rules.append(
+        count_rule(
+            "silver.grades_sum_to_total",
+            "silver",
+            q("silver.enrollment"),
+            "Individual grades add up to the all-grades total, statewide (years that differ)",
+            f"""SELECT COUNT(*) FROM
+                (SELECT year, SUM(enrollment) AS s FROM {q("silver.enrollment")} GROUP BY year) AS g
+                FULL JOIN (SELECT year, SUM(total_enrollment) AS s FROM {q("silver.enrollment_total")}
+                           GROUP BY year) AS t ON g.year = t.year
+                WHERE NOT (g.s <=> t.s)""",
+        )
+    )
+    rules.append(
+        count_rule(
+            "silver.races_sum_to_total",
+            "silver",
+            q("silver.enrollment_race"),
+            "Race groups add up to the race total, school by school (school-years that differ)",
+            f"""WITH r AS (SELECT ncessch, year, SUM(enrollment) AS s FROM {q("silver.enrollment_race")}
+                           GROUP BY ncessch, year)
+                SELECT COUNT(*) FROM {q("silver.enrollment_race_total")} AS t
+                LEFT JOIN r ON r.ncessch = t.ncessch AND r.year = t.year
+                WHERE NOT (r.s <=> t.total_enrollment)""",
+        )
+    )
+    rules.append(
+        count_rule(
+            "silver.race_total_matches_grade_total",
+            "silver",
+            q("silver.enrollment_race_total"),
+            "Race-endpoint total equals grade-endpoint total, school by school (school-years that differ)",
+            f"""SELECT COUNT(*) FROM {q("silver.enrollment_race_total")} AS r
+                FULL JOIN {q("silver.enrollment_total")} AS t ON r.ncessch = t.ncessch AND r.year = t.year
+                WHERE NOT (r.total_enrollment <=> t.total_enrollment)""",
+        )
+    )
+    rules.append(
+        count_rule(
+            "silver.missing_total_share",
+            "silver",
+            q("silver.enrollment_total"),
+            "Percent of schools with no reported total enrollment, worst year",
+            f"""SELECT MAX(pct) FROM (
+                  SELECT 100.0 * COUNT_IF(enrollment_status <> 'reported') / COUNT(*) AS pct
+                  FROM {q("silver.enrollment_total")} GROUP BY year)""",
+            fail_above=MISSING_TOTAL_FAIL_PCT,
+            warn_above=MISSING_TOTAL_WARN_PCT,
+        )
+    )
+    return rules
+
+
+# ---------------------------------------------------------------- gold
+
+# Statewide enrollment change from the year before, in percent (absolute). Observed: at most 3.49% (2020, the
+# pandemic year). A real statewide change above 10% in one year would be unheard of, so it means a lost or
+# doubled load.
+STATE_CHANGE_WARN_PCT = 5.0
+STATE_CHANGE_FAIL_PCT = 10.0
+
+# Division-years with a 15% or larger one-year swing. 11 are known and explained as source issues (D-015,
+# data dictionary). A new one is worth a look but is not an error, so this rule only warns.
+KNOWN_LARGE_SWINGS = 11
+
+
+def gold_rules(prefix: str, years: list[int]) -> list[Rule]:
+    q = lambda name: qualify(name, prefix)  # noqa: E731
+    rules = []
+
+    for table, cols in check_gold.KEYS.items():
+        schema, name = table.split(".")
+        rules.append(
+            count_rule(
+                f"gold.comments.{name}",
+                "gold",
+                q(table),
+                "Every column has a comment (columns without one)",
+                "SELECT COUNT(*) FROM information_schema.columns "
+                f"WHERE table_schema = '{q(schema)}' AND table_name = '{name}' "
+                "AND (comment IS NULL OR trim(comment) = '')",
+            )
+        )
+        key = ", ".join(cols)
+        rules.append(
+            count_rule(
+                f"gold.primary_key.{name}",
+                "gold",
+                q(table),
+                f"({key}) is unique and declared as the primary key (duplicates, plus 1 if undeclared)",
+                f"""SELECT
+                      (SELECT COUNT(*) FROM (SELECT {key} FROM {q(table)} GROUP BY {key} HAVING COUNT(*) > 1))
+                    + (SELECT CASE WHEN COUNT(*) = 1 THEN 0 ELSE 1 END
+                       FROM information_schema.table_constraints
+                       WHERE table_schema = '{q(schema)}' AND table_name = '{name}'
+                         AND constraint_type = 'PRIMARY KEY')""",
+            )
+        )
+
+    division = q("gold.division_year_enrollment")
+    for label, table in [("grade", "gold.division_year_grade"), ("race", "gold.division_year_demographics")]:
+        rules.append(
+            count_rule(
+                f"gold.{label}_rows_sum_to_division",
+                "gold",
+                q(table),
+                f"{label.capitalize()} rows add up to the division total (division-years that differ)",
+                f"""WITH parts AS (SELECT leaid, school_year, SUM(enrollment) AS total FROM {q(table)}
+                                   GROUP BY leaid, school_year)
+                    SELECT COUNT(*) FROM {division} AS d
+                    LEFT JOIN parts AS p ON p.leaid = d.leaid AND p.school_year = d.school_year
+                    WHERE NOT (p.total <=> d.total_enrollment)""",
+            )
+        )
+
+    state = q("gold.state_year_enrollment")
+
+    def gap_measure(query: Query):
+        rows = [
+            (int(y), int(s), int(d))
+            for y, s, d in query(
+                f"SELECT s.school_year, s.total_enrollment, SUM(d.total_enrollment) FROM {state} AS s "
+                f"JOIN {division} AS d ON d.school_year = s.school_year "
+                "GROUP BY s.school_year, s.total_enrollment ORDER BY 1"
+            )
+        ]
+        problems = check_gold.gap_problems(rows)
+        largest = max((check_gold.percent_gap(s, d) for _, s, d in rows), default=0.0)
+        detail = "; ".join(problems) if problems else f"{len(rows)} years, largest gap {largest:.3f}%"
+        return float(len(problems)), detail
+
+    rules.append(
+        Rule(
+            "gold.division_vs_state_gap",
+            "gold",
+            division,
+            f"Division totals within {check_gold.MAX_DIVISION_GAP_PCT}% of the state total (years outside)",
+            gap_measure,
+        )
+    )
+    rules.append(
+        count_rule(
+            "gold.one_name_per_division",
+            "gold",
+            division,
+            "One division name per division ID (IDs with more than one)",
+            f"SELECT COUNT(*) FROM (SELECT leaid FROM {division} GROUP BY leaid "
+            "HAVING COUNT(DISTINCT division_name) > 1)",
+        )
+    )
+
+    def years_measure(query: Query):
+        present = {int(row[0]) for row in query(f"SELECT DISTINCT school_year FROM {state}")}
+        missing = [y for y in years if y not in present]
+        if missing:
+            return float(len(missing)), "missing: " + ", ".join(map(str, missing))
+        return 0.0, f"all {len(years)} years present ({min(years)}-{max(years)})"
+
+    rules.append(
+        Rule(
+            "gold.years_present",
+            "gold",
+            state,
+            "Every requested year has a statewide total (years missing)",
+            years_measure,
+        )
+    )
+    rules.append(
+        count_rule(
+            "gold.state_change_from_prior_year",
+            "gold",
+            state,
+            "Largest one-year statewide enrollment change, in percent (absolute)",
+            f"SELECT COALESCE(MAX(ABS(pct_change_from_prior_year)), 0) FROM {state}",
+            fail_above=STATE_CHANGE_FAIL_PCT,
+            warn_above=STATE_CHANGE_WARN_PCT,
+        )
+    )
+    rules.append(
+        count_rule(
+            "gold.division_large_swings",
+            "gold",
+            division,
+            f"Division-years with a 15% or larger one-year swing (warn above {KNOWN_LARGE_SWINGS} known)",
+            f"SELECT COUNT(*) FROM {division} WHERE large_swing_flag",
+            fail_above=None,
+            warn_above=KNOWN_LARGE_SWINGS,
+        )
+    )
+    return rules
+
+
+def build_rules(layer: str, prefix: str = "", manifest: dict | None = None, years: list[int] | None = None):
+    if layer == "bronze":
+        if manifest is None:
+            raise ValueError("bronze rules need the pull manifest")
+        return bronze_rules(prefix, manifest)
+    if layer == "silver":
+        return silver_rules(prefix)
+    if layer == "gold":
+        if not years:
+            raise ValueError("gold rules need the list of years")
+        return gold_rules(prefix, years)
+    raise ValueError(f"unknown layer: {layer}")

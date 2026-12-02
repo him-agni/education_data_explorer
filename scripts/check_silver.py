@@ -7,8 +7,6 @@ Exit code 0 when every check passes, 1 otherwise.
 
 from __future__ import annotations
 
-import argparse
-import os
 import sys
 
 # bronze table -> (silver tables that hold its good rows, quarantine source_table value)
@@ -59,65 +57,11 @@ def balance_problem(bronze_rows: int, silver_rows: int, quarantine_rows: int) ->
     )
 
 
-def one_number(client, warehouse_id: str, catalog: str, sql: str) -> int:
-    import run_sql
-
-    rows = run_sql.query_rows(client, warehouse_id, catalog, sql)
-    return int(rows[0][0])
-
-
 def main(argv: list[str] | None = None) -> int:
-    from databricks.sdk import WorkspaceClient
+    """Run the silver data-quality rules and print them, without recording (scripts/dq.py holds the rules)."""
+    import run_dq
 
-    import run_sql
-
-    parser = argparse.ArgumentParser(description="Check the silver layer.")
-    parser.add_argument("--catalog", default="workspace")
-    parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
-    args = parser.parse_args(argv)
-    client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
-    warehouse_id = run_sql.find_warehouse(client)
-
-    def n(sql: str) -> int:
-        return one_number(client, warehouse_id, args.catalog, sql)
-
-    failed = False
-    print("1. bronze = silver + quarantine")
-    for bronze, (silvers, source) in BALANCES.items():
-        b = n(f"SELECT COUNT(*) FROM {bronze}")
-        s = sum(n(f"SELECT COUNT(*) FROM {t}") for t in silvers)
-        q = n(f"SELECT COUNT(*) FROM silver.quarantine WHERE source_table = '{source}'")
-        problem = balance_problem(b, s, q)
-        print(f"   {'OK  ' if not problem else 'FAIL'} {bronze}: {b} = {s} silver + {q} quarantined")
-        if problem:
-            print(f"        {problem}")
-            failed = True
-
-    print("2. no duplicate keys")
-    for table, cols in KEYS.items():
-        key = ", ".join(cols)
-        dupes = n(f"SELECT COUNT(*) FROM (SELECT {key} FROM {table} GROUP BY {key} HAVING COUNT(*) > 1)")
-        print(f"   {'OK  ' if dupes == 0 else 'FAIL'} {table} ({key}): {dupes} duplicate keys")
-        failed = failed or dupes != 0
-
-    print("3. IDs are exactly the expected length")
-    for table, column, length in ID_LENGTHS:
-        bad = n(f"SELECT COUNT(*) FROM {table} WHERE {column} IS NULL OR length({column}) <> {length}")
-        print(f"   {'OK  ' if bad == 0 else 'FAIL'} {table}.{column} = {length} chars: {bad} bad")
-        failed = failed or bad != 0
-
-    print("4. quarantine by reason")
-    rows = run_sql.query_rows(
-        client,
-        warehouse_id,
-        args.catalog,
-        "SELECT source_table, reason, COUNT(*) FROM silver.quarantine GROUP BY 1, 2 ORDER BY 1, 2",
-    )
-    if not rows:
-        print("   (empty: no rows were rejected)")
-    for source, reason, count in rows:
-        print(f"   {source} | {reason} | {count}")
-    return 1 if failed else 0
+    return run_dq.main(["--layer", "silver", "--no-record", *(sys.argv[1:] if argv is None else argv)])
 
 
 if __name__ == "__main__":

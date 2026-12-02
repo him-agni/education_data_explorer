@@ -1,0 +1,34 @@
+-- Ops: the pipeline's own record of what it did. Both tables are append-only and keep every run.
+--   ops.run_log     one row per pipeline step per run (rows in, quarantined, out)
+--   ops.dq_results  one row per data-quality rule per run (observed value, limits, pass/warn/fail)
+-- Created on demand by scripts/run_step.py and scripts/run_dq.py, so a fresh workspace needs no manual step.
+
+CREATE TABLE IF NOT EXISTS ops.run_log (
+  run_id STRING COMMENT 'Job run ID (or manual-<timestamp> for a run from a laptop); joins to ops.dq_results',
+  step STRING COMMENT 'Pipeline step: bronze, silver or gold',
+  started_at TIMESTAMP COMMENT 'When the step started',
+  ended_at TIMESTAMP COMMENT 'When the step finished or failed',
+  status STRING COMMENT 'succeeded or failed',
+  rows_in BIGINT COMMENT 'Rows the step read: manifest rows for bronze, bronze rows for silver, silver rows for gold',
+  rows_quarantined BIGINT COMMENT 'Rows rejected into silver.quarantine (silver step only)',
+  rows_out BIGINT COMMENT 'Rows in the layer after the step',
+  states STRING COMMENT 'State FIPS codes the run was asked for',
+  years STRING COMMENT 'Years the run was asked for',
+  message STRING COMMENT 'Error text when the step failed'
+)
+COMMENT 'One row per pipeline step per run. Append-only history of what each run read, rejected and wrote.';
+
+CREATE TABLE IF NOT EXISTS ops.dq_results (
+  run_id STRING COMMENT 'Job run ID; joins to ops.run_log',
+  checked_at TIMESTAMP COMMENT 'When the rule was evaluated',
+  layer STRING COMMENT 'bronze, silver or gold',
+  rule_id STRING COMMENT 'Stable rule name, for example silver.unique_key.enrollment',
+  table_name STRING COMMENT 'Table the rule looks at',
+  description STRING COMMENT 'What the rule checks, in plain words',
+  observed DOUBLE COMMENT 'The measured value (usually a count of bad rows); null when the check itself failed',
+  warn_above DOUBLE COMMENT 'Observed above this gives warn (null = never warns)',
+  fail_above DOUBLE COMMENT 'Observed above this gives fail and stops the job (null = never fails)',
+  status STRING COMMENT 'pass, warn or fail',
+  detail STRING COMMENT 'Short explanation: the first problems found, or the numbers behind a pass'
+)
+COMMENT 'One row per data-quality rule per run. A fail stops the job before the next layer is built.';

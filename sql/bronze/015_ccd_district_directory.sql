@@ -3,7 +3,7 @@
 -- agency_type tells a regular school division (1) from regional, specialized or state-operated agencies.
 -- Lineage: _source_file (the file each row came from) and _ingested_at (load time).
 -- Append only. COPY INTO remembers which files it has loaded, so re-running adds zero rows.
--- Run: python scripts/run_sql.py sql/bronze/015_ccd_district_directory.sql --set pulled_on=YYYY-MM-DD
+-- Run: python scripts/run_step.py --step bronze (or run_sql.py sql/bronze/015_ccd_district_directory.sql --set raw_root=... --set pulled_on=...)
 
 CREATE TABLE IF NOT EXISTS bronze.ccd_district_directory;
 
@@ -13,7 +13,7 @@ FROM (
     *,
     _metadata.file_path AS _source_file,
     current_timestamp() AS _ingested_at
-  FROM '/Volumes/${catalog}/bronze/raw/urban/ccd/district_directory/'
+  FROM '${raw_root}/ccd/district_directory/'
 )
 FILEFORMAT = JSON
 PATTERN = '*/*/part.jsonl'

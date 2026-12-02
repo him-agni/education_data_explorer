@@ -1,0 +1,164 @@
+# The pipeline job: optional pull, then each layer is built and checked before the next one starts.
+#
+#   should_pull -> pull -> bronze -> check_bronze -> silver -> check_silver -> gold -> check_gold
+#
+# A failed data-quality rule makes its check task fail, so the next layer is never built on bad data and the
+# failure email goes out. Every step writes ops.run_log; every check writes ops.dq_results.
+# Retries: build steps retry once (a warehouse hiccup can be temporary); checks never retry (serverless
+# auto-optimization, which retries by default, is switched off for them), because a failed
+# rule fails again and a retry would only duplicate its ops.dq_results rows.
+# Parameters can be changed per run (Run now with different parameters, or bundle run --params).
+
+resources:
+  jobs:
+    education_pipeline:
+      name: education-pipeline
+      description: Urban Institute CCD data to bronze, silver and gold, with data-quality gates.
+      max_concurrent_runs: 1
+      timeout_seconds: 7200
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      parameters:
+        - name: pull
+          default: "false"
+        - name: states
+          default: "51"
+        - name: years
+          default: "2015-2024"
+        - name: datasets
+          default: directory,district_directory,enrollment,enrollment_race
+        - name: catalog
+          default: ${var.catalog}
+        - name: raw_root
+          default: /Volumes/${var.catalog}/bronze/raw/urban
+        - name: schema_prefix
+          default: ""
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-sdk==0.100.0
+              - requests==2.34.2
+
+      tasks:
+        - task_key: should_pull
+          condition_task:
+            op: EQUAL_TO
+            left: "{{job.parameters.pull}}"
+            right: "true"
+
+        - task_key: pull
+          depends_on:
+            - task_key: should_pull
+              outcome: "true"
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/pull_urban.py
+            parameters:
+              - "--states={{job.parameters.states}}"
+              - "--years={{job.parameters.years}}"
+              - "--datasets={{job.parameters.datasets}}"
+              - "--out={{job.parameters.raw_root}}"
+
+        # bronze runs after either branch: "no pull" (should_pull false) or a successful pull. Depending on
+        # pull alone does not work: when pull is skipped, Databricks skips everything after it, even with
+        # run_if NONE_FAILED, and still reports the run as a success (seen 2026-12-02).
+        - task_key: bronze
+          depends_on:
+            - task_key: should_pull
+              outcome: "false"
+            - task_key: pull
+          run_if: AT_LEAST_ONE_SUCCESS
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_step.py
+            parameters:
+              - "--step=bronze"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--raw-root={{job.parameters.raw_root}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--states={{job.parameters.states}}"
+              - "--years={{job.parameters.years}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: check_bronze
+          depends_on:
+            - task_key: bronze
+          disable_auto_optimization: true  # max_retries: 0 is dropped on deploy; this stops serverless auto-retry
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_dq.py
+            parameters:
+              - "--layer=bronze"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--manifest={{job.parameters.raw_root}}/manifest.json"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: silver
+          depends_on:
+            - task_key: check_bronze
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_step.py
+            parameters:
+              - "--step=silver"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--states={{job.parameters.states}}"
+              - "--years={{job.parameters.years}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: check_silver
+          depends_on:
+            - task_key: silver
+          disable_auto_optimization: true  # max_retries: 0 is dropped on deploy; this stops serverless auto-retry
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_dq.py
+            parameters:
+              - "--layer=silver"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: gold
+          depends_on:
+            - task_key: check_silver
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_step.py
+            parameters:
+              - "--step=gold"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--states={{job.parameters.states}}"
+              - "--years={{job.parameters.years}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: check_gold
+          depends_on:
+            - task_key: gold
+          disable_auto_optimization: true  # max_retries: 0 is dropped on deploy; this stops serverless auto-retry
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_dq.py
+            parameters:
+              - "--layer=gold"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--years={{job.parameters.years}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
