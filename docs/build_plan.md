@@ -13,8 +13,9 @@ This file is the plan. For current status, open items and the next step, see [`d
 | 2. Bronze | Done 2026-11-25. 4 tables, 40 of 40 files match the manifest. |
 | 3. Silver | Done 2026-11-25. Bronze = silver + quarantine for all 4 sources. Rules proved with injected bad rows. |
 | 4. Gold and benchmark | Done 2026-12-02. 6 gold tables. Owner reviewed the benchmark 2026-11-30 (51 questions). All 18 gold SQL queries verified live. |
-| 5. Data quality and orchestration | Built 2026-12-02, **waiting for owner review.** 47 rules, `ops.run_log` and `ops.dq_results`, Asset Bundle job with a failure email. Both corrupted-file tests passed. A rebuild from raw gives identical tables. |
-| 6-7. Genie space and evaluation | Next, after the Phase 5 review. |
+| 5. Data quality and orchestration | Done 2026-12-02. 47 rules, `ops.run_log` and `ops.dq_results`, Asset Bundle job with a failure email. Both corrupted-file tests passed. A rebuild from raw gives identical tables. |
+| 6. Genie space | Built 2026-12-02, **waiting for owner review.** Space defined in `genie/` and deployed by `scripts/genie_space.py`. Smoke test 3 of 3. |
+| 7. Evaluation | Next, after the Phase 6 review. |
 | 8-10 | Not started. |
 
 Pace: Phases 0-4 took about 3 working days against the 4 weeks the plan allowed, so the build is ahead of the timeline below.
@@ -144,6 +145,7 @@ Naming: one catalog, schemas `bronze`, `silver`, `gold`, `ops`. Plain-word table
 
 ### Phases 6-7: Genie space and evaluation (weeks 4-5)
 - Space over gold tables only, with instructions, synonyms, about 10 example SQL patterns, and sample questions.
+- **Update (2026-12-02):** the space is defined in the repo (`genie/`) and deployed with `scripts/genie_space.py`, which can deploy one section at a time for the baseline-then-one-change loop. The synonyms live in the gold column comments. See D-023.
 - `eval/questions.csv`: about 15 base questions with 2-3 phrasings each (35-45 rows), plus 6-8 out-of-scope questions. About one third is held out as `test` and is run once at the end.
 - Loop: baseline with comments only, change one thing, rerun, log in `docs/eval/changelog.md`, tag each failure. Stop when dev accuracy plateaus, then report the test number.
 - `eval/run_eval.py` asks each question through the Genie API, compares result sets, and writes `ops.genie_eval_runs` with latency. The comparison logic is a pure function with unit tests.

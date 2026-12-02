@@ -72,7 +72,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Answerable base questions with gold SQL | 18, all verified live (16 on 2026-11-25, g18 and g19 on 2026-12-02) | `eval/validate_questions.py --live` |
 | Tables joined per gold SQL | 17 of 18 gold SQL queries use 1 gold table and 1 uses 2 (the charter share question); a raw-table equivalent has not been measured | Count of `gold.` table names in each distinct gold SQL in `eval/questions.csv` |
 | Split | 32 dev rows, 19 test rows (37%), phrasings of a question always in the same split | `eval/validate_questions.py` |
-| Genie accuracy | not measured yet (no Genie space exists) | |
+| Genie accuracy | not measured yet (Phase 7) | |
 
 ## Pipeline and data quality (Phase 5, measured 2026-12-02)
 
@@ -88,11 +88,21 @@ Every number planned for the README or a resume goes here with how it was measur
 | Corrupted-file test B: 12,502 rows with an unreadable grade, row count unchanged | Bronze passed (correct). Silver quarantined exactly 12,502 rows. Caught by `silver.quarantine_share.ccd_enrollment` (9.92%, limit 1%) and `silver.race_total_matches_grade_total` (1,876 school-years). Gold not built | Scratch run 720898767953889 |
 | Failure alert | Email received by the project owner for a failed run | Owner confirmed 2026-12-02 |
 
+## Genie space (Phase 6, measured 2026-12-02)
+
+| Metric | Value | How measured |
+|---|---|---|
+| Space contents | 6 gold tables, 1 instruction block, 10 example SQL pairs, 4 sample questions | `genie/`, `scripts/genie_space.py check` |
+| Example SQL that runs and returns rows | 10 of 10 | `scripts/genie_space.py check --live` |
+| Benchmark questions or gold SQL repeated in the space | 0 | `scripts/genie_space.py check`, `tests/test_genie_space.py` |
+| Smoke test (3 questions outside the test split) | 3 of 3 behaved as expected (correct lookup, clarifying question, decline) in 8 to 13 s each | Genie API, 2026-12-02. Not an accuracy claim: accuracy is measured in Phase 7 |
+| Genie accuracy | not measured yet | Phase 7 |
+
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 122 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 132 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 
