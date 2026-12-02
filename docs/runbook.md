@@ -89,7 +89,7 @@ Then redeploy the space (`python scripts/genie_space.py deploy`) and rerun the d
 | What changed | Deploy | Then check |
 |---|---|---|
 | SQL in `sql/`, scripts, or the job | `databricks bundle deploy`, then `databricks bundle run education_pipeline` | the job passes all 47 rules |
-| The Genie space (`genie/`) | `python scripts/genie_space.py check --live`, then `python scripts/genie_space.py deploy` | dev evaluation: `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (about 10 minutes); log the result in `docs/eval/changelog.md` |
+| The Genie space (`genie/`) | `python scripts/genie_space.py check --live`, then `python scripts/genie_space.py deploy` (it also records the space ID for the bundle) | dev evaluation: `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (about 10 minutes); log the result in `docs/eval/changelog.md` |
 | The app (`app/`) | `databricks bundle deploy`, then `databricks bundle run explorer` | `pytest`, then the smoke test, then a short browser check |
 | Grants (`sql/governance/grants.sql`) | `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>` | `python scripts/check_grants.py --app enrollment-explorer` |
 
@@ -135,16 +135,22 @@ WHERE run_id = '<run id>' AND status = 'fail';
 
 ## Rebuilding from nothing
 
-The order matters, because each step needs the one before.
+Rehearsed on 2026-12-02 (D-028): the job, Genie space, app, and silver and gold tables were deleted and rebuilt with these steps in 12 minutes, and the tables came back identical. The order matters, because each step needs the one before.
 
 1. **Workspace objects:** schemas `bronze`, `silver`, `gold` and `ops` in catalog `workspace`, and the Volume `bronze.raw`:
    `CREATE SCHEMA IF NOT EXISTS workspace.<name>` (four times), then `CREATE VOLUME IF NOT EXISTS workspace.bronze.raw`.
-2. **Alert email:** create `.databricks/bundle/dev/variable-overrides.json` with `{"alert_email": "<address>"}`.
-3. **Job:** `databricks bundle deploy`.
-4. **Data:** `databricks bundle run education_pipeline --params pull=true`. It pulls from the Urban Institute, then builds and checks every layer.
-5. **Genie space:** `python scripts/genie_space.py deploy`. If its ID changes, update `genie_space_id` in `databricks.yml`.
-6. **App:** `databricks bundle deploy`, then `databricks bundle run explorer`.
-7. **Grants:** `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<new application id>`.
+2. **Local settings:** create `.databricks/bundle/dev/variable-overrides.json` with `{"alert_email": "<address>"}`. Step 5 adds `genie_space_id` to the same file.
+3. **Job:** `databricks bundle deploy`. On a first deploy this creates the job, then stops at the app with "no value for genie_space_id". That is expected: the Genie space does not exist yet.
+4. **Data:** `databricks bundle run education_pipeline --params pull=true` (about 9 minutes, plus the pull). It pulls from the Urban Institute, then builds and checks every layer. Leave out `pull=true` if the raw files are still in the Volume.
+5. **Genie space:** `python scripts/genie_space.py deploy`. It needs the gold tables from step 4. It creates the space and records its ID for the bundle.
+6. **App:** `databricks bundle deploy` (now creates the app), then `databricks bundle run explorer`. The app keeps the same URL, but gets a **new identity**.
+7. **Grants:** `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<new application id>` (from `databricks apps get enrollment-explorer`). Until this step, `check_grants.py` reports all 6 grants missing, which is a useful check that it detects drift.
 8. **Check:** `python scripts/check_grants.py --app enrollment-explorer`, then `python scripts/smoke_test.py --app enrollment-explorer`.
 
-A rebuild from the same raw files gives identical silver and gold tables (proved with `scripts/compare_tables.py`, D-021). A rebuild with a fresh pull matches as long as Urban has not revised the data.
+What changes in a rebuild:
+- The job ID, the Genie space ID and the app's identity all change. The space ID is handled by step 5, and the app identity by step 7.
+- A deleted app identity's grants disappear with it (checked in the rehearsal), so nothing needs revoking.
+- A trashed Genie space stays in the workspace trash. It is not reused.
+- `ops` history (evaluation runs, app events) survives as long as the `ops` schema is kept. It refers to the old space and app by ID.
+
+A rebuild from the same raw files gives identical silver and gold tables (proved twice with `scripts/compare_tables.py`, D-021 and D-028). A rebuild with a fresh pull matches as long as Urban has not revised the data.

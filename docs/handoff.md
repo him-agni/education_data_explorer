@@ -6,14 +6,14 @@ Written for: whoever picks up the next work session, whether Himani or a new Cla
 
 ## Where we are
 
-Phases 0 to 8 are done and pushed (2026-12-02). **Phase 9 (security, CI and deploy) is in progress.** Done: the grant drift check, the CI workflow, the smoke test (PASS) and [`runbook.md`](runbook.md). Still to do: the first CI run on GitHub, the `v1.0.0` tag and the rebuild rehearsal.
+Phases 0 to 8 are done and pushed (2026-12-02). **Phase 9 (security, CI and deploy) is done, and the project is tagged `v1.0.0`** ([release notes](release_notes.md)). Done: the grant drift check, the CI workflow, the smoke test (PASS) and [`runbook.md`](runbook.md). The rebuild rehearsal is also done (D-028: rebuilt in 12 minutes, tables identical). CI is green on GitHub. **Phase 10 (docs and portfolio) is next**, then the open items, which are handled together.
 
 **The app:** `enrollment-explorer` on Databricks Apps, https://enrollment-explorer-7474650142010653.aws.databricksapps.com (workspace sign-in required). Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
 
 **Headline result:** Genie answers **17 of 19 held-out test questions (89.5%)** and 28 of 32 dev questions (87.5%) correctly, at a median of about 15 s per question. It declined all 9 out-of-scope questions and asked which Richmond was meant 2 of 2 times. Dev accuracy rose from 65.6% (table comments only) to 87.5% over 5 logged changes. See [`eval/changelog.md`](eval/changelog.md).
 
-- **Pipeline:** a Databricks job (`education-pipeline`, job ID 814522661223843; development mode adds a `[dev <user>]` prefix to the name in the UI). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (47 rules). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
-- **Genie space:** "Virginia School Enrollment Explorer" (space ID 01f1ee767e0f1c87a39948f7cb5b0ab0). It is defined in `genie/` and deployed with `python scripts/genie_space.py deploy`, which finds the space by title, so the ID does not need to be stored. It holds the 6 gold tables, the instructions, 10 example SQL pairs and 4 sample questions. Smoke test 3 of 3: a correct lookup, a clarifying question for "Richmond", and a decline for an out-of-scope question.
+- **Pipeline:** a Databricks job (`education-pipeline`, job ID 138682994399812 since the 2026-12-02 rebuild rehearsal; development mode adds a `[dev <user>]` prefix to the name in the UI). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (47 rules). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
+- **Genie space:** "Virginia School Enrollment Explorer" (space ID 01f1ee909b9416fc83ca071f50150ae4 since the rebuild rehearsal). It is defined in `genie/` and deployed with `python scripts/genie_space.py deploy`. That finds the space by title, and writes its ID into the gitignored `.databricks/bundle/dev/variable-overrides.json` for the app's bundle resource. On a new machine, run it before the first `databricks bundle deploy`. It holds the 6 gold tables, the instructions, 10 example SQL pairs and 4 sample questions. Smoke test 3 of 3: a correct lookup, a clarifying question for "Richmond", and a decline for an out-of-scope question.
 
 | Layer | What exists | Proof |
 |---|---|---|
@@ -26,7 +26,7 @@ Phases 0 to 8 are done and pushed (2026-12-02). **Phase 9 (security, CI and depl
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | Not built (`.github/workflows/` is empty) | |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-027).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-028).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -54,13 +54,17 @@ Himani decided (2026-12-02) that these are handled together at the end of the bu
 | 6 | The gold column comment on `school_openings_closings.changed_agency` says the move "is not an opening or a closing". That is true of the move itself, but the same wording in a Genie instruction made Genie drop a real later closing (D-025). Reword it. Gold was left alone during tuning so the baseline stayed comparable. | Claude | Nothing |
 | 7 | Benchmark wording of g15 ("every year from 2019 to 2024") can be read two ways (D-025). If reworded, add a new held-out question; never re-run this test split as if unseen. | Himani decides | Nothing |
 
-## Next: finish Phase 9
+## Next: Phase 10, docs and portfolio
 
-1. Commit and push. Then Himani checks the repo's **Actions** tab: the "CI" workflow must be green. `gh` is not installed here, so Claude cannot see it.
-2. The rebuild rehearsal. The approach is to be agreed with Himani (it deletes workspace objects).
-3. Tag `v1.0.0` with release notes, with Himani's approval (the tag is visible on GitHub).
+From the build plan:
+- a README a stranger can understand in five minutes (it should point to `runbook.md` for operations)
+- the evaluation report
+- `docs/metrics.md` complete, with every number and how it was measured (mostly done)
+- a demo video script (a shot list for a 3-minute video that Himani records)
+- a Substack or LinkedIn draft, resume bullets, and a one-page case study
 
-Operating instructions now live in [`runbook.md`](runbook.md), including restarting the app, the smoke test and what to do when the failure email arrives.
+The source plan's README order is open item 5. Ask Himani, or use a sensible order.
+After Phase 10: work through the open items together (Himani's decision).
 
 ## Facts to carry into later phases
 
@@ -78,7 +82,7 @@ Operating instructions now live in [`runbook.md`](runbook.md), including restart
 ```bash
 export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 212 passed, 16 skipped
+pytest                                         # expect 213 passed, 16 skipped
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
@@ -105,3 +109,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-11-25 | Phases 1-4: pull script, bronze, silver (with tests), race data, gold, 46-question benchmark draft. |
 | 2026-11-30 | Owner reviewed the benchmark. g04 reworded, g18/g19 added, g13 got another phrasing (51 questions). |
 | 2026-12-02 | Build plan status table and this handoff file. CLI re-login. g18/g19 verified live, which closes Phase 4. Phase 5 built, tested (rebuild identity 23 of 23, both corrupted-file tests, alert email), approved and pushed. Phase 6 built (Genie space as code, smoke test 3 of 3), approved and pushed. Phase 7: evaluation harness, baseline 65.6%, 5 logged tuning changes, scorer bug found and corrected, final dev 87.5% and test 89.5%. Approved and pushed. Phase 8: Streamlit app built, tested headlessly against live Genie (5 of 5), deployed as `enrollment-explorer` with least-privilege grants. Owner's browser check found the missing SELECT grant for INSERT, which was fixed and verified. Approved and pushed. |
+| 2026-12-02 (later) | Phase 9: grant drift check, CI (green on GitHub), smoke test, runbook, rebuild rehearsal (12 min, tables identical; fixed the hard-coded Genie space ID). Tagged `v1.0.0`. |

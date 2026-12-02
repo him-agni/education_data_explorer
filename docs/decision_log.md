@@ -178,3 +178,19 @@ Limits set from the real data (measured 2026-12-02):
   A pipeline run afterwards passed all 47 rules. Not linted, and why (`.sqlfluffignore`): the bronze files, because sqlfluff 3.5 cannot parse `COPY INTO`, and the generated `010_dimensions.sql`, whose generator is the source of truth.
 - **Smoke test after a deploy:** `scripts/smoke_test.py` checks that the app is running and requires sign-in (200 signed in, 302 otherwise), that Genie gives three known answers (a number, a clarifying question, a decline) parsed by the app's own client, that the latest job run passed every rule and `gold.dataset_info` exists, and that the grants match. It asks Genie as the person running it. The app's own identity is covered by the grants check and a browser check.
 - **Runbook:** `docs/runbook.md`: what runs where, restarting the app, health checks, refreshing data (new year, new state, scratch rehearsal), deploying each kind of change, a symptom, cause and fix table for the failure email, access and security, Free Edition limits, and the order for rebuilding from nothing.
+
+## D-028: Rebuild rehearsal, partial teardown (2026-12-02)
+Approved by the owner as a partial teardown. Deleted:
+- the job and the app (`databricks bundle destroy`)
+- the Genie space (trashed)
+- the `silver` and `gold` schemas
+
+Kept: the raw files, bronze, and all `ops` history (the evidence behind the reported numbers). The schemas were snapshotted first (deep clones) to prove the result.
+
+Results:
+- **Rebuilt by the runbook's steps in 12 minutes 20 seconds** (20:31:34 to 20:43:54 UTC), ending with a passing smoke test. The pipeline step took about 9 minutes.
+- **All 24 tables identical** to the snapshot (17 silver, 7 gold), by row count and row hash (`scripts/compare_tables.py`). This is the second proof of rebuild identity after D-021.
+- **The grant check detects drift.** On the new app identity it reported all 6 grants missing, then an exact match after `grants.sql` was run.
+- **The deleted identity's grants were already gone.** Unity Catalog drops them with the principal, so nothing needed revoking.
+- **One snag, fixed.** `databricks.yml` held the Genie space ID as a default, so step 3 of the old runbook failed on the app ("Space ... has been trashed"), and a real first deploy would fail the same way. The ID is no longer in `databricks.yml`: `genie_space.py deploy` writes it into the gitignored `.databricks/bundle/dev/variable-overrides.json`, and the runbook now creates the space before the app.
+- New IDs after the rebuild: job 138682994399812, Genie space 01f1ee909b9416fc83ca071f50150ae4. The app URL is unchanged, and its identity is new.
