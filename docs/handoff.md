@@ -12,7 +12,7 @@ Phases 0 to 8 are done and pushed (2026-12-02). **Phase 9 (security, CI and depl
 
 **Headline result:** Genie answers **17 of 19 held-out test questions (89.5%)** and 28 of 32 dev questions (87.5%) correctly, at a median of about 15 s per question. It declined all 9 out-of-scope questions and asked which Richmond was meant 2 of 2 times. Dev accuracy rose from 65.6% (table comments only) to 87.5% over 5 logged changes. See [`eval/changelog.md`](eval/changelog.md).
 
-- **Pipeline:** a Databricks job (`education-pipeline`, job ID 138682994399812 since the 2026-12-02 rebuild rehearsal; development mode adds a `[dev <user>]` prefix to the name in the UI). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (47 rules). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
+- **Pipeline:** a Databricks job (`education-pipeline`, job ID 138682994399812 since the 2026-12-02 rebuild rehearsal; development mode adds a `[dev <user>]` prefix to the name in the UI). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (48 rules since D-029). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
 - **Genie space:** "Virginia School Enrollment Explorer" (space ID 01f1ee909b9416fc83ca071f50150ae4 since the rebuild rehearsal). It is defined in `genie/` and deployed with `python scripts/genie_space.py deploy`. That finds the space by title, and writes its ID into the gitignored `.databricks/bundle/dev/variable-overrides.json` for the app's bundle resource. On a new machine, run it before the first `databricks bundle deploy`. It holds the 6 gold tables, the instructions, 10 example SQL pairs and 4 sample questions. Smoke test 3 of 3: a correct lookup, a clarifying question for "Richmond", and a decline for an out-of-scope question.
 
 | Layer | What exists | Proof |
@@ -26,7 +26,7 @@ Phases 0 to 8 are done and pushed (2026-12-02). **Phase 9 (security, CI and depl
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | Not built (`.github/workflows/` is empty) | |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-028).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-030).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -42,17 +42,19 @@ If the CLI says the refresh token is invalid, first run `databricks auth login -
 
 ## Open items
 
-Himani decided (2026-12-02) that these are handled together at the end of the build, not phase by phase. New items are still added here as they come up.
+Himani chose to clear the open-item batch after tagging v1.0.0. All 7 were closed on 2026-12-02 (D-029, D-030). New items are added here as they come up.
 
-| # | Item | Who | Blocks |
-|---|---|---|---|
-| 1 | **Revised-file policy** (D-007, D-011). If Urban revises a year and the pull rewrites a file at the same path, `COPY INTO` skips it. A change in row count is caught by `check_bronze` (the job stops). A change in values with the same row count would leave bronze stale and nothing would notice. Decide on a fix before the first re-pull, for example writing revised files to a new name and teaching the manifest rule about replaced files. | Both | First re-pull |
-| 2 | 2022 statewide total against VDOE is unconfirmed. 2023 and 2024 are within 0.35%. | Claude | One metrics claim |
-| 3 | LinkedIn verification is pending. The app quota on this account (1 or 3) is unknown. | Himani | Phase 8 deploy |
-| 4 | Leftovers from Phase 0: the workspace folder `genie-hello-app` and a scratch notebook. | Himani decides | Nothing |
-| 5 | The original "source plan" (Nov 22, 2026) is not in the repo. The build plan points to it for app details and README order. | Himani, to add it to `docs/` | Phases 8 and 10 |
-| 6 | The gold column comment on `school_openings_closings.changed_agency` says the move "is not an opening or a closing". That is true of the move itself, but the same wording in a Genie instruction made Genie drop a real later closing (D-025). Reword it. Gold was left alone during tuning so the baseline stayed comparable. | Claude | Nothing |
-| 7 | Benchmark wording of g15 ("every year from 2019 to 2024") can be read two ways (D-025). If reworded, add a new held-out question; never re-run this test split as if unseen. | Himani decides | Nothing |
+| # | Item | Resolution |
+|---|---|---|
+| 1 | Revised source files with an unchanged row count went unnoticed | **Fixed** (D-029). The load ledger `ops.bronze_loads` reloads a revised file automatically, and the new rule `bronze.checksums_match_manifest` fails if bronze and the manifest ever disagree. Tested end to end in scratch schemas. On the real tables, the 40 existing files were recorded once. |
+| 2 | 2022 statewide total not confirmed against VDOE | **Done.** Checked against VDOE's own school-level Fall Membership files: Urban is 0.24% below. Also extended to 2019-2023 (0.08% to 0.59%). See the data dictionary. |
+| 3 | LinkedIn verification; app quota unknown | **Quota closed:** the project uses one app. Verification is Himani's own account step. |
+| 4 | Phase 0 leftovers in the workspace | **Deleted:** the `genie-hello-app` folder and the scratch notebook. Copies and results are in the repo. |
+| 5 | Source plan document not in the repo | **Closed:** not needed. Phase 10 picks its own README order for Himani to review. |
+| 6 | Misleading gold comment on `changed_agency` | **Reworded,** together with `closed_school_year`, and live in gold. |
+| 7 | Benchmark g15 can be read two ways | **Kept as is and documented** (D-025). Test accuracy stays 17 of 19. |
+
+Also found while clearing item 4: the workspace folder `education-data-explorer/scripts` held older copies of four repo scripts, uploaded by hand for the Phase 1 pull. The bundle had replaced them, so they were **deleted** with Himani's approval (2026-12-02).
 
 ## Next: Phase 10, docs and portfolio
 
@@ -82,7 +84,7 @@ After Phase 10: work through the open items together (Himani's decision).
 ```bash
 export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 213 passed, 16 skipped
+pytest                                         # expect 221 passed, 16 skipped
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
@@ -110,3 +112,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-11-30 | Owner reviewed the benchmark. g04 reworded, g18/g19 added, g13 got another phrasing (51 questions). |
 | 2026-12-02 | Build plan status table and this handoff file. CLI re-login. g18/g19 verified live, which closes Phase 4. Phase 5 built, tested (rebuild identity 23 of 23, both corrupted-file tests, alert email), approved and pushed. Phase 6 built (Genie space as code, smoke test 3 of 3), approved and pushed. Phase 7: evaluation harness, baseline 65.6%, 5 logged tuning changes, scorer bug found and corrected, final dev 87.5% and test 89.5%. Approved and pushed. Phase 8: Streamlit app built, tested headlessly against live Genie (5 of 5), deployed as `enrollment-explorer` with least-privilege grants. Owner's browser check found the missing SELECT grant for INSERT, which was fixed and verified. Approved and pushed. |
 | 2026-12-02 (later) | Phase 9: grant drift check, CI (green on GitHub), smoke test, runbook, rebuild rehearsal (12 min, tables identical; fixed the hard-coded Genie space ID). Tagged `v1.0.0`. |
+| 2026-12-02 (later) | Open-item batch cleared (D-029, D-030): revised-file ledger with automatic reload (48 rules), VDOE check for 2019-2023, gold comments reworded, Phase 0 leftovers deleted. Smoke test PASS. |

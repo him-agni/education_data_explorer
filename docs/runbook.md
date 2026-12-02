@@ -18,7 +18,7 @@ If the profile says `Valid: NO`, or a command says the refresh token is invalid,
 |---|---|---|
 | Raw files (40 JSON Lines files + `manifest.json`) | Volume `/Volumes/workspace/bronze/raw/urban` | `scripts/pull_urban.py` |
 | Pipeline: bronze, silver, gold, data-quality checks | Databricks job `education-pipeline` (serverless) | `databricks.yml`, `jobs/education_pipeline.job.yml`, `sql/`, `scripts/run_step.py`, `scripts/dq.py` |
-| Pipeline records | `ops.run_log`, `ops.dq_results` | `sql/ops/010_ops_tables.sql` |
+| Pipeline records | `ops.run_log`, `ops.dq_results`, `ops.bronze_loads` (raw files loaded, with checksums) | `sql/ops/010_ops_tables.sql` |
 | Genie space "Virginia School Enrollment Explorer" | Databricks Genie, over the 6 gold tables | `genie/`, `scripts/genie_space.py` |
 | App `enrollment-explorer` | Databricks Apps (sign-in required) | `app/`, `resources/explorer.app.yml` |
 | App records | `ops.app_events` | written by the app |
@@ -82,13 +82,13 @@ After a new year or state is added, check three more things, because they assume
 
 Then redeploy the space (`python scripts/genie_space.py deploy`) and rerun the dev evaluation.
 
-**Known gap (open item):** if Urban revises a year and the pull rewrites a file with the same name, `COPY INTO` skips it. A changed row count is caught by `check_bronze`. Changed values with the same row count are not. See the open items in `handoff.md`.
+**Revised source files** (D-029): if Urban revises a year, re-pull it (`pull=true,years=<year>`). The bronze step compares each file's checksum with the ledger `ops.bronze_loads`, deletes the revised file's old rows and reloads just that file. Its log line reads `raw files: ... 1 revised`. The rule `bronze.checksums_match_manifest` fails the job if bronze and the manifest ever disagree. To see what was reloaded: `SELECT * FROM ops.bronze_loads WHERE action = 'reloaded'`.
 
 ## Deploying changes
 
 | What changed | Deploy | Then check |
 |---|---|---|
-| SQL in `sql/`, scripts, or the job | `databricks bundle deploy`, then `databricks bundle run education_pipeline` | the job passes all 47 rules |
+| SQL in `sql/`, scripts, or the job | `databricks bundle deploy`, then `databricks bundle run education_pipeline` | the job passes all 48 rules |
 | The Genie space (`genie/`) | `python scripts/genie_space.py check --live`, then `python scripts/genie_space.py deploy` (it also records the space ID for the bundle) | dev evaluation: `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (about 10 minutes); log the result in `docs/eval/changelog.md` |
 | The app (`app/`) | `databricks bundle deploy`, then `databricks bundle run explorer` | `pytest`, then the smoke test, then a short browser check |
 | Grants (`sql/governance/grants.sql`) | `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>` | `python scripts/check_grants.py --app enrollment-explorer` |
@@ -108,6 +108,7 @@ WHERE run_id = '<run id>' AND status = 'fail';
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `check_bronze` fails on `bronze.manifest_match.*` | A raw file is missing, cut short, or loaded twice | Compare the file with the manifest (row count, sha256). Re-pull that year (`pull=true,years=<year>`). |
+| `check_bronze` fails on `bronze.checksums_match_manifest` | Bronze holds different content from the raw file the manifest describes (for example, a file was replaced outside the pull) | Rerun the job: the bronze step reloads files whose checksum changed. If it fails again, compare `ops.bronze_loads` with the manifest. |
 | `check_silver` fails on `silver.quarantine_share.*` | Many rows were rejected: the source changed shape | `SELECT reason, COUNT(*) FROM silver.quarantine GROUP BY 1`, then read the rejected `row_json`. |
 | `check_silver` fails on `silver.balance.*` | A silver build lost or duplicated rows | A bug in the silver SQL. Rerun `python scripts/run_dq.py --layer silver --no-record` locally to see the numbers. |
 | `check_gold` fails on `gold.years_present` | The `years` parameter asks for a year that was not loaded | Pull that year, or correct the parameter. |

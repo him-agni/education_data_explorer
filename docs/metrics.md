@@ -12,7 +12,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Files matching manifest checksum, size and line count | 40 of 40 | Files copied from `/Volumes/workspace/bronze/raw/urban` and checked with sha256 |
 | Years where individual grades sum to the grade-99 total | 10 of 10 | Sum of non-null enrollment over grades other than 99 vs the grade-99 rows, per year |
 | Years where race groups sum to the grade-99 total | 10 of 10, and 0 mismatching school-years of 19,518 | Race groups vs race 99 vs by-grade total, statewide and school by school |
-| Statewide total vs VDOE fall membership | within 0.35% for 2023 and 2024 (confirmed); 2022 unconfirmed | See `docs/data_dictionary.md` |
+| Statewide total vs VDOE fall membership | within 0.35% of the official VDOE total for 2023 and 2024; within 0.08% to 0.59% of VDOE's school-level files for 2019 to 2023 (2022: 0.24%) | See `docs/data_dictionary.md`. VDOE At-A-Glance page and the Fall Membership Statistics CSVs on data.virginia.gov, checked 2026-12-02 |
 
 ## Bronze layer (Phases 2 and 4, measured 2026-11-25)
 
@@ -78,7 +78,7 @@ Every number planned for the README or a resume goes here with how it was measur
 
 | Metric | Value | How measured |
 |---|---|---|
-| Data-quality rules | 47 (4 bronze, 24 silver, 19 gold), 46 that can fail and 1 warn-only | `scripts/dq.py`, `tests/test_dq.py` |
+| Data-quality rules | 47 at v1.0.0 (4 bronze, 24 silver, 19 gold). 48 since D-029 added `bronze.checksums_match_manifest`. 1 is warn-only | `scripts/dq.py`, `tests/test_dq.py` |
 | Rules passing on the real data | 47 of 47 (0 warnings) | `ops.dq_results`, job run 200928143042127 |
 | Full pipeline run (bronze, silver, gold, all checks; no pull) | 7.9 minutes end to end on serverless compute and the 2X-Small warehouse | Databricks job run 200928143042127 |
 | Rows through the pipeline | 323,523 raw rows → 323,523 bronze → 0 quarantined → 323,523 silver → 54,000 gold | `ops.run_log` |
@@ -127,6 +127,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Smoke test after deploy | PASS: app running, 200 signed in and 302 unsigned, 3 of 3 known Genie answers (14 s, 8 s, 9 s), latest job run 47 of 47 rules, grants match | `scripts/smoke_test.py`, job run 328590036869283 |
 | CI checks run locally before the first push | ruff clean, sqlfluff clean (18 files linted, 5 skipped with reasons), 212 unit tests passing | the commands in `.github/workflows/ci.yml` |
 | CI on GitHub | green: 2 of 2 jobs (lint and tests; secrets scan over the whole history) on commit 5d5084b | GitHub Actions, checked by the owner 2026-12-02 |
+| Revised-file handling (scratch test) | a file revised with the same row count: the row-count rules passed, the checksum rule failed and named it; the next run reloaded exactly that file (223 rows, new value in, old value out, 0 duplicates) | D-029, scratch schemas |
 | Rebuild rehearsal (job, Genie space, app, silver and gold deleted, then rebuilt from the runbook) | 12 min 20 s to a passing smoke test; 24 of 24 tables identical to the pre-teardown snapshot | D-028, `scripts/compare_tables.py --right-prefix prerehearsal_`, `scripts/smoke_test.py` |
 | Secrets in git history | 0 token patterns, 0 credential files | regex scan of `git log -p --all` before adding gitleaks |
 
@@ -134,7 +135,7 @@ Every number planned for the README or a resume goes here with how it was measur
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 213 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 221 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

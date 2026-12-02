@@ -194,3 +194,29 @@ Results:
 - **The deleted identity's grants were already gone.** Unity Catalog drops them with the principal, so nothing needed revoking.
 - **One snag, fixed.** `databricks.yml` held the Genie space ID as a default, so step 3 of the old runbook failed on the app ("Space ... has been trashed"), and a real first deploy would fail the same way. The ID is no longer in `databricks.yml`: `genie_space.py deploy` writes it into the gitignored `.databricks/bundle/dev/variable-overrides.json`, and the runbook now creates the space before the app.
 - New IDs after the rebuild: job 138682994399812, Genie space 01f1ee909b9416fc83ca071f50150ae4. The app URL is unchanged, and its identity is new.
+
+## D-029: Revised source files are detected and reloaded (2026-12-02)
+Closes the gap left open in D-007 and D-011, using the approach the owner chose: a load ledger with automatic reload.
+- **Ledger:** `ops.bronze_loads` records every raw file loaded into bronze, with the manifest checksum, row count, action, run and time. Each bronze run compares the manifest with the ledger before loading (`scripts/bronze_ledger.py`, pure and unit-tested):
+  - **new:** loaded by the normal `COPY INTO`
+  - **unchanged:** nothing to do
+  - **revised:** the checksum differs, or (before the ledger existed) the bronze row count differs. The file's old bronze rows are deleted (matched on `_source_file`) and that one file is reloaded with `COPY INTO ... FILES = (...) COPY_OPTIONS ('force' = 'true')`.
+  - **already in bronze:** files loaded before the ledger existed, recorded once if their row count matches.
+- **Bronze is no longer strictly append-only:** a revised file's rows are replaced. This is deliberate, because bronze must match the raw files, and the pull already overwrites a revised raw file. The ledger keeps the history of checksums.
+- **New rule** `bronze.checksums_match_manifest`, which fails above 0. It catches what the row-count rule cannot: a file whose values changed while its row count stayed the same. There are now 48 rules (5 bronze, 24 silver, 19 gold).
+- **Tested end to end in scratch schemas:**
+  1. First load: 40 new files, all rules pass.
+  2. Second run: 40 unchanged, nothing reloaded.
+  3. One file revised with the same row count: the four row-count rules still passed, and the new checksum rule failed and named the file.
+  4. Next bronze run: exactly that file reloaded, the revised value present, the old value gone, no duplicates, all rules pass.
+- **On the real tables**, the first run recorded the 40 existing files once (the "already in bronze" case).
+
+## D-030: Open items closed after v1.0.0 (2026-12-02)
+The owner chose to clear the open items in one batch, after tagging v1.0.0 and before Phase 10.
+1. **Revised source files:** fixed with the load ledger (D-029).
+2. **2022 statewide total against VDOE:** VDOE's statewide page now shows only 2023-24 onward. So the check used VDOE's own school-level Fall Membership files (Virginia Open Data Portal), first validated on 2023-24, where they run 0.03% below the official figure. Urban 2022 is 0.24% below VDOE. It also extended the check to 2019 to 2023, which are within 0.08% to 0.59% (data dictionary).
+3. **LinkedIn verification and app quota:** the quota question is closed, because the project runs on one app. Verification is the owner's account step, outside the project.
+4. **Phase 0 leftovers:** the workspace folder `genie-hello-app` and the scratch notebook were deleted, after their contents were checked. The hello-world source is kept in `feasibility/hello_genie_app/`, and the notebook's result is in `feasibility.md`. A third leftover, the folder `education-data-explorer/scripts` (older copies of four repo scripts from the Phase 1 manual upload), was also deleted with the owner's approval.
+5. **Source plan document:** closed. Everything it was needed for is built or decided, and Phase 10 chooses its own README order for the owner to review.
+6. **Gold comments on openings and closings:** `changed_agency` and `closed_school_year` now say that a move is not itself a closing, but a school that moved can close later and is then counted (Covington High, 2023). This is the same lesson as D-025. The reported evaluation numbers came from the earlier wording and stand as measured.
+7. **Benchmark g15:** kept as is and documented (D-025). The reported test accuracy stays 17 of 19.

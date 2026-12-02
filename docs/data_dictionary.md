@@ -119,17 +119,33 @@ Rules built into gold:
 
 Virginia's 2024 directory lists 209 agencies, but only 131 are regular school divisions (`agency_type` 1). The rest are regional, specialized or state-operated programs (technical centers, Governor's Schools, hospitals, state-operated programs). Agency names change style across years (`ACCOMACK CO PBLC SCHS` became `Accomack County Public Schools`), so display the latest name and join on `leaid`. The district directory (`bronze.ccd_district_directory`) supplies `agency_type`. 132 agencies are regular school divisions in at least one year. Students counted outside those 132 agencies: 97 to 315 per year (0.005% to 0.024%).
 
-## Outside check against VDOE fall membership (2026-11-25)
+## Outside check against VDOE fall membership (2026-11-25, extended 2026-12-02)
 
-Source: Virginia School Quality Profiles, "Commonwealth of Virginia: At-A-Glance" (https://schoolquality.virginia.gov/virginia-state-quality-profile/commonwealth-virginia-at-a-glance). The page says VDOE counts students enrolled in public schools on September 30. Urban `year` 2023 means the 2023-24 school year (fall 2023), so it lines up with VDOE's 2023-24 count.
+VDOE counts students enrolled in public schools on September 30 ("fall membership"). Urban `year` 2023 means the 2023-24 school year (fall 2023), so it lines up with VDOE's 2023-24 count.
+
+**Official statewide figures.** Source: Virginia School Quality Profiles, "Commonwealth of Virginia: At-A-Glance" (https://schoolquality.virginia.gov/virginia-state-quality-profile/commonwealth-virginia-at-a-glance), table "Fall Membership by Student Group", row "All Students".
 
 | Urban year | Urban grade-99 total | VDOE "All Students" | Difference |
 |---|---|---|---|
-| 2023 | 1,258,852 | 1,262,262 (confirmed on the page) | -3,410 (-0.27%) |
-| 2024 | 1,257,315 | 1,261,670 (confirmed on the page) | -4,355 (-0.35%) |
-| 2022 | 1,260,351 | 1,263,605 (from a search summary, not confirmed on the page) | -3,254 (-0.26%) |
+| 2023 | 1,258,852 | 1,262,262 (confirmed on the page, 2026-11-25 and 2026-12-02) | -3,410 (-0.27%) |
+| 2024 | 1,257,315 | 1,261,670 (confirmed on the page, 2026-11-25 and 2026-12-02) | -4,355 (-0.35%) |
 
-The gap is small and consistent. The cause of the gap is not known. Years 2015-2021 are not checked: the VDOE page lists no earlier years.
+The page now shows only 2023-24 onward, so the 2022-23 figure (1,263,605, seen in a search summary) can no longer be confirmed there.
+
+**VDOE's own school-level files** (2026-12-02). Source: the Department of Education's "Fall Membership Statistics" datasets on the Virginia Open Data Portal (data.virginia.gov), one CSV per school year with each school's full-time, part-time and total count. Method: sum `Total Count` over all schools. Check of the method: for 2023-24 the sum is 1,261,846, against the official 1,262,262. The school files run 416 students (0.03%) below the official total, so they are a fair check but not the official figure.
+
+| Urban year | Urban grade-99 total | VDOE school file, summed | Difference |
+|---|---|---|---|
+| 2019 | 1,296,941 | 1,298,012 | -1,071 (-0.08%) |
+| 2020 | 1,251,627 | 1,252,752 | -1,125 (-0.09%) |
+| 2021 | 1,244,624 | 1,251,970 | -7,346 (-0.59%) |
+| 2022 | 1,260,351 | 1,263,342 | -2,991 (-0.24%) |
+| 2023 | 1,258,852 | 1,261,846 | -2,994 (-0.24%) |
+
+Reading:
+- Urban is a little below VDOE in every year checked, by 0.08% to 0.35%. The one exception is 2021, at 0.59%: that is the year 5 schools have no reported total in the Urban data (see "Coverage facts"), which plausibly explains the wider gap. The cause of the small, steady gap is not known.
+- The 2022 total is confirmed against VDOE's own data to within 0.24%, which closes the open item. It is about 0.26% below the unconfirmed official figure.
+- The VDOE files were downloaded for this check only and are not committed (same policy as the raw Urban files). Years 2015-2018 were not checked.
 
 ## Known data issues (found 2026-11-25, before building gold)
 
