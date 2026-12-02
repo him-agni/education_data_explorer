@@ -119,11 +119,21 @@ Every number planned for the README or a resume goes here with how it was measur
 | Grants held by the app's identity | 6: USE CATALOG; USE SCHEMA and SELECT on gold; USE SCHEMA on ops; MODIFY and SELECT on `ops.app_events` only (INSERT needs both) | `sql/governance/grants.sql` (`SHOW GRANTS` output) |
 | Manual check in a browser (deployed app) | Passed after one fix. Answers, chart, clarifying question, follow-up, feedback buttons, phone width and keyboard-only use (Tab and Enter) all worked. The first check found events were not recorded (missing SELECT for INSERT). After the fix, the owner's question and thumbs-up reached `ops.app_events`, written by the app's identity, with no write errors since. | Owner, 2026-12-02. `ops.app_events` rows at 20:00 UTC, app logs |
 
+## Security, CI and deploy (Phase 9, measured 2026-12-02)
+
+| Metric | Value | How measured |
+|---|---|---|
+| App grants vs `sql/governance/grants.sql` | 6 of 6 present, 0 extra, across 16 objects (catalog, 4 schemas, every gold and ops table) | `scripts/check_grants.py --app enrollment-explorer` |
+| Smoke test after deploy | PASS: app running, 200 signed in and 302 unsigned, 3 of 3 known Genie answers (14 s, 8 s, 9 s), latest job run 47 of 47 rules, grants match | `scripts/smoke_test.py`, job run 328590036869283 |
+| CI checks run locally before the first push | ruff clean, sqlfluff clean (18 files linted, 5 skipped with reasons), 212 unit tests passing | the commands in `.github/workflows/ci.yml` |
+| CI on GitHub | pending the first push | GitHub Actions |
+| Secrets in git history | 0 token patterns, 0 credential files | regex scan of `git log -p --all` before adding gitleaks |
+
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 207 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 212 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

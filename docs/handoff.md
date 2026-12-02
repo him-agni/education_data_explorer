@@ -6,7 +6,7 @@ Written for: whoever picks up the next work session, whether Himani or a new Cla
 
 ## Where we are
 
-Phases 0 to 8 are done and pushed (2026-12-02). Himani's browser check passed: answers, charts, the clarifying question, feedback, phone width and keyboard-only use. **Phase 9 (security, CI and deploy) is next.**
+Phases 0 to 8 are done and pushed (2026-12-02). **Phase 9 (security, CI and deploy) is in progress.** Done: the grant drift check, the CI workflow, the smoke test (PASS) and [`runbook.md`](runbook.md). Still to do: the first CI run on GitHub, the `v1.0.0` tag and the rebuild rehearsal.
 
 **The app:** `enrollment-explorer` on Databricks Apps, https://enrollment-explorer-7474650142010653.aws.databricksapps.com (workspace sign-in required). Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
 
@@ -26,7 +26,19 @@ Phases 0 to 8 are done and pushed (2026-12-02). Himani's browser check passed: a
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | Not built (`.github/workflows/` is empty) | |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-026).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-027).
+
+## Restarting the app (do this first if the app link shows "stopped")
+
+Free Edition stops every app **24 hours after it starts**. The app, its code and its grants are kept; only the compute stops. To start it again, from the repo folder:
+
+```bash
+export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
+databricks bundle run explorer        # redeploys the code in app/ and starts the app (about 1-2 minutes)
+databricks apps get enrollment-explorer   # compute_status ACTIVE and app_status RUNNING means it is up
+```
+
+If the CLI says the refresh token is invalid, first run `databricks auth login --profile dbc-bc1b7c53-b562`. Starting the app from the Databricks UI (Compute, Apps, enrollment-explorer, Start) also works.
 
 ## Open items
 
@@ -42,13 +54,13 @@ Himani decided (2026-12-02) that these are handled together at the end of the bu
 | 6 | The gold column comment on `school_openings_closings.changed_agency` says the move "is not an opening or a closing". That is true of the move itself, but the same wording in a Genie instruction made Genie drop a real later closing (D-025). Reword it. Gold was left alone during tuning so the baseline stayed comparable. | Claude | Nothing |
 | 7 | Benchmark wording of g15 ("every year from 2019 to 2024") can be read two ways (D-025). If reworded, add a new held-out question; never re-run this test split as if unseen. | Himani decides | Nothing |
 
-## Next: Phase 9, security, CI and deploy
+## Next: finish Phase 9
 
-1. ~~Browser check of the deployed app~~ Passed 2026-12-02. It found and fixed the missing SELECT that INSERT needs (D-026). Events from the deployed app now reach `ops.app_events`.
-2. **Grants:** `sql/governance/grants.sql` already covers the app. Review it for the rest of the plan (who else needs what) and keep it the single source.
-3. **CI on GitHub Actions:** `ruff`, `sqlfluff`, `pytest` and `gitleaks`. No Databricks tokens in GitHub, so the warehouse and live-app tests stay skipped in CI.
-4. **Deploy from the laptop:** run the job, deploy the app, smoke-test three known questions, tag `v1.0.0` with release notes.
-5. **Write `docs/runbook.md`, then a teardown-and-rebuild rehearsal from the README alone.**
+1. Commit and push. Then Himani checks the repo's **Actions** tab: the "CI" workflow must be green. `gh` is not installed here, so Claude cannot see it.
+2. The rebuild rehearsal. The approach is to be agreed with Himani (it deletes workspace objects).
+3. Tag `v1.0.0` with release notes, with Himani's approval (the tag is visible on GitHub).
+
+Operating instructions now live in [`runbook.md`](runbook.md), including restarting the app, the smoke test and what to do when the failure email arrives.
 
 ## Facts to carry into later phases
 
@@ -66,13 +78,15 @@ Himani decided (2026-12-02) that these are handled together at the end of the bu
 ```bash
 export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 207 passed, 16 skipped
+pytest                                         # expect 212 passed, 16 skipped
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
 python eval/validate_questions.py --live
 python scripts/genie_space.py check --live     # space definition, leak check, examples run
 python scripts/genie_space.py deploy           # push genie/ to the space
+python scripts/smoke_test.py                   # after any deploy: app, Genie, pipeline, grants
+python scripts/check_grants.py                 # app grants exactly as in grants.sql
 databricks bundle run explorer                 # deploy the app code and (re)start the app
 python eval/run_eval.py --label check --sections tables,instructions,examples,samples   # dev split, about 10 min
 ```
