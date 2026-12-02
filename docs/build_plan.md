@@ -16,8 +16,9 @@ This file is the plan. For current status, open items and the next step, see [`d
 | 5. Data quality and orchestration | Done 2026-12-02. 47 rules, `ops.run_log` and `ops.dq_results`, Asset Bundle job with a failure email. Both corrupted-file tests passed. A rebuild from raw gives identical tables. |
 | 6. Genie space | Done 2026-12-02. Space defined in `genie/` and deployed by `scripts/genie_space.py`. |
 | 7. Evaluation | Done 2026-12-02, **waiting for owner review.** Held-out test 17 of 19 (89.5%), dev 28 of 32 (87.5%), baseline 65.6%. 9 of 9 out-of-scope questions declined. Median 14.8 s per answer. |
-| 8. App | Next, after the Phase 7 review. |
-| 9-10 | Not started. |
+| 8. App | Done 2026-12-02. `enrollment-explorer` on Databricks Apps. 39 unit tests, 5 of 5 live headless tests, owner's browser check passed (including phone width and keyboard). Least-privilege grants applied. |
+| 9. Security, CI and deploy | Next. Grants already exist in `sql/governance/grants.sql` (pulled forward because the app needed them). |
+| 10 | Not started. |
 
 Pace: Phases 0-4 took about 3 working days against the 4 weeks the plan allowed, so the build is ahead of the timeline below.
 

@@ -103,11 +103,13 @@ Designed around the benchmark questions in `eval/questions.csv`. One grain per t
 | `gold.division_year_grade` | a division, grade and year | 18,514 | kindergarten and grade-level shifts |
 | `gold.school_openings_closings` | a school ID | 2,270 | schools opened and closed per year |
 | `gold.division_year_demographics` | a division, race group and year | 10,404 | demographic mix and share |
+| `gold.dataset_info` | the whole dataset (1 row) | 1 | the app's "data as of" line: school years covered, pull date, source. Not in the Genie space. Added 2026-12-02 |
 
 Rules built into gold:
 - **Division** = a regular local school district in any year (132). `division_name` is the agency's LATEST name for every year, so one division has one name. `division_type` is County, City or Other (Other: Alleghany Highlands, Colonial Beach, West Point, whose names say neither).
 - **State total** includes every agency; division totals leave out regional, specialized and state-operated agencies (0.005% to 0.024% of students).
 - **Year-over-year change** compares with the previous calendar year, so a gap year gives NULL. `large_swing_flag` marks one-year changes of 15% or more (11 division-years), which can come from mergers or reporting changes.
+- **Covington High also shows the limit of the `changed_agency` flag:** it moved in 2022 and then really closed in 2023, so it is both an agency changer and a permanent closing (D-025).
 - **Openings and closings** come from the directory status, not from first and last appearance. A school's ID starts with its agency's ID, so a school that changes agency gets a new ID (Covington High: `510099000367` until 2021, `510015200367` from 2022, status "Changed agency"). `opened_school_year` is the first year with status New; `closed_school_year` is the last listed year only when the last status is Closed (121 permanent closings); `had_temporary_closed_status` marks 10 schools that show Closed and return; `changed_agency` marks 2 schools that moved. 72 schools first appear as "Future", which is why the first listed year is not the opening year.
 - **Race shares** are percent of the students whose race was reported (0 to 100), summing to 100 per division and year. The Unknown group exists for only some schools.
 - **Title I** is empty for 2022-2024. `is_title_i_eligible` is true for status codes 1 to 5 (eligible for targeted assistance or schoolwide) and false for code 6 (not eligible).

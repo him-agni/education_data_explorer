@@ -109,11 +109,21 @@ Every number planned for the README or a resume goes here with how it was measur
 | Latency per question (Genie API, sending to finished reply) | median 14.8 s, 90th percentile about 20 s | `latency_seconds` in `ops.genie_eval_runs` for the final run |
 | Benchmark leaks into the space | 0 | `scripts/genie_space.py check` |
 
+## App (Phase 8, measured 2026-12-02)
+
+| Metric | Value | How measured |
+|---|---|---|
+| Deployed | `enrollment-explorer` on Databricks Apps, status RUNNING, sign-in required (HTTP 302 without a token) | `databricks apps get`, curl |
+| App unit tests | 39 passing (scope guard, Genie reply parsing with faked no-query, error and timeout replies, charts, events) | `tests/test_app.py` |
+| Headless end-to-end test against live Genie | 5 of 5: page and data-as-of line, answer with table and SQL (Fairfax 2019-20 = 188,887), feedback, scope guard, events in `ops.app_events` | `tests/integration/test_app_live.py` |
+| Grants held by the app's identity | 6: USE CATALOG; USE SCHEMA and SELECT on gold; USE SCHEMA on ops; MODIFY and SELECT on `ops.app_events` only (INSERT needs both) | `sql/governance/grants.sql` (`SHOW GRANTS` output) |
+| Manual check in a browser (deployed app) | Passed after one fix. Answers, chart, clarifying question, follow-up, feedback buttons, phone width and keyboard-only use (Tab and Enter) all worked. The first check found events were not recorded (missing SELECT for INSERT). After the fix, the owner's question and thumbs-up reached `ops.app_events`, written by the app's identity, with no write errors since. | Owner, 2026-12-02. `ops.app_events` rows at 20:00 UTC, app logs |
+
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 168 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 207 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

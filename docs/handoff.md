@@ -6,7 +6,9 @@ Written for: whoever picks up the next work session, whether Himani or a new Cla
 
 ## Where we are
 
-Phases 0 to 7 are done. Phases 5 and 6 were approved and pushed on 2026-12-02. **Phase 7 (evaluation) is finished and waiting for Himani's review. It is not committed yet.** Phase 8 (the app) comes next.
+Phases 0 to 8 are done and pushed (2026-12-02). Himani's browser check passed: answers, charts, the clarifying question, feedback, phone width and keyboard-only use. **Phase 9 (security, CI and deploy) is next.**
+
+**The app:** `enrollment-explorer` on Databricks Apps, https://enrollment-explorer-7474650142010653.aws.databricksapps.com (workspace sign-in required). Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
 
 **Headline result:** Genie answers **17 of 19 held-out test questions (89.5%)** and 28 of 32 dev questions (87.5%) correctly, at a median of about 15 s per question. It declined all 9 out-of-scope questions and asked which Richmond was meant 2 of 2 times. Dev accuracy rose from 65.6% (table comments only) to 87.5% over 5 logged changes. See [`eval/changelog.md`](eval/changelog.md).
 
@@ -20,10 +22,11 @@ Phases 0 to 7 are done. Phases 5 and 6 were approved and pushed on 2026-12-02. *
 | Ops | `ops.run_log`, `ops.dq_results` | Written by every job run |
 | Genie | One space over gold, final configuration deployed | `scripts/genie_space.py check --live` (10 of 10 examples run) |
 | Evaluation | `eval/run_eval.py`, `ops.genie_eval_runs` (7 runs recorded) | Test 17 of 19, dev 28 of 32 |
+| App | `app/` (Streamlit), `resources/explorer.app.yml`, `sql/governance/grants.sql`, `gold.dataset_info`, `ops.app_events` | 39 unit tests, 5 of 5 live headless tests |
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
-| App, CI, grants | Not built (`app/`, `sql/governance/` and `.github/workflows/` are empty) | |
+| CI | Not built (`.github/workflows/` is empty) | |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-025).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-026).
 
 ## Open items
 
@@ -39,27 +42,20 @@ Himani decided (2026-12-02) that these are handled together at the end of the bu
 | 6 | The gold column comment on `school_openings_closings.changed_agency` says the move "is not an opening or a closing". That is true of the move itself, but the same wording in a Genie instruction made Genie drop a real later closing (D-025). Reword it. Gold was left alone during tuning so the baseline stayed comparable. | Claude | Nothing |
 | 7 | Benchmark wording of g15 ("every year from 2019 to 2024") can be read two ways (D-025). If reworded, add a new held-out question; never re-run this test split as if unseen. | Himani decides | Nothing |
 
-## Next: Phase 8, the app
+## Next: Phase 9, security, CI and deploy
 
-From the build plan: a Streamlit app with `genie_client.py`, `results.py` and `events.py`. It needs:
-- chat with example buttons
-- answer text, a table and a chart, with the SQL in an expander and a "data as of" date
-- a scope guard, retry on failure, and thumbs feedback written to `ops.app_events`
-- a per-session question limit, and a footer crediting the Urban Institute and NCES
-
-Unit tests use mocked Genie replies for the no-query, error and timeout cases. The layout must work at phone width and with the keyboard only. Details the build plan takes from the source plan are open item 5. Ask Himani or use the build plan's list.
-
-Useful from Phase 7:
-- `eval/run_eval.py` `ask_genie()` already shows how to read Genie replies: status, text attachments, query attachments, and the result through `get_message_attachment_query_result`.
-- Expect about 15 s per answer, so the app needs a visible "thinking" state. Genie's FAILED status happened 3 times in about 230 questions, so retry once.
-- Genie sometimes returns long ranked lists (all 131 divisions) when no count is asked. The app's table should handle long results (scroll, or show the first rows with a count).
+1. ~~Browser check of the deployed app~~ Passed 2026-12-02. It found and fixed the missing SELECT that INSERT needs (D-026). Events from the deployed app now reach `ops.app_events`.
+2. **Grants:** `sql/governance/grants.sql` already covers the app. Review it for the rest of the plan (who else needs what) and keep it the single source.
+3. **CI on GitHub Actions:** `ruff`, `sqlfluff`, `pytest` and `gitleaks`. No Databricks tokens in GitHub, so the warehouse and live-app tests stay skipped in CI.
+4. **Deploy from the laptop:** run the job, deploy the app, smoke-test three known questions, tag `v1.0.0` with release notes.
+5. **Write `docs/runbook.md`, then a teardown-and-rebuild rehearsal from the README alone.**
 
 ## Facts to carry into later phases
 
 - **Genie answers:** median about 15 s per question through the API, 90th percentile about 20 s. Genie matched names with ILIKE and showed `school_year_label`, as instructed.
 - **Re-running the evaluation:** `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (dev only). The test split refuses to run without `--final` and has already been used once, so treat any later test run as seen.
 - **Keeping the score honest (D-023):** never put a benchmark question or gold SQL into the space. `genie_space.py check` and a unit test enforce this. Tune on dev only and run test once.
-- **App (Phase 8):** the app's service principal needs SELECT on gold. Set the Genie resource permission to "Can run", not the UI default "Can edit". The first question took about 27 s in Phase 0 (cold start).
+- **App:** its service principal's application ID is in `databricks apps get enrollment-explorer` (`service_principal_client_id`). A new app identity needs `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<id>`. Run the live app test with `RUN_APP_TESTS=1 GENIE_SPACE_ID=... DATABRICKS_WAREHOUSE_ID=... pytest tests/integration/test_app_live.py`. Streamlit 1.50.0 is installed in the project's `.venv`.
 - **Windows Git Bash:** set `MSYS_NO_PATHCONV=1` before `databricks api`, `databricks fs` and `databricks bundle run --params ...=/Volumes/...` (D-022).
 - **CLI login:** signing in on the Databricks website does not renew the CLI. When the CLI says the refresh token is invalid, run `databricks auth login --profile dbc-bc1b7c53-b562` in a terminal.
 - **Alert email:** lives only in `.databricks/bundle/dev/variable-overrides.json` (gitignored). On a new machine, create that file before `databricks bundle deploy`, or the deploy fails for lack of the variable.
@@ -70,13 +66,14 @@ Useful from Phase 7:
 ```bash
 export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 168 passed, 11 skipped
+pytest                                         # expect 207 passed, 16 skipped
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
 python eval/validate_questions.py --live
 python scripts/genie_space.py check --live     # space definition, leak check, examples run
 python scripts/genie_space.py deploy           # push genie/ to the space
+databricks bundle run explorer                 # deploy the app code and (re)start the app
 python eval/run_eval.py --label check --sections tables,instructions,examples,samples   # dev split, about 10 min
 ```
 
@@ -93,4 +90,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-11-23 | Plan approved. Phase 0 checks all passed. Schemas and Volume created. Codebook fetched. |
 | 2026-11-25 | Phases 1-4: pull script, bronze, silver (with tests), race data, gold, 46-question benchmark draft. |
 | 2026-11-30 | Owner reviewed the benchmark. g04 reworded, g18/g19 added, g13 got another phrasing (51 questions). |
-| 2026-12-02 | Build plan status table and this handoff file. CLI re-login. g18/g19 verified live, which closes Phase 4. Phase 5 built, tested (rebuild identity 23 of 23, both corrupted-file tests, alert email), approved and pushed. Phase 6 built (Genie space as code, smoke test 3 of 3), approved and pushed. Phase 7: evaluation harness, baseline 65.6%, 5 logged tuning changes, scorer bug found and corrected, final dev 87.5% and test 89.5%. Waiting for review. |
+| 2026-12-02 | Build plan status table and this handoff file. CLI re-login. g18/g19 verified live, which closes Phase 4. Phase 5 built, tested (rebuild identity 23 of 23, both corrupted-file tests, alert email), approved and pushed. Phase 6 built (Genie space as code, smoke test 3 of 3), approved and pushed. Phase 7: evaluation harness, baseline 65.6%, 5 logged tuning changes, scorer bug found and corrected, final dev 87.5% and test 89.5%. Approved and pushed. Phase 8: Streamlit app built, tested headlessly against live Genie (5 of 5), deployed as `enrollment-explorer` with least-privilege grants. Owner's browser check found the missing SELECT grant for INSERT, which was fixed and verified. Approved and pushed. |
