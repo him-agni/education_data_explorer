@@ -16,3 +16,6 @@ __pycache__/
 
 # Databricks
 .databricks/
+
+# Genie evaluation run details (the record is ops.genie_eval_runs)
+eval/runs/

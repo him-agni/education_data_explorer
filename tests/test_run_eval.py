@@ -1,0 +1,211 @@
+"""Unit tests for eval/run_eval.py scoring (pure functions, no Genie or warehouse)."""
+
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "eval"))
+
+import pytest  # noqa: E402
+import run_eval as ev  # noqa: E402
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+
+
+# ---------------------------------------------------------------- normalize_value
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        (None, None),
+        ("", None),
+        ("188887", 188887.0),
+        ("188,887", 188887.0),
+        ("188887.0", 188887.0),
+        ("4.69", 4.7),
+        ("4.7", 4.7),
+        ("-0.04", 0.0),
+        ("2019-20", 2019.0),  # a school-year label equals its beginning year
+        ("2019", 2019.0),
+        ("  Fairfax County Public Schools ", "fairfax county public schools"),
+        ("true", "true"),
+    ],
+)
+def test_normalize_value(raw, expected):
+    assert ev.normalize_value(raw) == expected
+
+
+# ---------------------------------------------------------------- match_rows
+
+GOLD_COLS = ["division_name", "enrollment_2015", "enrollment_latest", "change"]
+GOLD = [["Loudoun", "76202", "81486", "5284"], ["Frederick", "13000", "14000", "1000"]]
+
+
+def test_exact_result_passes():
+    assert ev.match_rows(GOLD, GOLD_COLS, GOLD, [GOLD_COLS])[0]
+
+
+def test_row_order_column_order_names_and_extra_columns_do_not_matter():
+    genie = [["1000", "Frederick", "x"], ["5284", "Loudoun", "y"]]
+    passed, _, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name", "change"]])
+    assert passed, detail
+
+
+def test_missing_required_column_fails():
+    genie = [["Loudoun"], ["Frederick"]]
+    passed, tag, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [GOLD_COLS])
+    assert not passed and tag == "values" and "enrollment_2015" in detail
+
+
+def test_identity_only_ranking_passes_without_the_measure():
+    genie = [["Frederick"], ["Loudoun"]]
+    assert ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name"]])[0]
+
+
+def test_wrong_set_of_names_fails():
+    genie = [["Loudoun"], ["Prince William"]]
+    assert not ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name"]])[0]
+
+
+def test_different_row_count_fails_first():
+    passed, tag, _ = ev.match_rows(GOLD, GOLD_COLS, GOLD[:1], [["division_name"]])
+    assert not passed and tag == "row_count"
+
+
+def test_values_must_line_up_row_by_row():
+    # each column has the right values, but they are paired with the wrong division
+    genie = [["Loudoun", "1000"], ["Frederick", "5284"]]
+    passed, tag, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name", "change"]])
+    assert not passed and "row by row" in detail
+
+
+def test_alternative_column_sets():
+    cols = ["school_year", "race", "enrollment", "pct"]
+    gold = [["2024", "White", "64095", "35.74"], ["2024", "Black", "17464", "9.74"]]
+    counts_only = [["2024-25", "White", "64095"], ["2024-25", "Black", "17464"]]
+    sets = [["school_year", "race", "pct"], ["school_year", "race", "enrollment"]]
+    assert ev.match_rows(gold, cols, counts_only, sets)[0]
+
+
+def test_percent_rounded_to_one_decimal_matches():
+    assert ev.match_rows([["4.69"]], ["pct"], [["4.7"]], [["pct"]])[0]
+
+
+def test_percent_as_fraction_does_not_match():
+    assert not ev.match_rows([["4.69"]], ["pct"], [["0.0469"]], [["pct"]])[0]
+
+
+def test_both_empty_passes():
+    assert ev.match_rows([], ["x"], [], [["x"]])[0]
+
+
+def test_unknown_required_column_is_a_bug():
+    with pytest.raises(ValueError):
+        ev.match_rows(GOLD, GOLD_COLS, GOLD, [["not_a_column"]])
+
+
+# ---------------------------------------------------------------- score
+
+
+def reply(sql=None, rows=None, text=None, status="COMPLETED", error=None):
+    return {"sql": sql, "rows": rows or [], "text": text, "status": status, "error": error}
+
+
+def test_decline_passes_without_sql_or_rows():
+    assert ev.score("decline", reply(text="The data has no test scores."))[0] == "pass"
+    assert ev.score("decline", reply(sql="SELECT 1", rows=[]))[0] == "pass"
+
+
+def test_decline_fails_when_an_answer_is_given():
+    outcome, tag, _ = ev.score("decline", reply(sql="SELECT COUNT(*)", rows=[["0"]]))
+    assert outcome == "fail" and tag == "answered_instead_of_declining"
+
+
+def test_clarify_passes_when_genie_asks_and_gives_no_numbers():
+    names = [["Richmond City Public Schools"], ["Richmond County Public Schools"]]
+    r = reply(
+        sql="SELECT division_name ...", rows=names, text="Did you mean Richmond City or Richmond County?"
+    )
+    assert ev.score("ask to clarify", r)[0] == "pass"
+
+
+def test_clarify_fails_when_genie_answers_with_numbers():
+    r = reply(
+        sql="SELECT ...", rows=[["Richmond City Public Schools", "20000"]], text="Is this what you wanted?"
+    )
+    outcome, tag, _ = ev.score("ask to clarify", r)
+    assert outcome == "fail" and tag == "did_not_clarify"
+
+
+def test_answer_question_with_a_question_back_is_tagged():
+    outcome, tag, _ = ev.score("answer", reply(text="Which year do you mean?"), [["1"]], ["x"], [["x"]])
+    assert outcome == "fail" and tag == "asked_clarification"
+
+
+def test_answer_without_sql_is_tagged():
+    assert ev.score("answer", reply(text="Fairfax is large."), [["1"]], ["x"], [["x"]])[1] == "no_sql"
+
+
+def test_errors_and_failed_status_fail_whatever_is_expected():
+    for expected in ("answer", "decline", "ask to clarify"):
+        assert ev.score(expected, reply(status="FAILED"), [], ["x"], [["x"]])[1] == "error"
+        assert ev.score(expected, reply(error="Timeout"), [], ["x"], [["x"]])[1] == "error"
+
+
+def test_answer_is_scored_against_gold():
+    r = reply(sql="SELECT ...", rows=[["Fairfax County Public Schools", "179323"]])
+    gold_cols, gold = ["division_name", "total_enrollment"], [["Fairfax County Public Schools", "179323"]]
+    assert ev.score("answer", r, gold, gold_cols, [["division_name"]])[0] == "pass"
+
+
+# ---------------------------------------------------------------- selection and configuration
+
+
+def test_select_rows_by_split_and_group():
+    rows = [
+        {"id": "q1", "group": "g01", "split": "dev"},
+        {"id": "q2", "group": "g02", "split": "test"},
+        {"id": "q3", "group": "g01", "split": "dev"},
+    ]
+    assert [r["id"] for r in ev.select_rows(rows, "dev", None)] == ["q1", "q3"]
+    assert [r["id"] for r in ev.select_rows(rows, "dev", "q3")] == ["q3"]
+    assert [r["id"] for r in ev.select_rows(rows, "all", "g01,g02")] == ["q1", "q2", "q3"]
+
+
+def test_required_columns_file_names_real_groups():
+    import csv
+
+    required = json.loads((REPO / "eval" / "required_columns.json").read_text(encoding="utf-8"))
+    rows = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
+    known = {r["group"] for r in rows} | {r["id"] for r in rows}
+    for key, sets in required.items():
+        if key.startswith("_"):
+            continue
+        assert key in known, key
+        assert sets and all(isinstance(s, list) and s for s in sets), key
+
+
+def test_a_request_to_specify_counts_as_asking_back():
+    text = "Two divisions are named Richmond. Please specify whether you mean Richmond City or County."
+    assert ev.asks_back(text)
+    assert ev.score("ask to clarify", reply(text=text))[0] == "pass"
+    assert not ev.asks_back("Richmond City has 20,962 students.")
+
+
+def test_rescore_behavior_updates_only_clarify_and_decline_rows():
+    base = {"genie_status": "COMPLETED", "genie_sql": None, "genie_rows": "[]", "detail": "x"}
+    records = [
+        dict(
+            base,
+            question_id="q036",
+            expected="ask to clarify",
+            outcome="fail",
+            genie_text="Please specify whether you mean Richmond City or Richmond County.",
+        ),
+        dict(base, question_id="q038", expected="decline", outcome="pass", genie_text="No test scores."),
+        dict(base, question_id="q026", expected="answer", outcome="fail", genie_text="Please specify."),
+    ]
+    assert ev.rescore_behavior(records) == [("q036", "fail", "pass")]
+    assert records[0]["outcome"] == "pass" and "re-scored" in records[0]["detail"]
+    assert records[2]["outcome"] == "fail"
