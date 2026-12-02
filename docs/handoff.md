@@ -6,7 +6,9 @@ Written for: whoever picks up the next work session, whether Himani or a new Cla
 
 ## Where we are
 
-Phases 0 to 6 are built. Phase 5 was approved and pushed on 2026-12-02. **Phase 6 (the Genie space) is waiting for Himani's review and is not committed yet.** Phase 7 (evaluation) comes next.
+Phases 0 to 7 are done. Phases 5 and 6 were approved and pushed on 2026-12-02. **Phase 7 (evaluation) is finished and waiting for Himani's review. It is not committed yet.** Phase 8 (the app) comes next.
+
+**Headline result:** Genie answers **17 of 19 held-out test questions (89.5%)** and 28 of 32 dev questions (87.5%) correctly, at a median of about 15 s per question. It declined all 9 out-of-scope questions and asked which Richmond was meant 2 of 2 times. Dev accuracy rose from 65.6% (table comments only) to 87.5% over 5 logged changes. See [`eval/changelog.md`](eval/changelog.md).
 
 - **Pipeline:** a Databricks job (`education-pipeline`, job ID 814522661223843; development mode adds a `[dev <user>]` prefix to the name in the UI). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (47 rules). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
 - **Genie space:** "Virginia School Enrollment Explorer" (space ID 01f1ee767e0f1c87a39948f7cb5b0ab0). It is defined in `genie/` and deployed with `python scripts/genie_space.py deploy`, which finds the space by title, so the ID does not need to be stored. It holds the 6 gold tables, the instructions, 10 example SQL pairs and 4 sample questions. Smoke test 3 of 3: a correct lookup, a clarifying question for "Richmond", and a decline for an out-of-scope question.
@@ -16,11 +18,12 @@ Phases 0 to 6 are built. Phase 5 was approved and pushed on 2026-12-02. **Phase 
 | Raw | 40 JSON Lines files in `/Volumes/workspace/bronze/raw/urban`, plus `manifest.json` | 40 of 40 checksums |
 | Bronze, silver, gold | 4, 6 (plus 10 dimension tables and the quarantine) and 6 tables | 4, 24 and 19 data-quality rules |
 | Ops | `ops.run_log`, `ops.dq_results` | Written by every job run |
-| Genie | One space over gold | `scripts/genie_space.py check --live` (10 of 10 examples run), smoke test |
+| Genie | One space over gold, final configuration deployed | `scripts/genie_space.py check --live` (10 of 10 examples run) |
+| Evaluation | `eval/run_eval.py`, `ops.genie_eval_runs` (7 runs recorded) | Test 17 of 19, dev 28 of 32 |
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | App, CI, grants | Not built (`app/`, `sql/governance/` and `.github/workflows/` are empty) | |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-023).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-025).
 
 ## Open items
 
@@ -33,18 +36,28 @@ Himani decided (2026-12-02) that these are handled together at the end of the bu
 | 3 | LinkedIn verification is pending. The app quota on this account (1 or 3) is unknown. | Himani | Phase 8 deploy |
 | 4 | Leftovers from Phase 0: the workspace folder `genie-hello-app` and a scratch notebook. | Himani decides | Nothing |
 | 5 | The original "source plan" (Nov 22, 2026) is not in the repo. The build plan points to it for app details and README order. | Himani, to add it to `docs/` | Phases 8 and 10 |
+| 6 | The gold column comment on `school_openings_closings.changed_agency` says the move "is not an opening or a closing". That is true of the move itself, but the same wording in a Genie instruction made Genie drop a real later closing (D-025). Reword it. Gold was left alone during tuning so the baseline stayed comparable. | Claude | Nothing |
+| 7 | Benchmark wording of g15 ("every year from 2019 to 2024") can be read two ways (D-025). If reworded, add a new held-out question; never re-run this test split as if unseen. | Himani decides | Nothing |
 
-## Next: Phase 7, evaluation
+## Next: Phase 8, the app
 
-1. **`eval/run_eval.py`.** Ask each benchmark question through the Genie API (the SDK's `start_conversation_and_wait`, then `get_message_attachment_query_result`). Compare Genie's result rows with the gold SQL rows using a pure, unit-tested function. It should be tolerant only where that is fair: column names, extra columns, and row order when the question does not ask for an order. Score the clarify and decline questions on behavior (a clarifying question, or no SQL). Write each question's result and latency to `ops.genie_eval_runs`.
-2. **Baseline first:** `python scripts/genie_space.py deploy --sections tables` (comments only). Run the dev split.
-3. **Then one change at a time:** add instructions, then examples, then fixes aimed at dev failures. Rerun dev after each change and log it in `docs/eval/changelog.md`, tagging each failure (wrong table, wrong year, wrong measure, ambiguity, refusal, and so on). Never look at test-split answers while tuning.
-4. **Stop when dev accuracy plateaus.** Then deploy the final space, run the test split once and report both numbers.
-5. Note: the CLI also offers Genie's built-in benchmark runs (`genie-create-eval-run`, Beta). The plan's own harness gives latency and decline scoring, so it stays the main measure.
+From the build plan: a Streamlit app with `genie_client.py`, `results.py` and `events.py`. It needs:
+- chat with example buttons
+- answer text, a table and a chart, with the SQL in an expander and a "data as of" date
+- a scope guard, retry on failure, and thumbs feedback written to `ops.app_events`
+- a per-session question limit, and a footer crediting the Urban Institute and NCES
+
+Unit tests use mocked Genie replies for the no-query, error and timeout cases. The layout must work at phone width and with the keyboard only. Details the build plan takes from the source plan are open item 5. Ask Himani or use the build plan's list.
+
+Useful from Phase 7:
+- `eval/run_eval.py` `ask_genie()` already shows how to read Genie replies: status, text attachments, query attachments, and the result through `get_message_attachment_query_result`.
+- Expect about 15 s per answer, so the app needs a visible "thinking" state. Genie's FAILED status happened 3 times in about 230 questions, so retry once.
+- Genie sometimes returns long ranked lists (all 131 divisions) when no count is asked. The app's table should handle long results (scroll, or show the first rows with a count).
 
 ## Facts to carry into later phases
 
-- **Genie answers:** about 8 to 13 s per question through the API (smoke test). Genie matched names with ILIKE and showed `school_year_label`, as instructed.
+- **Genie answers:** median about 15 s per question through the API, 90th percentile about 20 s. Genie matched names with ILIKE and showed `school_year_label`, as instructed.
+- **Re-running the evaluation:** `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (dev only). The test split refuses to run without `--final` and has already been used once, so treat any later test run as seen.
 - **Keeping the score honest (D-023):** never put a benchmark question or gold SQL into the space. `genie_space.py check` and a unit test enforce this. Tune on dev only and run test once.
 - **App (Phase 8):** the app's service principal needs SELECT on gold. Set the Genie resource permission to "Can run", not the UI default "Can edit". The first question took about 27 s in Phase 0 (cold start).
 - **Windows Git Bash:** set `MSYS_NO_PATHCONV=1` before `databricks api`, `databricks fs` and `databricks bundle run --params ...=/Volumes/...` (D-022).
@@ -57,13 +70,14 @@ Himani decided (2026-12-02) that these are handled together at the end of the bu
 ```bash
 export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 132 passed, 11 skipped
+pytest                                         # expect 168 passed, 11 skipped
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
 python eval/validate_questions.py --live
 python scripts/genie_space.py check --live     # space definition, leak check, examples run
 python scripts/genie_space.py deploy           # push genie/ to the space
+python eval/run_eval.py --label check --sections tables,instructions,examples,samples   # dev split, about 10 min
 ```
 
 - Workspace: https://dbc-bc1b7c53-b562.cloud.databricks.com, catalog `workspace`
@@ -79,4 +93,4 @@ python scripts/genie_space.py deploy           # push genie/ to the space
 | 2026-11-23 | Plan approved. Phase 0 checks all passed. Schemas and Volume created. Codebook fetched. |
 | 2026-11-25 | Phases 1-4: pull script, bronze, silver (with tests), race data, gold, 46-question benchmark draft. |
 | 2026-11-30 | Owner reviewed the benchmark. g04 reworded, g18/g19 added, g13 got another phrasing (51 questions). |
-| 2026-12-02 | Build plan status table and this handoff file. CLI re-login. g18/g19 verified live, which closes Phase 4. Phase 5 built, tested (rebuild identity 23 of 23, both corrupted-file tests, alert email), approved and pushed. Phase 6 built: Genie space as code, smoke test 3 of 3. Waiting for review. |
+| 2026-12-02 | Build plan status table and this handoff file. CLI re-login. g18/g19 verified live, which closes Phase 4. Phase 5 built, tested (rebuild identity 23 of 23, both corrupted-file tests, alert email), approved and pushed. Phase 6 built (Genie space as code, smoke test 3 of 3), approved and pushed. Phase 7: evaluation harness, baseline 65.6%, 5 logged tuning changes, scorer bug found and corrected, final dev 87.5% and test 89.5%. Waiting for review. |

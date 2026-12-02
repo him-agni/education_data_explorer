@@ -1,0 +1,149 @@
+# Genie evaluation changelog
+
+Written for: anyone checking how the Genie accuracy number was reached. Each entry is one change to the space, followed by a full dev-split run. The test split is held out and is run once, at the end. Scoring rules: D-024. Every run is in `ops.genie_eval_runs` (look it up by `eval_run_id`).
+
+Failure causes are tagged by hand after reading Genie's SQL: **interpretation** (wrong reading of the question), **period** (wrong years), **measure** (wrong column or calculation), **sql-bug** (SQL that does not do what Genie says it does), **shape** (right content in a different shape, kept as a fail by owner decision), **clarify** (did not ask which division was meant), **platform** (Genie returned an error).
+
+## Summary
+
+| # | Run | Change | Dev passed | Median latency |
+|---|---|---|---|---|
+| 0 | eval-20261202T174126Z | Baseline: gold tables and column comments only | 21 of 32 (65.6%) | 18.9 s |
+| 1 | eval-20261202T175156Z | + text instructions (`genie/instructions.md`) | 25 of 32 (78.1%) | 18.2 s |
+| 2 | eval-20261202T180143Z | + 10 example SQL pairs (`genie/examples.sql`) | 26 of 32 (81.3%) | 18.0 s |
+| 3 | eval-20261202T181232Z | Instructions: default period, count within one year, ask and stop | 28 of 32 (87.5%) | 14.3 s |
+| 4 | eval-20261202T182224Z | Instructions: do not filter closings on changed_agency | 27 of 32 (84.4%) | 14.4 s |
+| 5 | eval-20261202T183155Z | Instructions: count openings and closings each in its own year | 29 of 32 (90.6%) | 13.8 s |
+| **Final** | eval-20261202T184137Z | Final space (all sections, sample questions included), every question once | **dev 28 of 32 (87.5%), test 17 of 19 (89.5%)** | 14.8 s |
+
+## 0. Baseline: comments only (eval-20261202T174126Z, commit c804317)
+
+Space: the six gold tables and their column comments. No instructions, examples or sample questions.
+
+Passed: statewide trend (g01), headcount ranking since 2015 (q004, q005, g18), race mix (g07), largest division (g11), single lookup (g12), concentration in the top five (q031), opened and closed per year (q021), and all 5 out-of-scope declines.
+
+| Question | Tag | What Genie did |
+|---|---|---|
+| q006 g02 | shape | No count was asked, so it ranked all 131 divisions. Its top five are right. |
+| q009 g04 | interpretation, period | "Fastest-growing" was read as the largest single-year headcount change (Richmond City, 2020) instead of percent change from 2015 to the latest year. |
+| q010 g04 | period | Percent change, but only for the latest year instead of from 2015. |
+| q011 g05 | sql-bug | `A OR B OR C OR D AND year >= 2019`: the missing parentheses let years before 2019 in (36 rows). |
+| q012 g05 | shape | Right numbers, but grouped by `county_name` ("Arlington County") instead of the division name. |
+| q018 g08 | period | Counted Title I schools across 2015-2021 instead of one year (2021). |
+| q019 g08 | period | Counted school-years across all years. |
+| q020 g09 | shape | Right counts in long form (event, year, count): 20 rows instead of 10. |
+| q030 g14 | platform | Genie returned FAILED with no SQL. Its sibling q031 passed. |
+| q036, q037 g17 | clarify | Listed both Richmond divisions with numbers instead of asking which one was meant. |
+
+## 1. Add the text instructions (eval-20261202T175156Z, commit c804317)
+
+Change: deployed `genie/instructions.md` (years, names, measures, limits of the data) on top of the baseline.
+
+Fixed: q012 (division name now used), q018 and q019 (Title I now uses 2021), q020 (opened and closed now side by side), q030 (no error this time).
+Still failing:
+
+| Question | Tag | What Genie did |
+|---|---|---|
+| q006 g02 | shape | Still ranks all 131 divisions when no count is asked. Its top five are right. |
+| q009 g04 | period | Percent change now, as instructed, but over a single year (Fredericksburg 2022, +93%). With no period given, Genie does not use 2015 to the latest year. |
+| q010 g04 | period | Percent change in the latest year only. Same cause as q009. |
+| q011 g05 | interpretation | Read "from 2019 to the latest year" as the two endpoint years (8 rows) instead of every year (24 rows). The SQL bug from the baseline is gone. |
+| q031 g14 | platform | Genie returned FAILED. Last time its sibling q030 failed, so this looks intermittent. |
+| q036 g17 | clarify | Gave both divisions' numbers, then "If you meant Richmond City...". |
+| q037 g17 | clarify | Asked "Richmond City, Richmond County, or both?" but also gave both numbers. |
+
+## Scorer fix: "please specify" counts as asking back
+
+Genie answered q036 in run 2 with "Please specify whether you mean Richmond City or Richmond County", with no query, which is exactly the wanted behavior. The scorer only looked for a question mark and marked it a fail. That contradicted the rule in D-024, so it was a bug in the check, not a new rule. Phrases such as "please specify", "please clarify" and "which one" now count as asking back (unit-tested). The clarify and decline rows of every run so far were re-scored from their stored replies, and `ops.genie_eval_runs` was updated. Only run 2 q036 changed (fail to pass): runs 0 and 1 are unchanged, and run 2 went from 25 to 26 of 32.
+
+## 2. Add the example SQL pairs (eval-20261202T180143Z, commit c804317)
+
+Change: deployed the 10 examples from `genie/examples.sql` on top of run 1.
+
+Fixed: q011 (every year from 2019 now), q031 (no error). q036 now asks which Richmond is meant, with no query.
+Regressed: q018 and q019, Title I.
+Still failing:
+
+| Question | Tag | What Genie did |
+|---|---|---|
+| q006 g02 | shape | Still ranks all 131 divisions when no count is asked. Its top five are right. |
+| q009 g04 | shape | Now right: percent change from 2015 to the latest year (the two-year comparison example). But no count was asked, so it lists all 131. Radford City is first, as in the gold result. |
+| q010 g04 | period | "Growing the fastest" is still read as the latest year only. |
+| q018, q019 g08 | period (regression) | Counted school-years up to 2021 added together (1,172 in large suburbs) instead of 2021 alone (168). The Roanoke Title I example uses `school_year <= 2021` grouped by year. Genie copied the filter but not the per-year grouping. |
+| q037 g17 | clarify | Asked which Richmond is meant, but also ran a query and showed both divisions' numbers for every year. |
+
+Noise: q011 and q030/q031 flipped between runs with no related change. Genie is not deterministic, so a change of one question between runs is within noise.
+
+## 3. Revise the instructions: period, counting, clarifying (eval-20261202T181232Z, c804317 plus these edits)
+
+Change: three general rules added to `genie/instructions.md`, each aimed at a run 2 failure without naming a question:
+- With no period given, a growth or change question compares 2015 with the latest year (the documented default the gold SQL already uses).
+- Count schools within one school year, because each school has one row per year. With no year given, use the latest year with data.
+- For an ambiguous name, ask which division is meant and stop: no query, no numbers.
+
+Fixed: q010 (period), q018 and q019 (Title I back to one year; the regression from run 2 is gone without touching the example), q037 (now asks and stops).
+Still failing:
+
+| Question | Tag | What Genie did |
+|---|---|---|
+| q006 g02 | shape | Top 10 instead of top 5 when no count is asked. Its top five are right. |
+| q009 g04 | shape | Right measure and period, but lists all 131. Radford City first, as in gold. |
+| q020 g09 | measure | Our own instruction caused this. It said a school that changed division "is neither an opening nor a closing", so Genie filtered out every agency changer. But Covington High moved in 2022 and really closed in 2023, so Genie counted 15 closings in 2023 instead of 16. The gold answer is right and the instruction was wrong. |
+| q030 g14 | platform | Genie returned FAILED again (third time on q030 or q031). |
+
+## 4. Fix the agency-changer instruction (eval-20261202T182224Z, c804317 plus edits)
+
+Change: replaced "a school that changed division is neither an opening nor a closing" with "these columns already leave out moves; do not filter on changed_agency; a school that moved can still close later".
+
+Result: the `changed_agency` filter is gone (the intended effect), but q020 and q021 now fail for a new reason.
+
+| Question | Tag | What Genie did |
+|---|---|---|
+| q006 g02 | shape | All 131 ranked. Its top five are right. |
+| q009 g04 | shape | All 131 ranked, right measure and period. |
+| q011 g05 | interpretation (noise) | Back to the two endpoint years. This question has flipped between runs 0, 1, 2 and 4 with no related change. |
+| q020, q021 g09 | sql-bug | `COALESCE(opened_school_year, closed_school_year)` puts a school that opened and later closed under its opening year, so closings land in the wrong years (2021 shows 0). Earlier runs used a UNION or two separate counts. |
+
+q030 and q031 passed this time.
+
+## 5. Openings and closings in their own years (eval-20261202T183155Z, c804317 plus edits)
+
+Change: one sentence added to the openings and closings rule: count them separately, each by its own year, and never put a school's closing under the year it opened.
+
+Fixed: q020's counts are right again, including Covington High's 2023 closing (16). q021 passes. q011 passed again.
+Still failing, all **shape** (right content in another layout, kept as fails by owner decision):
+
+| Question | What Genie did |
+|---|---|
+| q006 g02 | Top 10 instead of top 5. No count was asked, and its top five are right. |
+| q009 g04 | All 131 ranked by percent change from 2015 to the latest year. Radford City is first, as in gold. |
+| q020 g09 | Right counts in long form (year, event, count), 20 rows instead of 10. The rule's mention of "UNION ALL" probably invited this layout. |
+
+## Stopping point
+
+Tuning stopped after run 5. Every remaining dev failure is a shape failure, and the owner decided not to tune Genie toward the scorer's layout. Every genuine error seen in the baseline (period, measure, SQL bug, clarification) is fixed. Dev scores across runs 3 to 5 were 28, 27 and 29, so run-to-run noise is about one or two questions. Next: deploy the final space (all sections, sample questions included) and run every question once, dev and the held-out test split together.
+
+## Final: all questions once, dev and held-out test (eval-20261202T184137Z)
+
+Space: everything in `genie/` (tables, instructions with the run 3 to 5 edits, 10 examples, 4 sample questions), committed together with this changelog. The test split was asked for the first and only time.
+
+| Split | Passed | Answer | Clarify | Decline | Median latency |
+|---|---|---|---|---|---|
+| Dev | 28 of 32 (87.5%) | 21 of 25 | 2 of 2 | 5 of 5 | 14.2 s |
+| **Test** | **17 of 19 (89.5%)** | 13 of 15 | none in test | 4 of 4 | 18.2 s |
+| All | 45 of 51 (88.2%) | 34 of 40 | 2 of 2 | 9 of 9 | 14.8 s |
+
+Failures:
+
+| Question | Split | Tag | What Genie did |
+|---|---|---|---|
+| q006 g02 | dev | shape | All 131 ranked when no count was asked. Its top five are right. |
+| q009 g04 | dev | shape | All 131 ranked by percent change since 2015. Radford City first, as in gold. |
+| q020, q021 g09 | dev | shape | Right counts in long form (year, event, count). |
+| q032, q033 g15 | test | interpretation | "Lost students every year from 2019 to 2024": gold counts the declines in each year after 2019 (2020 to 2024, 14 divisions). Genie also required a decline into 2019 itself (2019 to 2024, 12 divisions, a subset of the 14). Both readings are defensible. The benchmark's reading was set before any Genie run, so the test result stands as measured. |
+
+Reading the numbers:
+- Every dev failure is a shape failure: the content is right in all 32 dev answers. Every genuine error seen in the baseline is fixed.
+- The test score (89.5%) is close to dev (87.5%), so the tuning did not overfit the dev questions.
+- Dev measured 29 of 32 in run 5 and 28 of 32 here with nearly the same space, which is consistent with run-to-run noise of about one or two questions.
+- Baseline to final on dev: 65.6% to 87.5%.

@@ -14,9 +14,10 @@ This file is the plan. For current status, open items and the next step, see [`d
 | 3. Silver | Done 2026-11-25. Bronze = silver + quarantine for all 4 sources. Rules proved with injected bad rows. |
 | 4. Gold and benchmark | Done 2026-12-02. 6 gold tables. Owner reviewed the benchmark 2026-11-30 (51 questions). All 18 gold SQL queries verified live. |
 | 5. Data quality and orchestration | Done 2026-12-02. 47 rules, `ops.run_log` and `ops.dq_results`, Asset Bundle job with a failure email. Both corrupted-file tests passed. A rebuild from raw gives identical tables. |
-| 6. Genie space | Built 2026-12-02, **waiting for owner review.** Space defined in `genie/` and deployed by `scripts/genie_space.py`. Smoke test 3 of 3. |
-| 7. Evaluation | Next, after the Phase 6 review. |
-| 8-10 | Not started. |
+| 6. Genie space | Done 2026-12-02. Space defined in `genie/` and deployed by `scripts/genie_space.py`. |
+| 7. Evaluation | Done 2026-12-02, **waiting for owner review.** Held-out test 17 of 19 (89.5%), dev 28 of 32 (87.5%), baseline 65.6%. 9 of 9 out-of-scope questions declined. Median 14.8 s per answer. |
+| 8. App | Next, after the Phase 7 review. |
+| 9-10 | Not started. |
 
 Pace: Phases 0-4 took about 3 working days against the 4 weeks the plan allowed, so the build is ahead of the timeline below.
 

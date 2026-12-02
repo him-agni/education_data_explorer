@@ -72,7 +72,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Answerable base questions with gold SQL | 18, all verified live (16 on 2026-11-25, g18 and g19 on 2026-12-02) | `eval/validate_questions.py --live` |
 | Tables joined per gold SQL | 17 of 18 gold SQL queries use 1 gold table and 1 uses 2 (the charter share question); a raw-table equivalent has not been measured | Count of `gold.` table names in each distinct gold SQL in `eval/questions.csv` |
 | Split | 32 dev rows, 19 test rows (37%), phrasings of a question always in the same split | `eval/validate_questions.py` |
-| Genie accuracy | not measured yet (Phase 7) | |
+| Genie accuracy | See the Genie evaluation section | |
 
 ## Pipeline and data quality (Phase 5, measured 2026-12-02)
 
@@ -96,13 +96,24 @@ Every number planned for the README or a resume goes here with how it was measur
 | Example SQL that runs and returns rows | 10 of 10 | `scripts/genie_space.py check --live` |
 | Benchmark questions or gold SQL repeated in the space | 0 | `scripts/genie_space.py check`, `tests/test_genie_space.py` |
 | Smoke test (3 questions outside the test split) | 3 of 3 behaved as expected (correct lookup, clarifying question, decline) in 8 to 13 s each | Genie API, 2026-12-02. Not an accuracy claim: accuracy is measured in Phase 7 |
-| Genie accuracy | not measured yet | Phase 7 |
+
+## Genie evaluation (Phase 7, measured 2026-12-02)
+
+| Metric | Value | How measured |
+|---|---|---|
+| **Accuracy on the held-out test split** | **17 of 19 (89.5%)**, asked once | `eval/run_eval.py --split all --final`, run eval-20261202T184137Z, scoring rules D-024 |
+| Accuracy on the dev split (final space) | 28 of 32 (87.5%). The 4 failures have the right content in another layout | same run |
+| Dev accuracy, baseline (table comments only) to final | 65.6% to 87.5% over 5 tuning changes | `docs/eval/changelog.md`, `ops.genie_eval_runs` |
+| Out-of-scope questions declined | 9 of 9 (both splits) | same run |
+| Ambiguous name ("Richmond") answered with a clarifying question | 2 of 2 | same run |
+| Latency per question (Genie API, sending to finished reply) | median 14.8 s, 90th percentile about 20 s | `latency_seconds` in `ops.genie_eval_runs` for the final run |
+| Benchmark leaks into the space | 0 | `scripts/genie_space.py check` |
 
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 132 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 168 passing, 11 skipped (the skipped ones are the warehouse integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 
