@@ -1,0 +1,23 @@
+# The Databricks App: the Streamlit code in app/, with the Genie space and the SQL warehouse attached.
+# Resource names must match the valueFrom keys in app/app.yaml. The app's service principal also needs
+# table grants (sql/governance/grants.sql), which a bundle resource cannot express.
+#   databricks bundle deploy && databricks bundle run explorer     # upload the code and (re)start the app
+
+resources:
+  apps:
+    explorer:
+      name: enrollment-explorer
+      description: Ask plain-English questions about Virginia public school enrollment (Genie over gold tables).
+      source_code_path: ../app
+      resources:
+        - name: genie-space
+          description: The Genie space the app asks (run only, it cannot edit the space)
+          genie_space:
+            name: Virginia School Enrollment Explorer
+            space_id: ${var.genie_space_id}
+            permission: CAN_RUN
+        - name: sql-warehouse
+          description: Warehouse for the data-as-of line and for writing ops.app_events
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE

@@ -1,0 +1,307 @@
+"""Unit tests for the app's pure modules (app/config.py, genie_client.py, results.py, events.py).
+
+Genie replies are faked, including the no-query, error and timeout cases. No Streamlit, no workspace.
+"""
+
+import json
+import pathlib
+import sys
+from types import SimpleNamespace as NS
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "app"))
+
+import config  # noqa: E402
+import events  # noqa: E402
+import genie_client as gc  # noqa: E402
+import pytest  # noqa: E402
+import results  # noqa: E402
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+
+
+# ---------------------------------------------------------------- scope guard
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How many students did Fairfax County have in 2019?",
+        "Enrollment in Russell County by year",  # 'ell' inside a word is not English learners
+        "How many graduating seniors (grade 12) are there?",
+        "Which divisions shrank the most since 2015?",
+        "What share of students attend charter schools?",
+    ],
+)
+def test_in_scope_questions_go_to_genie(question):
+    assert config.scope_check(question) is None
+
+
+@pytest.mark.parametrize(
+    "question, topic",
+    [
+        ("Which divisions have the best SOL test scores?", "test scores"),
+        ("What are graduation rates by division?", "graduation"),
+        ("What is the student-teacher ratio?", "teachers"),
+        ("How much does Fairfax spend per pupil?", "spending"),
+        ("What will enrollment be in 2030?", "forecasts"),
+        ("How many English learners are there?", "student programs"),
+    ],
+)
+def test_out_of_scope_questions_are_answered_at_once(question, topic):
+    outcome, message = config.scope_check(question)
+    assert outcome == "out_of_scope" and topic in message
+
+
+def test_empty_and_long_questions():
+    assert config.scope_check("   ")[0] == "empty"
+    assert config.scope_check("x" * (config.MAX_QUESTION_CHARS + 1))[0] == "too_long"
+
+
+def test_example_questions_match_the_genie_space_samples():
+    space = json.loads((REPO / "genie" / "space.json").read_text(encoding="utf-8"))
+    assert config.EXAMPLE_QUESTIONS == space["sample_questions"]
+
+
+def test_examples_pass_the_scope_guard():
+    assert all(config.scope_check(q) is None for q in config.EXAMPLE_QUESTIONS)
+
+
+# ---------------------------------------------------------------- parse_message
+
+
+def message(status="COMPLETED", attachments=(), error=None):
+    return NS(
+        status=NS(value=status),
+        attachments=list(attachments),
+        error=error,
+        conversation_id="c1",
+        message_id="m1",
+    )
+
+
+def text(content):
+    return NS(attachment_id="t", text=NS(content=content), query=None, suggested_questions=None)
+
+
+def query(sql, description=None):
+    return NS(
+        attachment_id="a1", text=None, query=NS(query=sql, description=description), suggested_questions=None
+    )
+
+
+def suggestions(*questions):
+    return NS(attachment_id="s", text=None, query=None, suggested_questions=NS(questions=list(questions)))
+
+
+def fetch_rows(columns, rows):
+    return lambda attachment_id: (columns, rows)
+
+
+def test_answer_with_rows():
+    msg = message(attachments=[query("SELECT 1", "Total students"), text("Fairfax had 188,887 students.")])
+    result = gc.parse_message(msg, fetch_rows(["total_enrollment"], [["188887"]]))
+    assert result.kind == "answer" and result.rows == [["188887"]] and result.sql == "SELECT 1"
+    assert result.conversation_id == "c1" and result.message_id == "m1"
+    assert "Total students" in result.text and "188,887" in result.text
+
+
+def test_query_with_no_rows_is_empty():
+    result = gc.parse_message(message(attachments=[query("SELECT 1")]), fetch_rows(["x"], []))
+    assert result.kind == "empty"
+
+
+def test_no_query_and_a_question_back_is_clarify():
+    msg = message(attachments=[text("Please specify whether you mean Richmond City or Richmond County.")])
+    assert gc.parse_message(msg, fetch_rows([], [])).kind == "clarify"
+
+
+def test_no_query_text_only_is_a_message():
+    msg = message(attachments=[text("The data does not include test scores.")])
+    result = gc.parse_message(msg, fetch_rows([], []))
+    assert result.kind == "message" and result.sql == ""
+
+
+def test_failed_status_is_an_error():
+    result = gc.parse_message(
+        message(status="FAILED", error=NS(error="warehouse stopped")), fetch_rows([], [])
+    )
+    assert result.kind == "error" and "FAILED" in result.error and "warehouse stopped" in result.error
+
+
+def test_repeated_text_is_shown_once_and_suggestions_are_kept():
+    msg = message(attachments=[text("Same."), text("Same."), suggestions("Q1?", "Q2?", "Q3?", "Q4?")])
+    result = gc.parse_message(msg, fetch_rows([], []))
+    assert result.text == "Same." and result.suggestions == ["Q1?", "Q2?", "Q3?"]
+
+
+# ---------------------------------------------------------------- GenieClient.ask
+
+
+class FakeGenie:
+    """Plays back a list of outcomes: a message object, or an exception to raise."""
+
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.calls = []
+
+    def _next(self, name, *args):
+        self.calls.append(name)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    def start_conversation_and_wait(self, space_id, content, timeout=None):
+        return self._next("start", space_id, content)
+
+    def create_message_and_wait(self, space_id, conversation_id, content, timeout=None):
+        return self._next("follow_up", space_id, conversation_id, content)
+
+    def get_message_attachment_query_result(self, *args):
+        manifest = NS(schema=NS(columns=[NS(name="total_enrollment")]))
+        return NS(statement_response=NS(manifest=manifest, result=NS(data_array=[["188887"]])))
+
+
+def client_with(outcomes):
+    genie = FakeGenie(outcomes)
+    return gc.GenieClient(NS(genie=genie), "space", sleep=lambda s: None), genie
+
+
+def test_ask_parses_a_good_answer_and_reads_columns():
+    client, genie = client_with([message(attachments=[query("SELECT 1")])])
+    result = client.ask("Fairfax 2019?")
+    assert result.kind == "answer" and result.columns == ["total_enrollment"] and genie.calls == ["start"]
+
+
+def test_ask_retries_once_after_an_exception():
+    client, genie = client_with([RuntimeError("503"), message(attachments=[text("Hello?")])])
+    assert client.ask("Q").kind == "clarify" and genie.calls == ["start", "start"]
+
+
+def test_ask_retries_once_after_failed_status_then_gives_up():
+    client, genie = client_with([message(status="FAILED"), message(status="FAILED")])
+    result = client.ask("Q")
+    assert result.kind == "error" and len(genie.calls) == 2
+
+
+def test_timeout_is_not_retried():
+    client, genie = client_with([TimeoutError("slow")])
+    result = client.ask("Q")
+    assert result.kind == "timeout" and genie.calls == ["start"]
+
+
+def test_follow_up_uses_the_conversation():
+    client, genie = client_with([message(attachments=[text("Richmond City has 20,962.")])])
+    client.ask("Richmond City", conversation_id="c1")
+    assert genie.calls == ["follow_up"]
+
+
+# ---------------------------------------------------------------- results
+
+
+def test_to_number():
+    assert results.to_number("188887") == 188887 and isinstance(results.to_number("188887"), int)
+    assert results.to_number("4.69") == 4.69
+    assert results.to_number("2019-20") == "2019-20"
+    assert results.to_number(None) is None
+
+
+def test_state_trend_is_a_line_chart():
+    rows = results.typed_rows([["2015", "1283548"], ["2016", "1286853"], ["2017", "1291462"]])
+    chart = results.choose_chart(["school_year", "total_enrollment"], rows)
+    assert chart == {"type": "line", "x": "school_year", "y": ["total_enrollment"], "color": None}
+
+
+def test_several_divisions_over_years_get_one_line_each():
+    cols = ["division_name", "school_year_label", "total_enrollment"]
+    rows = [
+        [d, f"{y}-{(y + 1) % 100:02d}", str(1000 + y)] for d in ("A", "B", "C") for y in range(2019, 2025)
+    ]
+    chart = results.choose_chart(cols, results.typed_rows(rows))
+    assert chart["type"] == "line" and chart["x"] == "school_year_label" and chart["color"] == "division_name"
+
+
+def test_categories_are_a_bar_chart():
+    rows = results.typed_rows([["Suburb, large", "168"], ["Rural, distant", "156"], ["City, midsize", "132"]])
+    assert results.choose_chart(["locale", "title_i_schools"], rows)["type"] == "bar"
+
+
+def test_no_chart_for_one_value_or_a_long_ranking():
+    assert results.choose_chart(["total_enrollment"], [[188887]]) is None
+    long = results.typed_rows([[f"Division {i}", str(i)] for i in range(131)])
+    assert results.choose_chart(["division_name", "change"], long) is None
+
+
+def test_ids_are_not_measures():
+    rows = results.typed_rows([["5102250", "Loudoun", "5284"], ["5100840", "Chesterfield", "4535"]])
+    assert results.numeric_columns(["leaid", "division_name", "change"], rows) == [2]
+
+
+def test_preview_notes_long_tables():
+    assert results.preview([[1]] * 5, 25) == ([[1]] * 5, "")
+    shown, note = results.preview([[i] for i in range(131)], 25)
+    assert len(shown) == 25 and "25 of 131" in note
+
+
+def test_friendly_column():
+    assert results.friendly_column("school_year_label") == "School year label"
+
+
+# ---------------------------------------------------------------- events
+
+
+def test_build_event_fills_every_column_and_refuses_unknown_fields():
+    event = events.build_event("s1", "question", question="Q?", outcome="answer", row_count=3)
+    assert set(event) == set(events.COLUMNS) and event["rating"] is None
+    assert len(event["event_id"]) == 32 and event["session_id"] == "s1"
+    with pytest.raises(ValueError):
+        events.build_event("s1", "question", colour="red")
+
+
+def test_long_text_is_cut():
+    event = events.build_event("s1", "question", question="x" * 10000)
+    assert len(event["question"]) == events.MAX_TEXT
+
+
+def test_insert_uses_parameters_not_pasted_values():
+    sql = events.insert_sql("workspace")
+    assert sql.startswith("INSERT INTO workspace.ops.app_events (event_id,")
+    assert sql.count(":") == len(events.COLUMNS) and "CAST(:question AS STRING)" in sql
+    event = events.build_event("s1", "question", question="'); DROP TABLE x; --", latency_seconds=14.2)
+    params = {p["name"]: p["value"] for p in events.parameters(event)}
+    assert params["question"] == "'); DROP TABLE x; --" and params["latency_seconds"] == "14.2"
+    assert params["rating"] is None
+
+
+def test_write_event_never_raises():
+    class Broken:
+        def execute_statement(self, **kwargs):
+            raise ConnectionError("warehouse down")
+
+    error = events.write_event(
+        NS(statement_execution=Broken()), "w", "workspace", events.build_event("s", "x")
+    )
+    assert "warehouse down" in error
+
+
+def test_write_event_success_returns_empty():
+    class Ok:
+        def execute_statement(self, **kwargs):
+            assert kwargs["warehouse_id"] == "w" and len(kwargs["parameters"]) == len(events.COLUMNS)
+            return NS(status=NS(state=NS(value="SUCCEEDED"), error=None))
+
+    assert (
+        events.write_event(NS(statement_execution=Ok()), "w", "workspace", events.build_event("s", "x")) == ""
+    )
+
+
+def test_data_as_of_line():
+    info = {
+        "first_school_year_label": "2015-16",
+        "latest_school_year_label": "2024-25",
+        "source_pulled_on": "2026-11-25",
+    }
+    assert events.data_as_of(info) == (
+        "School years 2015-16 to 2024-25, data as of 2026-11-25 (pulled from the Urban Institute)"
+    )
+    assert events.data_as_of({}) == ""

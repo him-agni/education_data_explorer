@@ -2,6 +2,7 @@
 #   databricks bundle validate        check the configuration
 #   databricks bundle deploy          upload scripts, SQL and codebook; create or update the job
 #   databricks bundle run education_pipeline
+#   databricks bundle run explorer            deploy the app code and start the app
 # The failure-alert address is a variable with no default, kept out of git. Set it once per machine in
 # .databricks/bundle/dev/variable-overrides.json (gitignored): {"alert_email": "you@example.com"}
 
@@ -10,6 +11,7 @@ bundle:
 
 include:
   - jobs/*.yml
+  - resources/*.yml
 
 variables:
   alert_email:
@@ -17,10 +19,16 @@ variables:
   catalog:
     description: Unity Catalog catalog that holds the bronze, silver, gold and ops schemas.
     default: workspace
+  genie_space_id:
+    description: The Genie space "Virginia School Enrollment Explorer" (created by scripts/genie_space.py deploy).
+    default: 01f1ee767e0f1c87a39948f7cb5b0ab0
+  warehouse_id:
+    description: SQL warehouse used by the app.
+    lookup:
+      warehouse: Serverless Starter Warehouse
 
 sync:
   exclude:
-    - app/**
     - feasibility/**
     - tests/**
     - eval/**

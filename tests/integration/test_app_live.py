@@ -1,0 +1,84 @@
+"""Integration test: drive the real Streamlit page headlessly (streamlit.testing AppTest) against the real
+Genie space and warehouse, then check that the events reached ops.app_events.
+
+Needs a workspace, so it is skipped unless RUN_APP_TESTS=1. Run:
+    RUN_APP_TESTS=1 DATABRICKS_CONFIG_PROFILE=<profile> GENIE_SPACE_ID=<id> DATABRICKS_WAREHOUSE_ID=<id> \
+        python -m pytest tests/integration/test_app_live.py -q
+It asks Genie one question (about 15 s) and writes a few rows to ops.app_events (session ID printed).
+"""
+
+import os
+import pathlib
+import sys
+
+import pytest
+
+pytestmark = pytest.mark.skipif(not os.environ.get("RUN_APP_TESTS"), reason="needs RUN_APP_TESTS=1")
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+APP = REPO / "app"
+
+
+@pytest.fixture(scope="module")
+def app():
+    from streamlit.testing.v1 import AppTest
+
+    sys.path.insert(0, str(APP))
+    for name in ("config", "events", "results", "genie_client"):  # re-read config with this test's env
+        sys.modules.pop(name, None)
+    at = AppTest.from_file(str(APP / "app.py"), default_timeout=240)
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def all_text(at) -> str:
+    parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.info]
+    return "\n".join(str(p) for p in parts)
+
+
+def test_page_loads_with_examples_and_data_as_of(app):
+    assert app.title[0].value == "Virginia School Enrollment Explorer"
+    assert len([b for b in app.button if b.key and b.key.startswith("example_")]) == 4
+    assert "data as of" in all_text(app), "gold.dataset_info line missing"
+
+
+def test_question_gets_an_answer_table_and_sql(app):
+    app.chat_input[0].set_value("How many students did Fairfax County have in the 2019-20 school year?").run()
+    assert not app.exception, app.exception
+    assert app.dataframe, "no result table"
+    values = app.dataframe[0].value.astype(str).to_numpy().ravel().tolist()
+    assert "188887" in values, values
+    assert any("SQL" in e.label for e in app.expander)
+
+
+def test_feedback_is_recorded_once(app):
+    app.button(key="feedback_up_0").click().run()
+    assert not app.exception, app.exception
+    assert app.session_state["history"][0]["rated"] == "up"
+    assert "Thanks for the feedback." in all_text(app)
+
+
+def test_out_of_scope_is_answered_at_once(app):
+    app.chat_input[0].set_value("Which divisions have the best SOL test scores?").run()
+    assert "does not include test scores" in all_text(app)
+
+
+def test_events_were_recorded(app):
+    sys.path.insert(0, str(REPO / "scripts"))
+    from databricks.sdk import WorkspaceClient
+
+    import run_sql
+
+    client = WorkspaceClient()
+    session = app.session_state["session_id"]
+    print(f"session {session}")
+    rows = run_sql.query_rows(
+        client,
+        os.environ["DATABRICKS_WAREHOUSE_ID"],
+        "workspace",
+        f"SELECT event_type, outcome FROM ops.app_events WHERE session_id = '{session}' ORDER BY created_at",
+    )
+    assert ["question", "answer"] in rows, rows
+    assert ["feedback", None] in rows, rows
+    assert ["blocked", "out_of_scope"] in rows, rows

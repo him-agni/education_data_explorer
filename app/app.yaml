@@ -1,0 +1,14 @@
+# Databricks Apps runtime settings. Resources (Genie space, SQL warehouse) are attached in
+# resources/explorer.app.yml; their keys must match the valueFrom names below.
+command: ["streamlit", "run", "app.py"]
+env:
+  - name: GENIE_SPACE_ID
+    valueFrom: genie-space
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: sql-warehouse
+  - name: CATALOG
+    value: workspace
+  - name: MAX_QUESTIONS_PER_SESSION
+    value: "20"
+  - name: STREAMLIT_BROWSER_GATHER_USAGE_STATS
+    value: "false"

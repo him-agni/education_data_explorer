@@ -114,10 +114,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"step {args.step}, run {run_id}, catalog {args.catalog}, schema prefix '{prefix}'")
     try:
         variables = {"catalog": args.catalog, "raw_root": raw_root}
-        if args.step == "bronze":
+        if args.step in ("bronze", "gold"):  # bronze comments and gold.dataset_info carry the pull date
             manifest_path = pathlib.Path(args.manifest or f"{raw_root}/manifest.json")
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             variables["pulled_on"] = pulled_on(manifest)
+        if args.step == "bronze":
             row["rows_in"] = manifest_rows(manifest)
         elif args.step == "silver":
             row["rows_in"] = count(BRONZE_TABLES)

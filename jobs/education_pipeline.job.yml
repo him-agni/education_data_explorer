@@ -143,6 +143,7 @@ resources:
               - "--step=gold"
               - "--run-id={{job.run_id}}"
               - "--catalog={{job.parameters.catalog}}"
+              - "--raw-root={{job.parameters.raw_root}}"
               - "--schema-prefix={{job.parameters.schema_prefix}}"
               - "--states={{job.parameters.states}}"
               - "--years={{job.parameters.years}}"

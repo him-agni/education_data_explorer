@@ -32,3 +32,20 @@ CREATE TABLE IF NOT EXISTS ops.dq_results (
   detail STRING COMMENT 'Short explanation: the first problems found, or the numbers behind a pass'
 )
 COMMENT 'One row per data-quality rule per run. A fail stops the job before the next layer is built.';
+
+CREATE TABLE IF NOT EXISTS ops.app_events (
+  event_id STRING COMMENT 'Unique ID of this event',
+  session_id STRING COMMENT 'Browser session of the app (random, not linked to a person)',
+  event_type STRING COMMENT 'question (an answer was shown), feedback (thumbs up or down), blocked (scope guard or question limit)',
+  created_at TIMESTAMP COMMENT 'When the event happened',
+  question STRING COMMENT 'The question as typed',
+  outcome STRING COMMENT 'answer, empty, clarify, message, error, timeout, out_of_scope, too_long, limit',
+  latency_seconds DOUBLE COMMENT 'Seconds Genie took to reply (question events)',
+  row_count INT COMMENT 'Rows in the result shown (question events)',
+  genie_sql STRING COMMENT 'SQL Genie ran, if any',
+  rating STRING COMMENT 'up or down (feedback events)',
+  conversation_id STRING COMMENT 'Genie conversation ID',
+  message_id STRING COMMENT 'Genie message ID; joins feedback to its question',
+  error STRING COMMENT 'Error text when Genie failed or timed out'
+)
+COMMENT 'What people asked the app and how it went: one row per question, feedback click or blocked question. Written by the app service principal.';
