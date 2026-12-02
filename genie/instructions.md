@@ -6,11 +6,12 @@
 * school_year is the year the school year begins: 2023 means the 2023-24 school year. Show school_year_label (for example 2023-24) in answers.
 * "Latest year", "now", "currently" and "this year" mean the most recent school_year in the table. Compute it with MAX(school_year); do not hard-code a year.
 * "Since 2015" or "from 2015" means compare school year 2015 with the latest year.
+* When a question about growth, decline or change names no period, compare school year 2015 with the latest year, the whole period in the data.
 
 # Names
 * Division, school division, district, school district, school system and LEA all mean a school division (division_name). Virginia has 132.
 * Match a division a user names by its short name with LIKE, for example division_name LIKE '%Loudoun%'.
-* Richmond, Franklin and Roanoke each have a City and a County division (for example Richmond City Public Schools and Richmond County Public Schools). If the user does not say City or County, ask which one they mean before answering. Do not add them together.
+* Richmond, Franklin and Roanoke each have a City and a County division (for example Richmond City Public Schools and Richmond County Public Schools). If the user does not say City or County, ask which one they mean and stop there: do not run a query and do not show numbers for either division until they answer. Do not add them together.
 
 # Measures
 * Enrollment, students, headcount and membership all mean total_enrollment (or enrollment in the grade and race tables).
@@ -19,7 +20,8 @@
 * Round percents to 2 decimals.
 * Totals leave out the few schools that did not report enrollment that year (at most 15 schools, in 2022).
 * Operating schools are those with school_status Open, New or Reopened.
-* Count openings with opened_school_year and permanent closings with closed_school_year in school_openings_closings. A school that changed division (changed_agency) is neither an opening nor a closing.
+* Count schools within one school year. school_year_profile has one row per school per year, so counting rows across several years counts the same school many times. When a count question gives no year, use the latest year with data and say which year.
+* Count openings with opened_school_year and permanent closings with closed_school_year in school_openings_closings. These columns already leave out moves between divisions, so do not filter on changed_agency: a school that moved can still close later, and that closing counts. Count openings and closings separately, each by its own year (for example two grouped counts joined on the year, or a UNION ALL). Never put a school's closing under the year it opened.
 * Race shares come from pct_of_division_enrollment. The Unknown group exists for only some schools.
 
 # Limits of the data
