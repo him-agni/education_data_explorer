@@ -36,10 +36,10 @@ COMMENT 'One row per data-quality rule per run. A fail stops the job before the 
 CREATE TABLE IF NOT EXISTS ops.app_events (
   event_id STRING COMMENT 'Unique ID of this event',
   session_id STRING COMMENT 'Browser session of the app (random, not linked to a person)',
-  event_type STRING COMMENT 'question (an answer was shown), feedback (thumbs up or down), blocked (scope guard or question limit)',
+  event_type STRING COMMENT 'question (Genie was asked), cached (a recent identical first question was answered from the shared cache, no Genie call), feedback (thumbs up or down), blocked (scope guard, question or rate limit, or busy)',
   created_at TIMESTAMP COMMENT 'When the event happened',
   question STRING COMMENT 'The question as typed',
-  outcome STRING COMMENT 'answer, empty, clarify, message, error, timeout, out_of_scope, too_long, limit',
+  outcome STRING COMMENT 'answer, empty, clarify, message, error, timeout, withheld (Genie SQL read outside gold, rows not shown), out_of_scope, too_long, limit, rate_limited, busy',
   latency_seconds DOUBLE COMMENT 'Seconds Genie took to reply (question events)',
   row_count INT COMMENT 'Rows in the result shown (question events)',
   genie_sql STRING COMMENT 'SQL Genie ran, if any',

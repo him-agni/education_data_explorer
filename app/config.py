@@ -14,6 +14,26 @@ MAX_QUESTION_CHARS = 400
 GENIE_TIMEOUT_SECONDS = 120
 TABLE_PREVIEW_ROWS = 25
 
+# Limits that hold across sessions (a page reload starts a new session, so the session limit alone is not
+# one).
+# Users are told apart by the sign-in headers the Databricks Apps proxy adds (guard.user_key).
+SUBMISSIONS_PER_USER_PER_MINUTE = int(
+    os.environ.get("SUBMISSIONS_PER_USER_PER_MINUTE", "15")
+)  # incl. blocked
+GENIE_PER_USER_PER_MINUTE = int(os.environ.get("GENIE_PER_USER_PER_MINUTE", "5"))
+GENIE_PER_USER_PER_DAY = int(os.environ.get("GENIE_PER_USER_PER_DAY", "100"))
+GENIE_APP_PER_MINUTE = int(os.environ.get("GENIE_APP_PER_MINUTE", "10"))  # all users together
+MAX_CONCURRENT_GENIE = int(os.environ.get("MAX_CONCURRENT_GENIE", "4"))  # Genie calls in flight at once
+ANSWER_CACHE_SECONDS = int(os.environ.get("ANSWER_CACHE_SECONDS", "3600"))  # 0 switches the cache off
+ANSWER_CACHE_ENTRIES = int(os.environ.get("ANSWER_CACHE_ENTRIES", "500"))
+MAX_ROWS_KEPT = 1000  # rows held per answer in the session; the table shows 25, charts at most a few hundred
+
+SUBMISSION_LIMITS = {"user": [(SUBMISSIONS_PER_USER_PER_MINUTE, 60)]}
+GENIE_LIMITS = {
+    "user": [(GENIE_PER_USER_PER_MINUTE, 60), (GENIE_PER_USER_PER_DAY, 86_400)],
+    "app": [(GENIE_APP_PER_MINUTE, 60)],
+}
+
 # Same as the sample questions in genie/space.json (a unit test keeps them in step).
 EXAMPLE_QUESTIONS = [
     "Show pre-kindergarten enrollment by year for Arlington County.",

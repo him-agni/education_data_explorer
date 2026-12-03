@@ -220,3 +220,26 @@ The owner chose to clear the open items in one batch, after tagging v1.0.0 and b
 5. **Source plan document:** closed. Everything it was needed for is built or decided, and Phase 10 chooses its own README order for the owner to review.
 6. **Gold comments on openings and closings:** `changed_agency` and `closed_school_year` now say that a move is not itself a closing, but a school that moved can close later and is then counted (Covington High, 2023). This is the same lesson as D-025. The reported evaluation numbers came from the earlier wording and stand as measured.
 7. **Benchmark g15:** kept as is and documented (D-025). The reported test accuracy stays 17 of 19.
+
+## D-031: Security review: limits, a shared answer cache, and stricter inputs (2026-12-02)
+The owner asked for a full security review. Its findings and the fixes made are below; weaknesses left open are in the handoff's open items.
+- **Rate limits across sessions** (`app/guard.py`, settings in `app/app.yaml`). The 20-question session limit was the only limit, and a page reload reset it. Now:
+  - every submission counts toward 15 a minute per user, blocked ones included, so nobody can flood `ops.app_events`
+  - Genie calls are limited to 5 a minute and 100 a day per user, and 10 a minute for the whole app
+  - at most 4 Genie calls run at once
+  - users are told apart by a hash of the sign-in header the Databricks Apps proxy adds; the hash is not logged
+- **Shared answer cache.** A conversation's first question is answered from memory if anyone asked it, worded the same, in the last hour (case, spaces and end punctuation ignored). That costs no Genie call and no limit. The key includes gold's build time, so a rebuild starts fresh.
+  - Only `answer`, `empty` and `message` results are shared, never `clarify`, because its follow-up needs the conversation.
+  - Conversation and message IDs are dropped, so one user's follow-up can never join another user's conversation. A follow-up to a cached answer starts a new conversation (the trade-off).
+  - Cached answers are logged as `event_type = 'cached'`.
+- **Genie's SQL is checked before rows are shown.** The app identity can read `ops.app_events`, which holds other people's questions, because INSERT needs SELECT (D-026). Anything that is not a single SELECT or WITH, or that names bronze, silver, ops, system or information_schema tables, or file and secret functions, is shown as "withheld" instead. All 195 SQL statements Genie wrote in the evaluation runs pass the check.
+- **Model text is made inert.** Genie's text, the question and suggestion labels are rendered without images, links or clickable URLs, so a steered answer cannot make a browser fetch a URL. Streamlit already escapes HTML.
+- **No tracebacks in the browser.** Streamlit's default `showErrorDetails = "full"` is now `none`. Also: viewer-only toolbar, and a 50 MB websocket cap instead of 200 MB.
+- **Inputs pasted into SQL are held to safe shapes.**
+  - `--catalog` and `--schema-prefix` (job parameters anyone with run rights can change) must be plain names, and `--raw-root` must be a plain `/Volumes/...` path.
+  - Manifest file paths must match the exact layout the pull writes before the ledger puts them into DELETE and COPY INTO statements.
+  - This also removed the ledger's `''` quoting, which is wrong on Databricks (D-022).
+- **The pull follows `next` links only on the same https host.**
+- **CI:** actions pinned to commit SHAs, checkout without stored credentials, `pip-audit` over the pinned dependencies, and Dependabot.
+- **Found on the way:** an answer whose SQL returned no rows was shown as a bare notice without its SQL. It now shows the text, a "no rows" note and the SQL.
+- **Tested:** 292 unit tests (71 new), 5 of 5 live app tests. A live check of the real page in four sessions: a faked ops read was withheld; a repeated question came from the cache in 1.5 s instead of 21.6 s, with identical rows; and the third new question in a minute hit the app-wide limit.

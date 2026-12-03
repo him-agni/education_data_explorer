@@ -63,6 +63,10 @@ ORDER BY status DESC, rule_id;
 ```sql
 SELECT created_at, event_type, outcome, rating, latency_seconds, question
 FROM ops.app_events ORDER BY created_at DESC LIMIT 50;
+
+-- limits, cache hits and withheld answers per day (D-031)
+SELECT date(created_at) AS day, event_type, outcome, COUNT(*) AS n
+FROM ops.app_events GROUP BY ALL ORDER BY day DESC, n DESC;
 ```
 
 ## Rebuilding and refreshing data
@@ -124,7 +128,10 @@ WHERE run_id = '<run id>' AND status = 'fail';
 - **The app's identity** may read the gold schema and add rows to `ops.app_events`. Nothing else (D-026). Its application ID: `databricks apps get enrollment-explorer` (field `service_principal_client_id`). A recreated app gets a new identity, so run the grants again.
 - **The Genie space** is attached to the app with "Can run" (not "Can edit"), and the warehouse with "Can use", in `resources/explorer.app.yml`.
 - **No secrets in git.** The alert email lives only in `.databricks/bundle/dev/variable-overrides.json` (gitignored). The CLI login is stored by the CLI, not in the repo. CI runs gitleaks over the whole history on every push. GitHub holds no Databricks credentials, so the warehouse and live-app tests run from a laptop only.
-- **Who can use the app:** people with access to this Databricks workspace. An unsigned request is redirected to login.
+- **Who can use the app:** people with access to this Databricks workspace. An unsigned request is redirected to login. Today only the owner and workspace admins hold a permission on it.
+- **Rate limits and the answer cache** (D-031) are set in `app/app.yaml`: 5 Genie questions a minute and 100 a day per user, 10 a minute for the whole app, 4 at once, and 15 submissions a minute per user. A repeated first question is answered from a one-hour shared cache. To change a limit, edit `app/app.yaml` and run `databricks bundle run explorer`. Limits and cache live in the app's memory, so a restart clears them.
+- **Genie's SQL is checked** before rows are shown. A query that reads outside gold is shown as "withheld" and logged with its SQL: `SELECT * FROM ops.app_events WHERE outcome = 'withheld'`.
+- **Errors** never show tracebacks in the browser (`STREAMLIT_CLIENT_SHOW_ERROR_DETAILS=none`). Read them in the app's logs (Compute, Apps, enrollment-explorer, Logs).
 
 ## Free Edition limits that matter
 

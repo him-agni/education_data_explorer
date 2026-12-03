@@ -27,6 +27,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import dq  # noqa: E402
 import ops_log  # noqa: E402
+import run_sql  # noqa: E402
 
 LAYERS = ("bronze", "silver", "gold")
 
@@ -54,10 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run data-quality rules for one layer.")
     parser.add_argument("--layer", required=True, choices=LAYERS)
     parser.add_argument("--run-id", default=None, help="default manual-<UTC time>")
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--warehouse-id", default=None, help="default: the only warehouse")
-    parser.add_argument("--schema-prefix", default="", help="check prefixed schemas, e.g. test_")
+    parser.add_argument(
+        "--schema-prefix", type=run_sql.schema_prefix, default="", help="check prefixed schemas, e.g. test_"
+    )
     parser.add_argument("--manifest", default="manifests/urban_manifest.json", help="pull manifest (bronze)")
     parser.add_argument("--years", default="2015-2024", help="years expected in gold, e.g. 2015-2024")
     parser.add_argument("--repo-root", default=str(SCRIPTS.parent))
@@ -69,7 +72,6 @@ def main(argv: list[str] | None = None) -> int:
     from databricks.sdk import WorkspaceClient
 
     import pull_urban
-    import run_sql
 
     args = build_parser().parse_args(argv)
     run_id = args.run_id or "manual-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")

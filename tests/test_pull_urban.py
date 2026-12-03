@@ -173,7 +173,7 @@ def test_serialize_rows_keeps_values_untouched():
 
 
 def two_page_directory_session():
-    return FakeSession([page([row(ncessch="b")], "https://x/next"), page([row(ncessch="a")])])
+    return FakeSession([page([row(ncessch="b")], pu.BASE_URL + "/next"), page([row(ncessch="a")])])
 
 
 def test_pull_one_writes_file_and_manifest_entry(tmp_path):
@@ -242,3 +242,14 @@ def test_main_dry_run_makes_no_requests_and_writes_nothing(tmp_path, capsys):
 
 def test_main_rejects_unknown_dataset(capsys):
     assert pu.main(["--datasets", "nope", "--dry-run"]) == 2
+
+
+def test_next_links_must_stay_on_the_same_https_site():
+    assert pu.same_origin("https://x/api", "https://X/api?page=2")
+    assert not pu.same_origin("https://x/api", "https://evil.example/api?page=2")
+    assert not pu.same_origin("https://x/api", "http://x/api?page=2")
+    assert not pu.same_origin("https://x/api", "file:///etc/passwd")
+    session = FakeSession([page([row(ncessch="a")], "https://evil.example/api?page=2"), page([row()])])
+    with pytest.raises(pu.PullError, match="another site"):
+        pu.fetch_all(session, "https://x/api", None, sleep=no_sleep)
+    assert len(session.calls) == 1  # the foreign link was never requested

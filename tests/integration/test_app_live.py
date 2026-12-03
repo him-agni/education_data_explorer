@@ -24,7 +24,7 @@ def app():
     from streamlit.testing.v1 import AppTest
 
     sys.path.insert(0, str(APP))
-    for name in ("config", "events", "results", "genie_client"):  # re-read config with this test's env
+    for name in ("config", "events", "results", "genie_client", "guard"):  # re-read config with this env
         sys.modules.pop(name, None)
     at = AppTest.from_file(str(APP / "app.py"), default_timeout=240)
     at.run()

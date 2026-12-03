@@ -169,12 +169,15 @@ def record_space_id(path: pathlib.Path, space_id: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    sys.path.insert(0, str(REPO / "scripts"))
+    import run_sql  # stdlib only; its argument checks are used below
+
     parser = argparse.ArgumentParser(description="Check, show or deploy the Genie space.")
     parser.add_argument("action", choices=["check", "show", "deploy"])
     parser.add_argument(
         "--sections", default=",".join(SECTIONS), help=f"comma list from {', '.join(SECTIONS)}"
     )
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--warehouse-id", default=None)
     parser.add_argument("--live", action="store_true", help="check: also run each example SQL")
@@ -205,9 +208,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from databricks.sdk import WorkspaceClient
-
-    sys.path.insert(0, str(REPO / "scripts"))
-    import run_sql
 
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse_id = args.warehouse_id or run_sql.find_warehouse(client)

@@ -130,12 +130,15 @@ Every number planned for the README or a resume goes here with how it was measur
 | Revised-file handling (scratch test) | a file revised with the same row count: the row-count rules passed, the checksum rule failed and named it; the next run reloaded exactly that file (223 rows, new value in, old value out, 0 duplicates) | D-029, scratch schemas |
 | Rebuild rehearsal (job, Genie space, app, silver and gold deleted, then rebuilt from the runbook) | 12 min 20 s to a passing smoke test; 24 of 24 tables identical to the pre-teardown snapshot | D-028, `scripts/compare_tables.py --right-prefix prerehearsal_`, `scripts/smoke_test.py` |
 | Secrets in git history | 0 token patterns, 0 credential files | regex scan of `git log -p --all` before adding gitleaks |
+| Gold-only SQL check, false positives | 0 of 195 SQL statements Genie wrote in the 8 evaluation runs | `guard.reads_outside_gold` over `eval/runs/*.json` (D-031) |
+| Answer cache, live | repeated first question 1.5 s (cached) vs 21.6 s (Genie), identical rows | real page in AppTest, 2026-12-02 (D-031) |
+| Rate limit and withholding, live | 3rd new question in a minute refused at an app limit of 2; a faked ops read shown as withheld with 0 rows | same check (D-031) |
 
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 221 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 292 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

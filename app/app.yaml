@@ -12,3 +12,20 @@ env:
     value: "20"
   - name: STREAMLIT_BROWSER_GATHER_USAGE_STATS
     value: "false"
+  # Limits across sessions (app/config.py and app/guard.py). Raise them here, no code change needed.
+  - name: GENIE_PER_USER_PER_MINUTE
+    value: "5"
+  - name: GENIE_PER_USER_PER_DAY
+    value: "100"
+  - name: GENIE_APP_PER_MINUTE
+    value: "10"
+  - name: ANSWER_CACHE_SECONDS
+    value: "3600"
+  # Security: never show tracebacks or exception text in the browser (Streamlit's default is "full"); they go to
+  # the app logs only. Hide the developer menu, and cap websocket messages (Streamlit's default is 200 MB).
+  - name: STREAMLIT_CLIENT_SHOW_ERROR_DETAILS
+    value: "none"
+  - name: STREAMLIT_CLIENT_TOOLBAR_MODE
+    value: "viewer"
+  - name: STREAMLIT_SERVER_MAX_MESSAGE_SIZE
+    value: "50"

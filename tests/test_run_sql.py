@@ -1,5 +1,7 @@
 """Unit tests for scripts/run_sql.py (pure functions only, no warehouse)."""
 
+import argparse
+
 import pytest
 
 import run_sql as rs
@@ -53,3 +55,64 @@ def test_render_missing_placeholder_is_an_error():
 
 def test_render_leaves_other_dollars_alone():
     assert rs.render("SELECT '$5 and $x'", {}) == "SELECT '$5 and $x'"
+
+
+# ---------------------------------------------------------------- argument checks (values pasted into SQL)
+
+
+@pytest.mark.parametrize("name", ["workspace", "main", "my_catalog_2"])
+def test_plain_names_are_accepted(name):
+    assert rs.identifier(name) == name
+
+
+@pytest.mark.parametrize("name", ["", "work space", "x; DROP TABLE y", "a.b", "`x`", "x'--", "1abc"])
+def test_other_names_are_refused(name):
+    with pytest.raises(argparse.ArgumentTypeError):
+        rs.identifier(name)
+
+
+@pytest.mark.parametrize(
+    "prefix, ok",
+    [
+        ("", True),
+        ("test_", True),
+        ("ci2_", True),
+        ("Test_", False),
+        ("x.", False),
+        ("a b", False),
+        ("x" * 40, False),
+    ],
+)
+def test_schema_prefixes(prefix, ok):
+    if ok:
+        assert rs.schema_prefix(prefix) == prefix
+    else:
+        with pytest.raises(argparse.ArgumentTypeError):
+            rs.schema_prefix(prefix)
+
+
+@pytest.mark.parametrize(
+    "path, ok",
+    [
+        ("/Volumes/workspace/bronze/raw/urban", True),
+        ("/Volumes/workspace/bronze/raw/urban/", True),
+        ("/Volumes/workspace/bronze/raw", True),
+        ("/Volumes/workspace/bronze", False),
+        ("/Volumes/workspace/bronze/raw/../../x", False),
+        ("/Volumes/workspace/bronze/raw/ur'ban", False),
+        ("/Volumes/workspace/bronze/raw/a b", False),
+        ("s3://bucket/x", False),
+        ("C:/raw/urban", False),
+    ],
+)
+def test_volume_paths(path, ok):
+    if ok:
+        assert rs.volume_path(path) == path
+    else:
+        with pytest.raises(argparse.ArgumentTypeError):
+            rs.volume_path(path)
+
+
+def test_parser_refuses_an_unsafe_catalog():
+    with pytest.raises(SystemExit):
+        rs.build_parser().parse_args(["x.sql", "--catalog", "workspace; DROP SCHEMA gold"])

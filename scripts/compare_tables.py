@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--layers", default="silver,gold")
     parser.add_argument("--left-prefix", default="")
     parser.add_argument("--right-prefix", required=True)
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()

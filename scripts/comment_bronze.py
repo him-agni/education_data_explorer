@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--codebook", type=pathlib.Path, default=pathlib.Path("docs/codebook/api-variables.json")
     )
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
 

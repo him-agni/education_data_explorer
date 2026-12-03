@@ -246,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split", default="dev", choices=["dev", "test", "all"])
     parser.add_argument("--final", action="store_true", help="required for the held-out test split")
     parser.add_argument("--only", default=None, help="comma list of groups or question IDs")
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--no-record", action="store_true", help="do not write ops.genie_eval_runs")
     args = parser.parse_args(argv)

@@ -6,7 +6,7 @@ Written for: whoever picks up the next work session, whether Himani or a new Cla
 
 ## Where we are
 
-Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-029, D-030). Phase 10's README and evaluation report are written, and its portfolio pieces are skipped for now. **The project is tagged `v1.0.0`** ([release notes](release_notes.md)). Done: the grant drift check, the CI workflow, the smoke test (PASS) and [`runbook.md`](runbook.md). The rebuild rehearsal is also done (D-028: rebuilt in 12 minutes, tables identical). CI is green on GitHub. **Phase 10 (docs and portfolio) is next**, then the open items, which are handled together.
+Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-029, D-030). Phase 10's README and evaluation report are written, and its portfolio pieces are skipped for now. **The project is tagged `v1.0.0`** ([release notes](release_notes.md)). Done: the grant drift check, the CI workflow, the smoke test (PASS) and [`runbook.md`](runbook.md). The rebuild rehearsal is also done (D-028: rebuilt in 12 minutes, tables identical). CI is green on GitHub. **A security review followed (D-031):** rate limits, a shared answer cache, a gold-only check on Genie's SQL, safe rendering, stricter script inputs and CI hardening. It is tested locally and live, but **not yet committed or deployed**. Next: Himani reviews it, then commit, push and `databricks bundle run explorer`. The remaining weaknesses are open items 8 to 15.
 
 **The app:** `enrollment-explorer` on Databricks Apps, https://enrollment-explorer-7474650142010653.aws.databricksapps.com (workspace sign-in required). Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
 
@@ -22,11 +22,11 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 | Ops | `ops.run_log`, `ops.dq_results` | Written by every job run |
 | Genie | One space over gold, final configuration deployed | `scripts/genie_space.py check --live` (10 of 10 examples run) |
 | Evaluation | `eval/run_eval.py`, `ops.genie_eval_runs` (7 runs recorded) | Test 17 of 19, dev 28 of 32 |
-| App | `app/` (Streamlit), `resources/explorer.app.yml`, `sql/governance/grants.sql`, `gold.dataset_info`, `ops.app_events` | 39 unit tests, 5 of 5 live headless tests |
+| App | `app/` (Streamlit; `guard.py` holds the limits, cache and SQL check), `resources/explorer.app.yml`, `sql/governance/grants.sql`, `gold.dataset_info`, `ops.app_events` | 39 + 38 (guard) unit tests, 5 of 5 live headless tests |
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
-| CI | Not built (`.github/workflows/` is empty) | |
+| CI | `.github/workflows/ci.yml` (ruff, sqlfluff, pytest, pip-audit, gitleaks; actions pinned to SHAs), `.github/dependabot.yml` | Green on GitHub before D-031; pip-audit has not run yet |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-030).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-031).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -54,6 +54,19 @@ Himani chose to clear the open-item batch after tagging v1.0.0. All 7 were close
 | 6 | Misleading gold comment on `changed_agency` | **Reworded,** together with `closed_school_year`, and live in gold. |
 | 7 | Benchmark g15 can be read two ways | **Kept as is and documented** (D-025). Test accuracy stays 17 of 19. |
 
+From the security review (D-031). These need a decision or work outside the code fixed so far:
+
+| # | Weakness | Suggested fix |
+|---|---|---|
+| 8 | Questions in `ops.app_events` are kept forever. People can type personal details into a question. | Choose a retention period (for example 90 days) and add a `DELETE ... WHERE created_at < ...` step to the job. |
+| 9 | The pipeline runs as Himani's own account, with all of its rights. | A service principal with grants only on bronze, silver, gold, ops and the Volume, set as the job's `run_as`. |
+| 10 | No backup of the tables that cannot be rebuilt (`ops.*`: run log, rule results, app events, evaluation runs, load ledger). Delta history covers about 7 days. The raw files exist only in the Volume, though they can be pulled again. | A weekly `DEEP CLONE` of `ops` into a backup schema, plus a dated copy of the raw folder and manifest. |
+| 11 | Error monitoring covers the job only (the failure email). App errors, Genie failures and the app stopping go to logs nobody watches. | A scheduled SQL alert on the share of `error` and `timeout` outcomes in `ops.app_events`, and a daily scheduled `smoke_test.py`. |
+| 12 | Python 3.10 is past end of life (October 2026), in CI and in the local `.venv` (3.10.2). | Move CI and the local environment to Python 3.12 and rerun the suite. |
+| 13 | The app's identity can read `ops.app_events` (INSERT needs SELECT). The SQL check stops Genie showing it, but the grant remains. | Accept, or write events to their own schema or a Volume file. |
+| 14 | Every event is written synchronously: about 1.5 s per question and one warehouse statement per event. | Write events on a background thread, or in batches. |
+| 15 | The workspace URL, app URL and the job, space and warehouse IDs are in public docs. They are not secrets (sign-in is required), but they help an attacker map the workspace. | Keep them, or move them to the gitignored overrides file and use placeholders in the docs. |
+
 Also found while clearing item 4: the workspace folder `education-data-explorer/scripts` held older copies of four repo scripts, uploaded by hand for the Phase 1 pull. The bundle had replaced them, so they were **deleted** with Himani's approval (2026-12-02).
 
 ## Next
@@ -76,7 +89,7 @@ Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](eva
 ```bash
 export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 221 passed, 16 skipped
+pytest                                         # expect 292 passed, 16 skipped
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
@@ -106,3 +119,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-02 (later) | Phase 9: grant drift check, CI (green on GitHub), smoke test, runbook, rebuild rehearsal (12 min, tables identical; fixed the hard-coded Genie space ID). Tagged `v1.0.0`. |
 | 2026-12-02 (later) | Open-item batch cleared (D-029, D-030): revised-file ledger with automatic reload (48 rules), VDOE check for 2019-2023, gold comments reworded, Phase 0 leftovers deleted. Smoke test PASS. |
 | 2026-12-02 (later) | Phase 10: README and evaluation report written. Portfolio pieces skipped for now. Leftover workspace scripts folder deleted. |
+| 2026-12-02 (later) | Security review (D-031): cross-session rate limits, a shared answer cache, a gold-only check on Genie's SQL, safe markdown, no tracebacks in the browser, strict script inputs, a same-host rule for pull links, and CI pinned to SHAs with pip-audit and Dependabot. 292 unit tests, 5 of 5 live app tests, live check of the cache, limits and withholding. Not committed or deployed yet. Open items 8-15 added. |

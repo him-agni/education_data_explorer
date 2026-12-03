@@ -102,10 +102,13 @@ def distinct_gold_sql(rows: list[dict]) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+    import run_sql  # stdlib only; its argument checks are used below
+
     parser = argparse.ArgumentParser(description="Validate the benchmark question set.")
     parser.add_argument("--file", type=pathlib.Path, default=pathlib.Path("eval/questions.csv"))
     parser.add_argument("--live", action="store_true", help="also run every gold SQL on the warehouse")
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
 
@@ -118,10 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     failed = bool(problems)
 
     if args.live:
-        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
         from databricks.sdk import WorkspaceClient
-
-        import run_sql
 
         client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
         warehouse_id = run_sql.find_warehouse(client)

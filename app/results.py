@@ -86,11 +86,12 @@ def choose_chart(columns: list[str], rows: list[list]) -> dict | None:
     return None
 
 
-def preview(rows: list[list], limit: int) -> tuple[list[list], str]:
-    """The first rows to show, and a note when there are more."""
-    if len(rows) <= limit:
+def preview(rows: list[list], limit: int, total: int | None = None) -> tuple[list[list], str]:
+    """The first rows to show, and a note when there are more. total is the row count before any cap."""
+    total = max(total or 0, len(rows))
+    if total <= limit:
         return rows, ""
-    return rows[:limit], f"Showing the first {limit} of {len(rows)} rows."
+    return rows[:limit], f"Showing the first {limit} of {total} rows."
 
 
 def friendly_column(name: str) -> str:

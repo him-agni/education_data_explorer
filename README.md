@@ -57,10 +57,11 @@ There are no test scores, staff, spending, attendance or forecasts, and the app 
 
 - **Everything is code.** Pipeline, job, app, Genie space and grants all live in the repo. A teardown-and-rebuild from the runbook alone gave identical tables (D-028).
 - **Honest evaluation.** The benchmark and its gold SQL were written before Genie existed. The test split was held out and asked once. A check blocks benchmark text from the space. A scorer bug was found, fixed and every stored run was re-scored, all in the open ([changelog](docs/eval/changelog.md)).
+- **Abuse limits.** Rate limits per user and for the whole app, a cap on Genie calls in flight, and a shared one-hour cache for repeated questions. The SQL Genie writes is checked before any rows are shown (D-031).
 - **Least privilege.** The app's identity can read gold and add event rows, nothing else, and a drift check fails on any missing **or extra** grant. A browser test caught that `INSERT` also needs `SELECT` in Unity Catalog (D-026).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions: ruff, sqlfluff, 221 unit tests, and gitleaks over the whole history. No cloud credentials are stored in GitHub.
-- **Decisions are written down:** 30 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+- **CI** on GitHub Actions: ruff, sqlfluff, 292 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **Decisions are written down:** 31 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
 
@@ -83,7 +84,7 @@ You need a Databricks workspace (Free Edition works), the Databricks CLI, and Py
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 221 unit tests, no workspace needed
+pytest                                                   # 292 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 
@@ -104,7 +105,7 @@ Before running it on your own workspace, change the workspace host and profile i
 | [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
 | [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
 | [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
-| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-030) |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-031) |
 | [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
 | [Release notes](docs/release_notes.md) | What each version contains |
 

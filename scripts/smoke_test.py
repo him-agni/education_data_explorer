@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description="Smoke test after a deploy.")
     parser.add_argument("--app", default="enrollment-explorer")
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()

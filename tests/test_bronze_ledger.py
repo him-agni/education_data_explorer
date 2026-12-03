@@ -71,9 +71,22 @@ def test_reload_deletes_one_file_then_forces_that_file():
     assert "'force' = 'true'" in copy and "PATTERN" not in copy
 
 
-def test_unexpected_path_is_refused():
+@pytest.mark.parametrize(
+    "path",
+    [
+        "part.jsonl",
+        "ccd/enrollment/fips=51/year=2016/part.jsonl') OR true --",  # the manifest is pasted into SQL
+        "ccd/enrollment/fips=51/year=2016/../../../x/part.jsonl",
+        "ccd/enrollment/fips=51/year=2016/part 2.jsonl",
+        "ccd/Enrollment/fips=51/year=2016/part.jsonl",
+        "/ccd/enrollment/fips=51/year=2016/part.jsonl",
+    ],
+)
+def test_unexpected_path_is_refused(path):
     with pytest.raises(ValueError):
-        bl.split_path("part.jsonl")
+        bl.split_path(path)
+    with pytest.raises(ValueError):
+        bl.reload_statements("bronze.ccd_enrollment", "/Volumes/workspace/bronze/raw/urban", path)
 
 
 def test_ledger_rows_record_the_manifest_checksum_with_an_action():

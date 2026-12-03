@@ -28,8 +28,36 @@ TERMINAL_STATES = {"SUCCEEDED", "FAILED", "CANCELED", "CLOSED"}
 LAYER_NAME = re.compile(r"\b(bronze|silver|gold|ops)\.")
 
 
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+SCHEMA_PREFIX = re.compile(r"[a-z0-9_]{0,32}")
+VOLUME_PATH = re.compile(r"/Volumes(/[A-Za-z0-9_][A-Za-z0-9_.=-]*){3,}/?")
+
+
 class SqlError(Exception):
     """A statement failed, or a placeholder had no value."""
+
+
+# Argument checks. Catalog names, schema prefixes and Volume paths are pasted into SQL text (they cannot be
+# statement parameters), and job parameters can be changed per run, so each is held to a safe shape here.
+def identifier(text: str) -> str:
+    """argparse type: a plain catalog or schema name."""
+    if not IDENTIFIER.fullmatch(text or ""):
+        raise argparse.ArgumentTypeError(f"not a plain name (letters, digits, _): {text!r}")
+    return text
+
+
+def schema_prefix(text: str) -> str:
+    """argparse type: '' or a short lowercase prefix such as test_."""
+    if not SCHEMA_PREFIX.fullmatch(text or ""):
+        raise argparse.ArgumentTypeError(f"schema prefix must be lowercase letters, digits or _: {text!r}")
+    return text
+
+
+def volume_path(text: str) -> str:
+    """argparse type: a /Volumes/<catalog>/<schema>/<volume>/... path with no quotes, spaces or '..'."""
+    if not VOLUME_PATH.fullmatch(text or "") or "/../" in text + "/":
+        raise argparse.ArgumentTypeError(f"not a plain /Volumes/... path: {text!r}")
+    return text
 
 
 def split_statements(text: str) -> list[str]:
@@ -160,11 +188,15 @@ def find_warehouse(client) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run .sql files on a Databricks SQL warehouse.")
     parser.add_argument("files", nargs="+", type=pathlib.Path)
-    parser.add_argument("--catalog", default="workspace", help="catalog name (default workspace)")
+    parser.add_argument(
+        "--catalog", type=identifier, default="workspace", help="catalog name (default workspace)"
+    )
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--warehouse-id", default=None, help="default: the only warehouse")
     parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="extra ${NAME}")
-    parser.add_argument("--schema-prefix", default="", help="run against prefixed schemas, e.g. test_")
+    parser.add_argument(
+        "--schema-prefix", type=schema_prefix, default="", help="run against prefixed schemas, e.g. test_"
+    )
     return parser
 
 

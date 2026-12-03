@@ -28,6 +28,7 @@ import json
 import pathlib
 import sys
 import time
+import urllib.parse
 from datetime import datetime, timezone
 
 import requests
@@ -129,9 +130,17 @@ def fetch_all(
         pages.append(next_url)
         rows.extend(body.get("results") or [])
         next_url, next_params = body.get("next"), None  # `next` already carries the query
+        if next_url and not same_origin(url, str(next_url)):
+            raise PullError(f"{url}: next page points to another site: {str(next_url)[:200]}")
         if next_url:
             sleep(pause)
     return rows, pages
+
+
+def same_origin(first: str, other: str) -> bool:
+    """True when other is on the same https host as first. A `next` link is followed only then."""
+    a, b = urllib.parse.urlsplit(first), urllib.parse.urlsplit(other)
+    return b.scheme == "https" and (a.scheme, a.netloc.lower()) == (b.scheme, b.netloc.lower())
 
 
 def _get_json(session, url, params, retries, backoff, sleep) -> dict:

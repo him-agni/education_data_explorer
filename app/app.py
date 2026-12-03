@@ -10,15 +10,20 @@ Locally: set GENIE_SPACE_ID, DATABRICKS_WAREHOUSE_ID and a Databricks CLI profil
 
 from __future__ import annotations
 
+import threading
+
 import config
 import events
+import guard
 import pandas as pd
 import results
 import streamlit as st
 from databricks.sdk import WorkspaceClient
-from genie_client import GenieClient
+from genie_client import GenieClient, GenieResult
 
 st.set_page_config(page_title=config.APP_TITLE, page_icon=":school:", layout="centered")
+
+NOTICE_KINDS = ("out_of_scope", "too_long", "limit", "rate_limited", "busy", "withheld")
 
 
 @st.cache_resource
@@ -26,9 +31,37 @@ def workspace() -> WorkspaceClient:
     return WorkspaceClient()  # the app's service principal on Databricks Apps
 
 
+@st.cache_resource
+def shared() -> dict:
+    """One set for the whole app process, shared by every session: limits, answer cache, Genie gate."""
+    return {
+        "submissions": guard.RateLimiter(config.SUBMISSION_LIMITS),
+        "genie_limits": guard.RateLimiter(config.GENIE_LIMITS),
+        "cache": guard.AnswerCache(config.ANSWER_CACHE_SECONDS, config.ANSWER_CACHE_ENTRIES),
+        "genie_gate": threading.BoundedSemaphore(config.MAX_CONCURRENT_GENIE),
+    }
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
+def dataset_info() -> dict:
+    return events.read_dataset_info(workspace(), config.WAREHOUSE_ID, config.CATALOG)
+
+
 def data_line() -> str:
-    return events.data_as_of(events.read_dataset_info(workspace(), config.WAREHOUSE_ID, config.CATALOG))
+    return events.data_as_of(dataset_info())
+
+
+def data_version() -> str:
+    info = dataset_info()
+    return str(info.get("_built_at") or info.get("source_pulled_on") or "")
+
+
+def user() -> str:
+    try:
+        headers = st.context.headers
+    except Exception:  # noqa: BLE001 - no request context (tests): fall back to the session
+        headers = None
+    return guard.user_key(headers, st.session_state.session_id)
 
 
 def log(event_type: str, **fields) -> None:
@@ -59,38 +92,89 @@ def new_conversation() -> None:
         del st.session_state[key]
 
 
+def notice(question: str, kind: str, text: str, record: bool = True) -> None:
+    st.session_state.history.append({"question": question, "kind": kind, "text": text})
+    if record:
+        log("blocked", question=question, outcome=kind)
+
+
+def ask_genie(question: str) -> GenieResult | None:
+    """Genie's answer, or None when too many calls are already in flight (the caller says so)."""
+    gate = shared()["genie_gate"]
+    if not gate.acquire(blocking=False):
+        return None
+    try:
+        with st.spinner("Asking Genie. Answers usually take about 15 seconds..."):
+            genie = GenieClient(workspace(), config.GENIE_SPACE_ID, config.GENIE_TIMEOUT_SECONDS)
+            return genie.ask(question, st.session_state.conversation_id)
+    finally:
+        gate.release()
+
+
 def handle_pending() -> None:
+    """Checks run cheapest first: flood limit, scope, session limit, cache, Genie limits, Genie gate."""
     state = st.session_state
     question, state.pending = (state.pending or "").strip(), None
     if not question:
         return
+    who, tools = user(), shared()
+
+    # 1. Every submission counts, blocked ones too, so nobody can flood the event log. Not logged itself.
+    wait, _ = tools["submissions"].hit([("user", who)])
+    if wait:
+        notice(question, "rate_limited", guard.wait_message(wait, "user"), record=False)
+        return
+    # 2. Scope guard and the per-session limit (as before).
     blocked = config.scope_check(question)
     if blocked is None and state.asked >= config.MAX_QUESTIONS_PER_SESSION:
         blocked = (
             "limit",
             f"This session has reached its limit of {config.MAX_QUESTIONS_PER_SESSION} questions. "
-            "Reload the page to start a new session.",
+            "Reload the page to start a new session (the per-user limits still apply).",
         )
     if blocked:
-        outcome, message = blocked
-        state.history.append({"question": question, "kind": outcome, "text": message})
-        if outcome != "empty":
-            log("blocked", question=question, outcome=outcome)
+        notice(question, *blocked, record=blocked[0] != "empty")
         return
-
+    # 3. A first question someone already asked: shared answer, no Genie call, no limit used.
+    key = guard.cache_key(question, data_version())
+    first_question = not state.conversation_id  # a follow-up's answer depends on its conversation
+    if first_question:
+        cached = tools["cache"].get(key)
+        if cached:
+            state.history.append({"question": question, **cached, "cached": True})
+            log("cached", question=question, outcome=cached["kind"], row_count=cached.get("row_total"))
+            return
+    # 4. Genie limits: per user (minute and day) and for the whole app.
+    wait, scope = tools["genie_limits"].hit([("user", who), ("app", "all")])
+    if wait:
+        notice(question, "rate_limited", guard.wait_message(wait, scope))
+        return
+    # 5. Ask, unless too many questions are already in flight.
+    result = ask_genie(question)
+    if result is None:
+        notice(
+            question, "busy", "The app is answering several questions right now. Please try again shortly."
+        )
+        return
     state.asked += 1
-    with st.spinner("Asking Genie. Answers usually take about 15 seconds..."):
-        genie = GenieClient(workspace(), config.GENIE_SPACE_ID, config.GENIE_TIMEOUT_SECONDS)
-        result = genie.ask(question, state.conversation_id)
+    if result.sql and guard.reads_outside_gold(result.sql):
+        result.kind, result.text, result.columns, result.rows = "withheld", guard.WITHHELD_TEXT, [], []
+        result.suggestions = []
+    row_total = len(result.rows)
+    result.rows = result.rows[: config.MAX_ROWS_KEPT]
     if result.conversation_id:
         state.conversation_id = result.conversation_id
-    state.history.append({"question": question, **result.__dict__})
+    entry = {"question": question, **result.__dict__, "row_total": row_total}
+    state.history.append(entry)
+    shareable = guard.cacheable(entry) if first_question else None
+    if shareable:
+        tools["cache"].put(key, shareable)
     log(
         "question",
         question=question,
         outcome=result.kind,
         latency_seconds=result.latency_seconds,
-        row_count=len(result.rows),
+        row_count=row_total,
         genie_sql=result.sql or None,
         conversation_id=result.conversation_id or None,
         message_id=result.message_id or None,
@@ -100,16 +184,18 @@ def handle_pending() -> None:
 
 def on_feedback(index: int, positive: bool) -> None:
     entry = st.session_state.history[index]
-    if entry.get("rated") or not entry.get("message_id"):
+    if entry.get("rated") or not (entry.get("message_id") or entry.get("cached")):
         return
     entry["rated"] = "up" if positive else "down"
     log(
         "feedback",
         question=entry["question"],
         rating=entry["rated"],
-        conversation_id=entry["conversation_id"],
-        message_id=entry["message_id"],
+        conversation_id=entry.get("conversation_id") or None,
+        message_id=entry.get("message_id") or None,
     )
+    if not entry.get("message_id"):
+        return  # a shared (cached) answer: the rating is kept in ops.app_events only
     try:
         GenieClient(workspace(), config.GENIE_SPACE_ID).send_feedback(
             entry["conversation_id"], entry["message_id"], positive
@@ -126,7 +212,7 @@ def show_table_and_chart(entry: dict, index: int) -> None:
     if chart:
         plot = st.line_chart if chart["type"] == "line" else st.bar_chart
         plot(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
-    shown, note = results.preview(rows, config.TABLE_PREVIEW_ROWS)
+    shown, note = results.preview(rows, config.TABLE_PREVIEW_ROWS, entry.get("row_total"))
     table = pd.DataFrame(shown, columns=[results.friendly_column(c) for c in columns])
     st.dataframe(table, hide_index=True, width="stretch")
     if note:
@@ -135,7 +221,7 @@ def show_table_and_chart(entry: dict, index: int) -> None:
 
 def show_entry(entry: dict, index: int) -> None:
     with st.chat_message("user"):
-        st.write(entry["question"])
+        st.markdown(guard.safe_markdown(entry["question"]))
     with st.chat_message("assistant"):
         kind = entry["kind"]
         if kind in ("error", "timeout"):
@@ -146,11 +232,11 @@ def show_entry(entry: dict, index: int) -> None:
             )
             st.button("Try again", key=f"retry_{index}", on_click=ask, args=(entry["question"],))
             return
-        if kind in ("out_of_scope", "too_long", "limit", "empty"):
+        if kind in NOTICE_KINDS or (kind == "empty" and not entry.get("sql")):
             st.info(entry["text"])
             return
         if entry.get("text"):
-            st.markdown(entry["text"])
+            st.markdown(guard.safe_markdown(entry["text"]))
         if kind == "answer":
             show_table_and_chart(entry, index)
         elif kind == "empty":
@@ -158,11 +244,17 @@ def show_entry(entry: dict, index: int) -> None:
         if entry.get("sql"):
             with st.expander("SQL that Genie ran"):
                 st.code(entry["sql"], language="sql")
-        if entry.get("latency_seconds"):
+        if entry.get("cached"):
+            st.caption(
+                "Same answer as a recent identical question, so no wait. "
+                "A follow-up starts a new conversation."
+            )
+        elif entry.get("latency_seconds"):
             st.caption(f"Answered in {entry['latency_seconds']:.0f} s")
         for s, suggestion in enumerate(entry.get("suggestions") or []):
-            st.button(suggestion, key=f"suggest_{index}_{s}", on_click=ask, args=(suggestion,))
-        if entry.get("message_id"):
+            label = guard.safe_markdown(suggestion)
+            st.button(label, key=f"suggest_{index}_{s}", on_click=ask, args=(suggestion,))
+        if entry.get("message_id") or entry.get("cached"):
             if entry.get("rated"):
                 st.caption("Thanks for the feedback.")
             else:  # plain buttons with text labels: keyboard and screen-reader friendly

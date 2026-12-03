@@ -16,9 +16,11 @@ The planning functions are pure and unit-tested; run_step.py executes the plan.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 LEDGER_TABLE = "ops.bronze_loads"
+RAW_FILE = re.compile(r"ccd/[a-z_]+/fips=\d{1,2}/year=\d{4}/part\.jsonl")  # pull_urban.output_path
 
 
 @dataclass
@@ -62,19 +64,21 @@ def split_path(path: str) -> tuple[str, str]:
     """Split a raw path into its dataset folder and the path inside it.
 
     'ccd/enrollment/fips=51/year=2022/part.jsonl' -> ('ccd/enrollment/', 'fips=51/year=2022/part.jsonl')
+
+    The path comes from manifest.json in the Volume and is pasted into SQL, so only the exact layout that
+    pull_urban.py writes is accepted (no quotes, spaces or '..' can get through).
     """
+    if not RAW_FILE.fullmatch(path or ""):
+        raise ValueError(f"unexpected raw file path: {path!r}")
     parts = path.split("/")
-    if len(parts) < 3:
-        raise ValueError(f"unexpected raw file path: {path}")
     return "/".join(parts[:2]) + "/", "/".join(parts[2:])
 
 
 def reload_statements(table: str, raw_root: str, path: str) -> list[str]:
     """Delete one file's bronze rows, then load that file again even though COPY INTO has seen its path."""
     folder, inner = split_path(path)
-    quoted = path.replace("'", "''")
     return [
-        f"DELETE FROM {table} WHERE endswith(_source_file, '/urban/{quoted}')",
+        f"DELETE FROM {table} WHERE endswith(_source_file, '/urban/{path}')",
         f"""COPY INTO {table}
 FROM (
   SELECT *, _metadata.file_path AS _source_file, current_timestamp() AS _ingested_at

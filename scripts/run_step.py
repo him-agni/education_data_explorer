@@ -34,6 +34,7 @@ import check_bronze  # noqa: E402
 import check_gold  # noqa: E402
 import check_silver  # noqa: E402
 import ops_log  # noqa: E402
+import run_sql  # noqa: E402
 
 STEPS = ("bronze", "silver", "gold")
 BRONZE_TABLES = list(check_bronze.TABLES)
@@ -64,11 +65,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build one pipeline layer and log it.")
     parser.add_argument("--step", required=True, choices=STEPS)
     parser.add_argument("--run-id", default=None, help="default manual-<UTC time>")
-    parser.add_argument("--catalog", default="workspace")
+    parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--warehouse-id", default=None, help="default: the only warehouse")
-    parser.add_argument("--schema-prefix", default="", help="build prefixed schemas, e.g. test_")
-    parser.add_argument("--raw-root", default=None, help="default /Volumes/<catalog>/bronze/raw/urban")
+    parser.add_argument(
+        "--schema-prefix", type=run_sql.schema_prefix, default="", help="build prefixed schemas, e.g. test_"
+    )
+    parser.add_argument(
+        "--raw-root",
+        type=run_sql.volume_path,
+        default=None,
+        help="default /Volumes/<catalog>/bronze/raw/urban",
+    )
     parser.add_argument("--manifest", default=None, help="default <raw-root>/manifest.json")
     parser.add_argument("--states", default="", help="recorded in ops.run_log")
     parser.add_argument("--years", default="", help="recorded in ops.run_log")
@@ -80,7 +88,6 @@ def main(argv: list[str] | None = None) -> int:
     from databricks.sdk import WorkspaceClient
 
     import comment_bronze
-    import run_sql
 
     args = build_parser().parse_args(argv)
     repo_root = pathlib.Path(args.repo_root)
