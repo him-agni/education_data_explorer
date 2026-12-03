@@ -178,3 +178,7 @@ Both rules were added (`stated_numbers`, `is_ranked`), and `eval/rescore_runs.py
 | Run 1 (eval-20261202T174126Z, +instructions) | q005 | pass | fail | the right five divisions in the wrong order |
 
 So run 1 is now 24 of 32 (was 25). No other stored answer changed: no stored refusal or clarification invented a number without also returning rows, which were already failures. The final run stands at dev 28 of 32 and test 17 of 19. By question group, test is 10 of 11.
+
+## Fresh held-out benchmark, asked once (D-036, 2026-12-03)
+
+`eval/questions_v2.csv` (24 questions, 12 groups) was written for the seven-table space, approved by the owner, and asked once (eval-20261203T191351Z, with a full artifact). Result: **21 of 24 (87.5%)**, 10 of 12 groups. The three failures are wrong answers on "change between two years" questions: the latest year used instead of the one named (q105, q106), and MIN/MAX turning a fall into a rise (q108). This set is now used; tune on dev only.

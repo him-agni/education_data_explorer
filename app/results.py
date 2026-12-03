@@ -50,11 +50,28 @@ def year_column(columns: list[str], rows: list[list]) -> int | None:
     return None
 
 
+ANSWER_WORDS = ("change", "pct", "percent", "share", "rate", "growth", "gain", "loss", "difference")
+
+
+def answer_measure(columns: list[str], measures: list[int]) -> int:
+    """The measure a bar chart should show: the one the answer is about, not just the first number.
+
+    A ranking such as "gained the most" returns start, end and change columns; plotting the start value would
+    mislead (found in the demo screenshots, batch C). Prefer a change, percent, share or rate column, else the
+    last numeric column, which is usually the computed answer.
+    """
+    for index in measures:
+        if any(word in columns[index].lower() for word in ANSWER_WORDS):
+            return index
+    return measures[-1]
+
+
 def choose_chart(columns: list[str], rows: list[list]) -> dict | None:
     """A chart spec or None.
 
     line  a year column, one or more measures, and at most one category column (for example a division)
-    bar   one text category and one measure, few enough rows to read
+    bar   one text category and the measure the answer is about, few enough rows to read; drawn
+          horizontally in the result's own order (a ranking stays ranked)
     None  a single value, too many rows, or nothing to plot
     """
     if len(rows) < 2:
@@ -82,7 +99,8 @@ def choose_chart(columns: list[str], rows: list[list]) -> dict | None:
                 "color": columns[text_columns[0]],
             }
     if year is None and len(text_columns) == 1 and len(rows) <= MAX_BARS:
-        return {"type": "bar", "x": columns[text_columns[0]], "y": [columns[measures[0]]], "color": None}
+        measure = columns[answer_measure(columns, measures)]
+        return {"type": "bar", "x": columns[text_columns[0]], "y": [measure], "color": None}
     return None
 
 

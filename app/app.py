@@ -19,6 +19,7 @@ import streamlit as st
 from databricks.sdk import WorkspaceClient
 
 import config
+import demo
 import events
 import guard
 import results
@@ -63,7 +64,7 @@ def housekeeping(client, space_id: str) -> None:
 @st.cache_resource
 def start_housekeeping() -> threading.Thread | None:
     """Once per app process (Free Edition restarts the app at least daily, so this also runs daily)."""
-    if not config.GENIE_SPACE_ID:
+    if config.DEMO_MODE or not config.GENIE_SPACE_ID:
         return None
     thread = threading.Thread(target=housekeeping, args=(workspace(), config.GENIE_SPACE_ID), daemon=True)
     thread.start()
@@ -72,6 +73,8 @@ def start_housekeeping() -> threading.Thread | None:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def dataset_info() -> dict:
+    if config.DEMO_MODE:
+        return recording().get("dataset_info", {})
     return events.read_dataset_info(workspace(), config.WAREHOUSE_ID, config.CATALOG)
 
 
@@ -92,6 +95,11 @@ def user() -> str:
     return guard.user_key(headers, st.session_state.session_id)
 
 
+@st.cache_resource
+def recording() -> dict:
+    return demo.load()
+
+
 def write_in_background(event: dict) -> None:
     error = events.write_event(workspace(), config.EVENTS_VOLUME, event, config.EVENT_PUBLIC_KEY)
     if error:
@@ -101,6 +109,8 @@ def write_in_background(event: dict) -> None:
 def log(event_type: str, **fields) -> None:
     """Record an event without making the user wait: the file is written on a background thread (D-032)."""
     event = events.build_event(st.session_state.session_id, event_type, **fields)
+    if config.DEMO_MODE:
+        return  # demo mode records nothing
     shared()["event_writer"].submit(write_in_background, event)
 
 
@@ -138,7 +148,10 @@ def ask_genie(question: str) -> GenieResult | None:
         return None
     try:
         with st.spinner("Asking Genie. Answers usually take about 15 seconds..."):
-            genie = GenieClient(workspace(), config.GENIE_SPACE_ID, config.GENIE_TIMEOUT_SECONDS)
+            if config.DEMO_MODE:
+                genie = demo.DemoGenie(recording())
+            else:
+                genie = GenieClient(workspace(), config.GENIE_SPACE_ID, config.GENIE_TIMEOUT_SECONDS)
             return genie.ask(question, st.session_state.conversation_id)
     finally:
         gate.release()
@@ -212,7 +225,7 @@ def answer(question: str) -> None:
         state.conversation_id = result.conversation_id
     entry = {"question": question, **result.__dict__, "row_total": row_total}
     state.history.append(entry)
-    shareable = guard.cacheable(entry) if first_question else None
+    shareable = guard.cacheable(entry) if first_question and not config.DEMO_MODE else None
     if shareable:
         tools["cache"].put(key, shareable)
     log(
@@ -240,8 +253,8 @@ def on_feedback(index: int, positive: bool) -> None:
         conversation_id=entry.get("conversation_id") or None,
         message_id=entry.get("message_id") or None,
     )
-    if not entry.get("message_id"):
-        return  # a shared (cached) answer: the rating is kept in ops.app_events only
+    if not entry.get("message_id") or config.DEMO_MODE:
+        return  # a shared (cached) answer, or demo mode: nothing is sent to Genie
     try:
         GenieClient(workspace(), config.GENIE_SPACE_ID).send_feedback(
             entry["conversation_id"], entry["message_id"], positive
@@ -256,8 +269,10 @@ def show_table_and_chart(entry: dict, index: int) -> None:
     chart = results.choose_chart(columns, rows)
     frame = pd.DataFrame(rows, columns=columns)
     if chart:
-        plot = st.line_chart if chart["type"] == "line" else st.bar_chart
-        plot(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
+        if chart["type"] == "line":
+            st.line_chart(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
+        else:  # horizontal keeps long names readable; sort=False keeps a ranking in its order
+            st.bar_chart(frame, x=chart["x"], y=chart["y"], horizontal=True, sort=False, height=280)
     shown, note = results.preview(rows, config.TABLE_PREVIEW_ROWS, entry.get("row_total"))
     if entry.get("truncated"):
         note = (note + " " if note else "") + "Genie's result was cut short, so this is not the whole answer."
@@ -325,17 +340,29 @@ def main() -> None:
     line = data_line()
     if line:
         st.caption(line)
-    if not config.GENIE_SPACE_ID:
+    examples = config.EXAMPLE_QUESTIONS
+    if config.DEMO_MODE:
+        st.info(
+            f"Demo mode: answers were recorded from Databricks Genie on {recording()['recorded_on']}. "
+            "Nothing is sent anywhere. With a Databricks workspace, any question goes to Genie."
+        )
+        examples = [a["question"] for a in recording()["answers"]]
+        asked_by_link = st.query_params.get(
+            "q"
+        )  # ?q=... asks a recorded question at once (screenshots, links)
+        if asked_by_link and not st.session_state.history and not st.session_state.get("link_used"):
+            st.session_state.link_used = True
+            ask(asked_by_link)
+    elif not config.GENIE_SPACE_ID:
         st.error("GENIE_SPACE_ID is not set: attach the Genie space as an app resource named genie-space.")
         st.stop()
 
+    if st.session_state.pending:  # before the examples, so they disappear as soon as a question is asked
+        handle_pending()
     if not st.session_state.history:
         st.write("Try one of these:")
-        for i, example in enumerate(config.EXAMPLE_QUESTIONS):
+        for i, example in enumerate(examples):
             st.button(example, key=f"example_{i}", on_click=ask, args=(example,))
-
-    if st.session_state.pending:
-        handle_pending()
     for index, entry in enumerate(st.session_state.history):
         show_entry(entry, index)
 

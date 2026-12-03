@@ -6,6 +6,8 @@ import os
 import re
 
 APP_TITLE = "Virginia School Enrollment Explorer"
+# Demo mode (batch C): the app runs offline on answers recorded from Genie (app/demo.py), no Databricks.
+DEMO_MODE = os.environ.get("DEMO_MODE", "") == "1"
 CATALOG = os.environ.get("CATALOG", "workspace")
 GENIE_SPACE_ID = os.environ.get("GENIE_SPACE_ID", "")
 WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID", "")

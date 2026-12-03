@@ -178,7 +178,11 @@ def test_required_columns_file_names_real_groups():
     import csv
 
     required = json.loads((REPO / "eval" / "required_columns.json").read_text(encoding="utf-8"))
-    rows = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
+    rows = [
+        row
+        for name in ("questions.csv", "questions_v2.csv")  # both benchmarks share the file (batch C)
+        for row in csv.DictReader((REPO / "eval" / name).open(encoding="utf-8"))
+    ]
     known = {r["group"] for r in rows} | {r["id"] for r in rows}
     for key, sets in required.items():
         if key.startswith("_"):
@@ -291,3 +295,16 @@ def test_the_artifact_keeps_every_row_and_the_deployed_space():
     assert ev.build_artifact(
         "eval-1", "label", "abc", NS(space_id="s1"), '{"tables": []}', "h", [], replies
     ) == (data, sha)
+
+
+def test_the_held_out_set_is_disjoint_from_the_first_benchmark_and_the_demo():
+    import csv
+
+    first = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
+    second = list(csv.DictReader((REPO / "eval" / "questions_v2.csv").open(encoding="utf-8")))
+    assert {r["id"] for r in first}.isdisjoint({r["id"] for r in second})
+    assert {r["group"] for r in first}.isdisjoint({r["group"] for r in second})
+    assert {r["split"] for r in second} == {"test"}
+    demo = json.loads((REPO / "app" / "demo_answers.json").read_text(encoding="utf-8"))
+    asked = {ev.normalize_value(r["question"]) for r in second}
+    assert not asked & {ev.normalize_value(a["question"]) for a in demo["answers"]}

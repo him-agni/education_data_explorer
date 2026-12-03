@@ -40,8 +40,12 @@ def load_rows(path: pathlib.Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
-def validate_rows(rows: list[dict]) -> list[str]:
-    """Return a list of problems (empty when the question set is sound)."""
+def validate_rows(rows: list[dict], held_out: bool = False) -> list[str]:
+    """Return a list of problems (empty when the question set is sound).
+
+    held_out: a set asked only once, all test (eval/questions_v2.csv, batch C), so the size and dev/test mix
+    rules of the tuning benchmark do not apply.
+    """
     problems: list[str] = []
     if not rows:
         return ["no rows"]
@@ -87,6 +91,8 @@ def validate_rows(rows: list[dict]) -> list[str]:
             if len({m[field] for m in members}) > 1:
                 problems.append(f"group {group}: phrasings disagree on {field}")
 
+    if held_out:
+        return problems + [f"{r['id']}: a held-out set is test only" for r in rows if r["split"] != "test"]
     if len(rows) < MIN_ROWS:
         problems.append(f"only {len(rows)} rows; the plan asks for at least {MIN_ROWS}")
     test_share = sum(r["split"] == "test" for r in rows) / len(rows)
@@ -107,13 +113,16 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description="Validate the benchmark question set.")
     parser.add_argument("--file", type=pathlib.Path, default=pathlib.Path("eval/questions.csv"))
+    parser.add_argument(
+        "--held-out", action="store_true", help="a test-only set asked once (questions_v2.csv)"
+    )
     parser.add_argument("--live", action="store_true", help="also run every gold SQL on the warehouse")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
 
     rows = load_rows(args.file)
-    problems = validate_rows(rows)
+    problems = validate_rows(rows, args.held_out)
     groups = {r["group"] for r in rows}
     print(f"{len(rows)} questions in {len(groups)} groups; structure problems: {len(problems)}")
     for problem in problems:

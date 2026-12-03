@@ -1,0 +1,330 @@
+{
+ "recorded_on": "2026-12-03",
+ "dataset_info": {
+  "state_name": "Virginia",
+  "first_school_year": "2015",
+  "first_school_year_label": "2015-16",
+  "latest_school_year": "2024",
+  "latest_school_year_label": "2024-25",
+  "source_pulled_on": "2026-12-03",
+  "source": "NCES Common Core of Data (CCD), via the Urban Institute Education Data Portal (ODC-By 1.0)"
+ },
+ "answers": [
+  {
+   "question": "How many students did Virginia Beach have in each school year?",
+   "kind": "answer",
+   "text": "You want to see the total number of students enrolled in Virginia Beach public schools for each school year.\n\nVirginia Beach's student enrollment for each school year from 2015-16 to 2024-25 is as follows:\n- **2015-16:** 69,777 students\n- **2016-17:** 69,085 students\n- **2017-18:** 68,986 students\n- **2018-19:** 68,624 students\n- **2019-20:** 68,706 students\n- **2020-21:** 65,612 students\n- **2021-22:** 65,444 students\n- **2022-23:** 65,456 students\n- **2023-24:** 64,986 students\n- **2024-25:** 64,731 students\n\nEnrollment declined steadily over the period, with the largest drop occurring between 2019-20 and 2020-21.",
+   "sql": "SELECT `school_year_label`, `total_enrollment`\nFROM `workspace`.`gold`.`division_year_enrollment`\nWHERE `division_name` ILIKE '%Virginia Beach%'\nORDER BY `school_year`",
+   "columns": [
+    "school_year_label",
+    "total_enrollment"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "69777"
+    ],
+    [
+     "2016-17",
+     "69085"
+    ],
+    [
+     "2017-18",
+     "68986"
+    ],
+    [
+     "2018-19",
+     "68624"
+    ],
+    [
+     "2019-20",
+     "68706"
+    ],
+    [
+     "2020-21",
+     "65612"
+    ],
+    [
+     "2021-22",
+     "65444"
+    ],
+    [
+     "2022-23",
+     "65456"
+    ],
+    [
+     "2023-24",
+     "64986"
+    ],
+    [
+     "2024-25",
+     "64731"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.8
+  },
+  {
+   "question": "Show pre-kindergarten enrollment by year for Arlington County.",
+   "kind": "answer",
+   "text": "You want to see the number of pre-kindergarten students enrolled in Arlington County for each school year.\n\nPre-kindergarten enrollment in Arlington County ranged from **987** students in 2015-16 to **826** students in 2024-25. Enrollment peaked at **1077** in 2019-20 and saw its lowest point at **654** in 2020-21. Over the period, enrollment generally declined after 2019-20, with a notable drop in 2020-21.",
+   "sql": "SELECT `school_year_label`, `enrollment`\nFROM `workspace`.`gold`.`division_year_grade`\nWHERE `division_name` ILIKE '%Arlington%' AND `grade` ILIKE '%Pre-K%'\n  AND `enrollment` IS NOT NULL AND `school_year_label` IS NOT NULL\nORDER BY `school_year`",
+   "columns": [
+    "school_year_label",
+    "enrollment"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "987"
+    ],
+    [
+     "2016-17",
+     "1048"
+    ],
+    [
+     "2017-18",
+     "1052"
+    ],
+    [
+     "2018-19",
+     "934"
+    ],
+    [
+     "2019-20",
+     "1077"
+    ],
+    [
+     "2020-21",
+     "654"
+    ],
+    [
+     "2021-22",
+     "901"
+    ],
+    [
+     "2022-23",
+     "997"
+    ],
+    [
+     "2023-24",
+     "881"
+    ],
+    [
+     "2024-25",
+     "826"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 18.4
+  },
+  {
+   "question": "What share of Prince William County students were Hispanic in each school year?",
+   "kind": "answer",
+   "text": "You want to see the percentage share of Hispanic students in Prince William County for each school year.\n\nThe share of **Hispanic students in Prince William County** increased each year from **32.21% in 2015-16** to **37.12% in 2024-25**. This represents a steady rise over the ten-year period. The largest year-over-year increase occurred between 2018-19 and 2019-20, when the share grew by 1.03 percentage points.",
+   "sql": "SELECT division_year_demographics.school_year_label, division_year_demographics.pct_of_division_enrollment\nFROM workspace.gold.division_year_demographics\nWHERE division_year_demographics.division_name LIKE '%Prince William%' AND division_year_demographics.race = 'Hispanic' AND division_year_demographics.pct_of_division_enrollment IS NOT NULL\nORDER BY division_year_demographics.school_year",
+   "columns": [
+    "school_year_label",
+    "pct_of_division_enrollment"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "32.21"
+    ],
+    [
+     "2016-17",
+     "33.13"
+    ],
+    [
+     "2017-18",
+     "34.06"
+    ],
+    [
+     "2018-19",
+     "34.40"
+    ],
+    [
+     "2019-20",
+     "35.43"
+    ],
+    [
+     "2020-21",
+     "35.74"
+    ],
+    [
+     "2021-22",
+     "36.21"
+    ],
+    [
+     "2022-23",
+     "36.62"
+    ],
+    [
+     "2023-24",
+     "36.91"
+    ],
+    [
+     "2024-25",
+     "37.12"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 19.1
+  },
+  {
+   "question": "Which schools in Henrico County opened after 2018?",
+   "kind": "answer",
+   "text": "You want to see the list of schools in Henrico County that opened after the year 2018.\n\nThe only school in Henrico County that opened after 2018 is **An Achievable Dream Middle and High School Oak Avenue Comple**, which opened in the **2023** school year. No other schools in Henrico County are listed as opening after 2018 in the data provided.",
+   "sql": "SELECT `school_name`, `opened_school_year`\nFROM `workspace`.`gold`.`school_openings_closings`\nWHERE `division_name` ILIKE '%Henrico%'\n  AND `opened_school_year` > 2018\n  AND `opened_school_year` IS NOT NULL\nORDER BY `opened_school_year`, `school_name`",
+   "columns": [
+    "school_name",
+    "opened_school_year"
+   ],
+   "rows": [
+    [
+     "An Achievable Dream Middle and High School Oak Avenue Comple",
+     "2023"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.2
+  },
+  {
+   "question": "What percentage of Fairfax County elementary students were Asian in 2024-25?",
+   "kind": "answer",
+   "text": "You want to see the percentage of elementary students in Fairfax County who were Asian in the 2024-25 school year.\n\nIn the 2024-25 school year, **17.22%** of Fairfax County elementary (K-5) students were Asian. This percentage is based on all reported elementary enrollment for Fairfax County in that year.",
+   "sql": "SELECT school_year_label, ROUND(try_divide(100.0 * SUM(CASE WHEN division_year_grade_demographics.race = 'Asian' THEN division_year_grade_demographics.enrollment END),SUM(division_year_grade_demographics.enrollment)), 2) AS pct_asian_elementary\nFROM workspace.gold.division_year_grade_demographics\nWHERE division_year_grade_demographics.division_name LIKE '%Fairfax%' AND division_year_grade_demographics.grade_band = 'Elementary (K-5)' AND division_year_grade_demographics.school_year = 2024 AND division_year_grade_demographics.enrollment IS NOT NULL\nGROUP BY division_year_grade_demographics.school_year_label",
+   "columns": [
+    "school_year_label",
+    "pct_asian_elementary"
+   ],
+   "rows": [
+    [
+     "2024-25",
+     "17.22"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.2
+  },
+  {
+   "question": "Which five school divisions gained the most students from 2015-16 to 2024-25?",
+   "kind": "answer",
+   "text": "You want to see the five school divisions in Virginia that gained the most students between the 2015-16 and the latest 2024-25 school years, showing their enrollment numbers at both points and the increase in student count.\n\nThe five school divisions that gained the most students from 2015-16 to 2024-25 are:\n- **Loudoun County Public Schools**: 5,284 more students\n- **Chesterfield County Public Schools**: 4,535 more students\n- **Stafford County Public Schools**: 3,971 more students\n- **Arlington County Public Schools**: 2,586 more students\n- **Prince William County Public Schools**: 2,449 more students\n\nLoudoun County Public Schools saw the largest increase in student enrollment over this period.",
+   "sql": "WITH start_year AS (\n  SELECT leaid, division_name, total_enrollment AS students_2015_16\n  FROM workspace.gold.division_year_enrollment\n  WHERE school_year = 2015\n),\nend_year AS (\n  SELECT leaid, total_enrollment AS students_2024_25\n  FROM workspace.gold.division_year_enrollment\n  WHERE school_year = (SELECT MAX(school_year) FROM workspace.gold.division_year_enrollment)\n)\nSELECT s.division_name, s.students_2015_16, e.students_2024_25,\n  e.students_2024_25 - s.students_2015_16 AS change_in_students\nFROM start_year AS s\nINNER JOIN end_year AS e ON e.leaid = s.leaid\nWHERE s.students_2015_16 IS NOT NULL AND e.students_2024_25 IS NOT NULL\nQUALIFY RANK() OVER (ORDER BY (e.students_2024_25 - s.students_2015_16) DESC) <= 5\nORDER BY change_in_students DESC",
+   "columns": [
+    "division_name",
+    "students_2015_16",
+    "students_2024_25",
+    "change_in_students"
+   ],
+   "rows": [
+    [
+     "Loudoun County Public Schools",
+     "76202",
+     "81486",
+     "5284"
+    ],
+    [
+     "Chesterfield County Public Schools",
+     "59659",
+     "64194",
+     "4535"
+    ],
+    [
+     "Stafford County Public Schools",
+     "27841",
+     "31812",
+     "3971"
+    ],
+    [
+     "Arlington County Public Schools",
+     "25364",
+     "27950",
+     "2586"
+    ],
+    [
+     "Prince William County Public Schools",
+     "87793",
+     "90242",
+     "2449"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 18.6
+  },
+  {
+   "question": "Show statewide kindergarten enrollment for each school year.",
+   "kind": "answer",
+   "text": "You want to see the number of kindergarten students enrolled statewide in Virginia for each school year, showing the school year label and the enrollment count, ordered by the school year.\n\nStatewide kindergarten enrollment in Virginia ranged from a high of **92,359** in 2019-20 to a low of **80,542** in 2020-21. Enrollment has gradually declined since 2019-20, with the most recent figure at **84,312** for the 2024-25 school year. Some of the yearly values are:\n- **2015-16:** 90,942\n- **2019-20:** 92,359\n- **2020-21:** 80,542\n- **2023-24:** 85,411\n- **2024-25:** 84,312",
+   "sql": "SELECT `school_year_label`, `kindergarten_enrollment`\nFROM `workspace`.`gold`.`state_year_enrollment`\nWHERE `kindergarten_enrollment` IS NOT NULL\nORDER BY `school_year`",
+   "columns": [
+    "school_year_label",
+    "kindergarten_enrollment"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "90942"
+    ],
+    [
+     "2016-17",
+     "90672"
+    ],
+    [
+     "2017-18",
+     "91002"
+    ],
+    [
+     "2018-19",
+     "91017"
+    ],
+    [
+     "2019-20",
+     "92359"
+    ],
+    [
+     "2020-21",
+     "80542"
+    ],
+    [
+     "2021-22",
+     "86656"
+    ],
+    [
+     "2022-23",
+     "86364"
+    ],
+    [
+     "2023-24",
+     "85411"
+    ],
+    [
+     "2024-25",
+     "84312"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.1
+  },
+  {
+   "question": "How many students are in Richmond?",
+   "kind": "clarify",
+   "text": "Richmond has both a City and a County school division: Richmond City Public Schools and Richmond County Public Schools. Please specify whether you mean Richmond City or Richmond County before I provide the enrollment numbers.",
+   "sql": "",
+   "columns": [],
+   "rows": [],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 8.7
+  }
+ ]
+}

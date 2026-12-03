@@ -420,3 +420,15 @@ def test_expiry_pages_through_and_deletes_only_old_ones():
 
     checked, removed = gc.expire_conversations(NS(genie=Genie()), "s", 90, now=lambda: now_s)
     assert (checked, removed, deleted) == (2, 1, ["a"])
+
+
+def test_a_ranking_bar_chart_shows_the_change_not_the_start_value():
+    """Batch C: the demo's "gained the most" chart plotted 2015-16 enrollment, the first numeric column."""
+    cols = ["division_name", "students_2015_16", "students_2024_25", "change_in_students"]
+    rows = results.typed_rows([["Loudoun", "76202", "81486", "5284"], ["Stafford", "27841", "31812", "3971"]])
+    assert results.choose_chart(cols, rows)["y"] == ["change_in_students"]
+    plain = results.typed_rows([["A", "1", "2"], ["B", "3", "4"]])
+    assert results.choose_chart(["name", "first", "second"], plain)["y"] == ["second"]  # the last number
+    assert results.choose_chart(["locale", "title_i_schools"], [["City", 5], ["Rural", 9]])["y"] == [
+        "title_i_schools"
+    ]

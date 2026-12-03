@@ -391,3 +391,28 @@ The structural half of the outside review (D-034), handoff items 16 to 21. Each 
   - The smoke test requires a complete run (bronze, silver, gold and publish succeeded, with every layer's full rule count) and a heartbeat (each daily task within 26 hours).
   - Genie is still smoke-tested as the maintainer: there is no way to sign in as the app's identity from a laptop. The daily monitor's failed-answer rule covers the app's identity.
 - **Still not covered:** nothing outside Databricks watches the daily job (the heartbeat is checked by the smoke test, which a person runs). Publishing is per table, not one transaction. Batch C (demo, offline exploration, fresh benchmark) is open.
+
+## D-036: Outside review, batch C: demo, screenshots, fresh benchmark (2026-12-03)
+The portfolio half of the outside review (handoff item 22).
+- **Demo mode.** `DEMO_MODE=1 streamlit run app/app.py` runs the real app with no Databricks account. Answers are replayed from `app/demo_answers.json` (`app/demo.py`).
+  - Recording: `scripts/record_demo.py` asks the live Genie space. Each recorded answer was checked against the gold tables with independent SQL before it was saved.
+  - In demo mode nothing is sent or logged, the shared cache is off, and Genie's follow-up suggestions are not replayed.
+  - `?q=` in the URL asks a recorded question at once, for screenshots and links.
+  - `tests/test_demo.py` drives the page offline, so it runs in CI.
+- **What recording the demo found:**
+  - Genie answered "How did statewide kindergarten enrollment change from 2015-16 to 2024-25?" with a **reversed trend** in 2 of 4 tries. It used MIN and MAX as the start and end values: +7.86% instead of −7.29%. The demo uses a by-year question instead.
+  - Asked about Norfolk "from 2016-17 to 2023-24", Genie once used 2024-25 as the end year.
+  - A Genie follow-up suggestion invented a "Virginia Beach County" division. Suggestions are unverified model output.
+  - **The app's bar chart plotted the wrong number:** for "which divisions gained the most" it drew each division's 2015-16 enrollment (the first numeric column), sorted alphabetically. Bar charts now show the measure the answer is about (a change, percent, share or rate column, else the last number), horizontally, in the result's own order. This fix is live in the app.
+  - The example buttons now disappear as soon as a question is asked.
+- **Screenshots** for the README: `scripts/take_screenshots.py` (Playwright with the installed Chrome; not a project dependency) captures the demo app once each answer is drawn.
+- **Video:** `docs/demo_video_script.md` is a shot-by-shot script for a 2.5-minute recording. The owner records it.
+- **Fresh held-out benchmark** (`eval/questions_v2.csv`): 24 questions in 12 groups, written for the seven-table space.
+  - Each gold query was run and checked before any question was asked. The owner approved the set, and it was asked **once** (`--final`).
+  - Coverage: race by grade, changes between two years, a school count, an ordered top-3 ranking, a grade-band trend, the pre-K share, openings, the ambiguous "Franklin", and two declines.
+  - The leak check now guards both benchmark files, and tests keep the two sets and the demo disjoint.
+- **Result: 21 of 24 (87.5%, 95% interval 69% to 96%); 10 of 12 groups in every phrasing (55% to 95%).**
+  - All three failures are wrong answers, not layout: q105 and q106 used 2024-25 for "to 2023-24", and q108 reversed a decline with MIN/MAX.
+  - Every race-by-grade, ranking, trend, count, clarification and decline question passed.
+  - This is the current release's held-out figure. The 17 of 19 from 2026-12-02 stays as the six-table space's figure, and its questions remain a regression set.
+- **Next (not done):** both failure modes call for an instruction: read each year's value from its own row, and never replace a named year with the latest one. Tune and measure it on the dev split. `questions_v2.csv` has now been used, so any later run on it is a seen number.

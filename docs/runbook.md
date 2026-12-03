@@ -177,6 +177,13 @@ What changes in a rebuild:
 - `ops` history (evaluation runs, app events) survives as long as the `ops` schema is kept. It refers to the old space and app by ID.
 - Tables that existed before the pipeline principal took over are handed to it with `python scripts/transfer_ownership.py --to <application id>`. Views are not handed over: drop them, and the next silver run recreates them.
 
+## Demo mode and screenshots (D-036)
+
+- **Offline demo:** `DEMO_MODE=1 streamlit run app/app.py`. It replays `app/demo_answers.json`; nothing is sent or logged.
+- **Re-record after changing the space or the data:** `python scripts/record_demo.py`. Then check each answer against gold before committing; Genie can be wrong, and one recording was.
+- **Screenshots:** start the demo with `--server.port 8599 --theme.base light --client.toolbarMode viewer`, then run `python scripts/take_screenshots.py` in an environment with Playwright 1.65.2. The PNG files go to `docs/images/`.
+- **Video:** follow `docs/demo_video_script.md`.
+
 ## Gold staging and rollback (D-035)
 
 Each pipeline run builds gold in `gold_next`, checks it there, and only then publishes it to `gold`, the schema the app and Genie read. A failed gold rule leaves the published gold untouched; look at `gold_next` to see what failed.

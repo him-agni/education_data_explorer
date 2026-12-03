@@ -12,11 +12,25 @@ This repo holds a complete data product built on Databricks Free Edition:
 > **"How many students are in Richmond?"** → "Do you mean Richmond City or Richmond County?"
 > **"What is the average class size?"** → "The data does not include class sizes." No guess.
 
+![A ranking question answered with a ranked bar chart of the change, the table and the SQL](docs/images/demo_ranking.png)
+
+## Try it in two minutes, without Databricks
+
+Demo mode runs the real app on your laptop. It replays answers recorded from Genie, so you can click through the interface (answers, charts, tables, the SQL, the scope guard) with no account:
+
+```bash
+pip install -r app/requirements.txt
+DEMO_MODE=1 streamlit run app/app.py      # Windows PowerShell: $env:DEMO_MODE=1; streamlit run app/app.py
+```
+
+The recorded answers are in `app/demo_answers.json`, each checked against the gold tables before it was saved. Any other question gets a short note, except questions outside the data, which the scope guard answers offline. More screenshots: [a trend with its chart](docs/images/demo_trend_chart.png), [race by grade](docs/images/demo_elementary.png), [asking back about Richmond](docs/images/demo_clarify.png), [declining an out-of-scope question](docs/images/demo_out_of_scope.png).
+
 ## Results
 
 | | |
 |---|---|
-| Accuracy on held-out test questions (asked once, 2026-12-02, six-table space) | **17 of 19 (89.5%)**; by question group, 10 of 11 |
+| Accuracy on a fresh held-out benchmark (asked once, 2026-12-03, current seven-table space) | **21 of 24 (87.5%)**; by question group, 10 of 12. All three failures were "change between two years" questions ([report](docs/evaluation_report.md)) |
+| Accuracy on the first held-out test (asked once, 2026-12-02, six-table space) | **17 of 19 (89.5%)**; by question group, 10 of 11 |
 | Accuracy on dev questions (used for tuning) | 28 of 32 (87.5%) on 2026-12-02, up from 65.6% with table comments only; 27 of 32 on the current seven-table space (2026-12-03) |
 | Questions outside the data, declined instead of guessed | 9 of 9 |
 | Median answer time | about 15 seconds |
@@ -63,8 +77,8 @@ There are no test scores, staff, spending, attendance or forecasts, and the app 
 - **Least privilege.** The app's identity can read the seven published tables (granted one by one) and write sealed event files it cannot open, with no access to the event table, and a daily drift check fails on any missing **or extra** grant on the schemas, tables and volumes it inspects (not on other catalogs, functions or group memberships). The jobs run as a service principal that owns only the project's schemas, not as a person (D-026, D-032).
 - **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations (the app deletes its own older ones). A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 383 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
-- **Decisions are written down:** 35 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 390 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **Decisions are written down:** 36 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
 
@@ -87,7 +101,7 @@ You need a Databricks workspace (Free Edition works), the Databricks CLI, and Py
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 383 unit tests, no workspace needed
+pytest                                                   # 390 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 
@@ -108,7 +122,7 @@ The workspace comes from your CLI profile (`export DATABRICKS_CONFIG_PROFILE=<pr
 | [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
 | [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
 | [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
-| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-035) |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-036) |
 | [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
 | [Release notes](docs/release_notes.md) | What each version contains |
 

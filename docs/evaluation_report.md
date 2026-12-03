@@ -4,7 +4,7 @@ Written for: technical readers (data engineers, analysts, reviewers) who want to
 
 ## Summary
 
-Measured on 2026-12-02, on the six-table space of that day. The Databricks Genie space answered **17 of 19 held-out test questions (89.5%)** about Virginia public school enrollment correctly. It answered **28 of 32 dev questions (87.5%)**, up from **65.6%** with table comments alone, over five logged tuning changes. It declined **9 of 9** questions the data cannot answer, and asked which division was meant **2 of 2** times when a name was ambiguous. The median answer took **14.8 seconds**.
+Measured on 2026-12-02, on the six-table space of that day (for the current seven-table space, see the fresh benchmark below: 21 of 24). The Databricks Genie space answered **17 of 19 held-out test questions (89.5%)** about Virginia public school enrollment correctly. It answered **28 of 32 dev questions (87.5%)**, up from **65.6%** with table comments alone, over five logged tuning changes. It declined **9 of 9** questions the data cannot answer, and asked which division was meant **2 of 2** times when a name was ambiguous. The median answer took **14.8 seconds**.
 
 The test set is small. A 95% confidence interval on 17 of 19 runs from about **69% to 97%**, so the honest claim is "high accuracy, measured carefully", not a precise rate. The 19 test questions are phrasings of 11 underlying questions, so they are not 19 independent trials: **10 of 11 groups** pass in every phrasing (62% to 98%). The scoring is strict about layout (the right numbers in another shape count as wrong). But an outside review (2026-12-03) showed it could also pass some wrong replies: an invented number inside a refusal, and a ranking in the wrong order. Those rules were tightened and all 371 stored answers re-scored. One early tuning answer changed, and the final run did not. So the figures are what this scorer measures, neither a lower nor an upper bound.
 
@@ -15,6 +15,28 @@ The test set is small. A 95% confidence interval on 17 of 19 runs from about **6
 | All 51 questions, final space | 45 of 51 (88.2%) | 77% to 94% |
 | Test, by question group (every phrasing passes) | 10 of 11 | 62% to 98% |
 | Dev, by question group | 14 of 17 | 59% to 94% |
+
+## Fresh held-out benchmark for the seven-table space (2026-12-03, D-036)
+
+After race by grade was added (D-033), the space had changed since the 2026-12-02 measurement, and the first test split had been used. So a second benchmark was written for the current space: `eval/questions_v2.csv`, 24 questions in 12 groups.
+- Each gold query was run and checked before any question was asked.
+- The owner approved the set, and it was asked once.
+
+| | Passed | 95% interval (Wilson) |
+|---|---|---|
+| **All 24 questions** | **21 of 24 (87.5%)** | 69% to 96% |
+| By group (every phrasing passes) | 10 of 12 | 55% to 95% |
+| Answer questions | 15 of 18 | 61% to 94% |
+| Clarify ("Franklin") and decline (SAT scores, a forecast) | 6 of 6 | |
+
+**Every failure was a wrong answer, and all three were "change between two years" questions:**
+
+| Question | What Genie did |
+|---|---|
+| q105, q106: Henrico, "from 2016-17 to 2023-24" | Used 2024-25, the latest year, as the end year, even labelling the column 2023-24: −510 instead of −962 |
+| q108: Norfolk grade 1, "from 2017-18 to 2022-23" | Took MIN and MAX of the two values as start and end, turning a fall of 363 into a rise of 363 |
+
+The same two mistakes appeared while recording the demo: a reversed statewide kindergarten trend in 2 of 4 tries. Race by grade, the ordered top-3 ranking, the grade-band trend, counts, the clarification and the declines all passed. An instruction for these two patterns is the obvious next tuning step, measured on the dev split; this set has now been used once.
 
 ## What was evaluated
 

@@ -32,6 +32,7 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[1]
 GENIE_DIR = REPO / "genie"
 QUESTIONS_CSV = REPO / "eval" / "questions.csv"
+BENCHMARKS = [QUESTIONS_CSV, REPO / "eval" / "questions_v2.csv"]  # the leak check guards both (batch C)
 SECTIONS = ("tables", "instructions", "examples", "samples")
 BUNDLE_OVERRIDES = REPO / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
 QUESTION_MARK = re.compile(r"^--\s*question:\s*(.+?)\s*$", re.MULTILINE)
@@ -188,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         space, doc, examples = load(args.catalog, sections)
-        benchmark = list(csv.DictReader(QUESTIONS_CSV.open(encoding="utf-8")))
+        benchmark = [row for path in BENCHMARKS for row in csv.DictReader(path.open(encoding="utf-8"))]
         problems = leak_problems(examples, space["sample_questions"], benchmark)
         if problems:
             raise SpaceError("benchmark leak:\n  " + "\n  ".join(problems))

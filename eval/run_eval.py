@@ -311,6 +311,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split", default="dev", choices=["dev", "test", "all"])
     parser.add_argument("--final", action="store_true", help="required for the held-out test split")
     parser.add_argument("--only", default=None, help="comma list of groups or question IDs")
+    parser.add_argument(
+        "--questions",
+        type=pathlib.Path,
+        default=QUESTIONS_CSV,
+        help="benchmark file (questions_v2.csv: batch C)",
+    )
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--no-record", action="store_true", help="do not write ops.genie_eval_runs")
@@ -319,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         print("The test split is held out. Run it once, at the end, with --final.", file=sys.stderr)
         return 1
 
-    rows = select_rows(list(csv.DictReader(QUESTIONS_CSV.open(encoding="utf-8"))), args.split, args.only)
+    rows = select_rows(list(csv.DictReader(args.questions.open(encoding="utf-8"))), args.split, args.only)
     required = {k: v for k, v in json.loads(REQUIRED_JSON.read_text(encoding="utf-8")).items() if k[0] != "_"}
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse_id = run_sql.find_warehouse(client)
