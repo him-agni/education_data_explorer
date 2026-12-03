@@ -274,7 +274,11 @@ The owner asked to fix the weaknesses left open by D-031.
   - The first monitor run failed `monitor.app_withheld_answers_24h` on the faked answer from the D-031 live check, which shows the rule works. That test row was then deleted.
 - **12. Python 3.12.** CI, the local `.venv` (3.12.13) and ruff's target moved from 3.10, which is past end of life. 13 `timezone.utc` became `datetime.UTC`. The Databricks runtimes (serverless environment 4, Apps) are 3.11 or newer.
 - **13 and 14. The app can no longer read the event log, and logging no longer slows it.** The app writes each event as a JSON file to the volume `ops.app_event_files`, on a background thread.
-  - It has WRITE VOLUME only: no READ VOLUME, and its MODIFY and SELECT on `ops.app_events` were revoked. That removes the residual risk D-031 could only guard against.
+  - Its MODIFY and SELECT on `ops.app_events` were revoked.
+  - **Correction, found after deploying:** the plan was WRITE VOLUME only, so the app could not read the files either. But Unity Catalog needs READ VOLUME to write a file. The deployed app logged "does not have READ VOLUME", and a throwaway test principal confirmed it, with and without overwrite. Together with D-026 (INSERT needs SELECT), Unity Catalog offers no write-only path.
+  - The owner chose to grant READ VOLUME, over encrypting the event files. The app can now read only the files still waiting in the inbox: at most about two days of redacted events, against the whole 90-day table before. Genie SQL that reads files (`read_files`) is withheld by the guard, and `monitor.app_withheld_answers_24h` alerts on it.
+  - Encrypting each event with a public key, with the private key in a secret only the pipeline can read, remains the way to make the inbox unreadable to the app, if that is ever needed.
+  - One question asked on the deployed app before the fix was not logged.
   - The `load_events` task copies the files into the table (`COPY INTO`, idempotent) and deletes the folders of days that are over.
   - Trade-off: events reach `ops.app_events` the next morning, not at once.
 - **15. Identifiers out of git.**

@@ -1,7 +1,8 @@
 -- Least privilege for the app's service principal (its application ID goes in ${app_sp}).
 -- The app may: read the gold tables (through Genie and for the data-as-of line) and add event files to the
--- volume ops.app_event_files. It cannot read those files, and it has no access to ops.app_events, so nothing it
--- runs can read other people's questions (D-032). No bronze, no silver, no other ops objects, no DDL.
+-- volume ops.app_event_files. Unity Catalog needs READ VOLUME to write a file (tested 2026-12-02, D-032), so the
+-- app can also read the files waiting there: at most about two days of redacted events, as the daily job loads
+-- and removes them. It has no access to ops.app_events itself. No bronze, no silver, no other ops objects, no DDL.
 -- The Genie space ("Can run") and the SQL warehouse ("Can use") are granted as app resources in
 -- resources/explorer.app.yml, not here.
 -- Run: python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>
@@ -17,6 +18,7 @@ GRANT SELECT ON SCHEMA ${catalog}.gold TO `${app_sp}`;
 
 GRANT USE SCHEMA ON SCHEMA ${catalog}.ops TO `${app_sp}`;
 GRANT WRITE VOLUME ON VOLUME ${catalog}.ops.app_event_files TO `${app_sp}`;
+GRANT READ VOLUME ON VOLUME ${catalog}.ops.app_event_files TO `${app_sp}`;
 
 -- Before D-032 the app wrote rows to ops.app_events directly (MODIFY, plus the SELECT that INSERT needs).
 -- Revoking is safe to repeat.

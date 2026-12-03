@@ -27,6 +27,7 @@ def expected_grants(catalog: str) -> set[tuple[str, str, str]]:
         ("SCHEMA", f"{catalog}.gold", "SELECT"),
         ("SCHEMA", f"{catalog}.ops", "USE SCHEMA"),
         ("VOLUME", f"{catalog}.ops.app_event_files", "WRITE VOLUME"),
+        ("VOLUME", f"{catalog}.ops.app_event_files", "READ VOLUME"),  # needed to write a file (D-032)
     }
 
 

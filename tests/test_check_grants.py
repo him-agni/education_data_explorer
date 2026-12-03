@@ -45,11 +45,14 @@ def test_without_catalog_keeps_everything_below_it():
     assert ("CATALOG", "workspace", "USE CATALOG") not in below and len(below) == len(expected) - 1
 
 
-def test_the_app_can_never_read_its_own_event_log():
-    """D-032: no read privilege on the event table or the event files, and no read of ops at all."""
+def test_the_app_cannot_read_the_event_table():
+    """D-032: no privilege on ops.app_events and no SELECT anywhere in ops. The only ops access is the event
+    inbox volume, where Unity Catalog needs READ VOLUME alongside WRITE VOLUME to write a file."""
     expected = cg.expected_grants("workspace")
-    assert not {g for g in expected if "app_event" in g[1] and g[2] in ("SELECT", "MODIFY", "READ VOLUME")}
-    assert not {g for g in expected if g[1].startswith("workspace.ops") and g[2] in ("SELECT", "READ VOLUME")}
+    assert not {g for g in expected if g[1] == "workspace.ops.app_events"}
+    assert not {g for g in expected if g[1].startswith("workspace.ops") and g[2] == "SELECT"}
+    ops_objects = {g[1] for g in expected if g[1].startswith("workspace.ops.")}
+    assert ops_objects == {"workspace.ops.app_event_files"}
 
 
 def test_smoke_reply_check():

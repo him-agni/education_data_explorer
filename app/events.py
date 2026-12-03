@@ -1,9 +1,9 @@
 """Record what happens in the app: questions, feedback, blocked questions.
 
-Each event is one small JSON file in a Volume (EVENTS_VOLUME/<YYYY-MM-DD>/<event_id>.json). The app may write
-files there but not read them, and it has no access to the ops.app_events table, so nothing it runs (Genie's
-SQL included) can read other people's questions (D-032). The daily ops-maintenance job loads the files into
-ops.app_events and removes them.
+Each event is one small JSON file in a Volume (EVENTS_VOLUME/<YYYY-MM-DD>/<event_id>.json). The app has no
+access to the ops.app_events table. Unity Catalog needs READ VOLUME to write a file, so the app can read the
+files still waiting in the volume: at most about two days, because the daily ops-maintenance job loads them
+into ops.app_events and removes them (D-032). Genie SQL that reads files is withheld by guard.py.
 
 Email addresses and phone numbers are removed from the question before it is stored: people sometimes type
 them, and the log is kept for 90 days. Logging must never break the app: a failed write is returned, not
