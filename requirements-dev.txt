@@ -5,3 +5,4 @@ databricks-sdk==0.100.0
 streamlit==1.67.0
 sqlfluff==4.5.0
 pillow==13.0.0
+cryptography==50.0.2

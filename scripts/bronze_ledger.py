@@ -5,9 +5,11 @@ skipped. The ledger (ops.bronze_loads) records the checksum of every file loaded
 compares the manifest with the ledger and classifies every raw file:
 
     new         not in the ledger and not in bronze: the normal COPY INTO loads it
-    unchanged   ledger checksum equals the manifest checksum: nothing to do
-    revised     ledger checksum differs, or the file's bronze rows differ from the manifest: delete the file's
-                bronze rows and force-reload that one file
+    unchanged   ledger checksum equals the manifest checksum and bronze holds the manifest's row count
+    revised     ledger checksum differs, or the file's bronze rows differ from the manifest (also when the
+                ledger says unchanged: rows were lost since, D-035): reload that one file. The file is loaded
+                into a staging table first, its row count checked, and only then swapped into bronze in one
+                atomic statement (INSERT ... REPLACE WHERE), so a failed reload leaves bronze as it was
     bootstrap   in bronze but not yet in the ledger (loaded before the ledger existed), and its bronze row
                 count equals the manifest: record it once as loaded
 
@@ -49,7 +51,8 @@ def plan_loads(files: dict[str, dict], ledger: dict[str, str], bronze_rows: dict
     for path in sorted(files):
         info = files[path]
         if path in ledger:
-            target = plan.unchanged if ledger[path] == info["sha256"] else plan.revised
+            same = ledger[path] == info["sha256"] and bronze_rows.get(path) == info["rows"]
+            target = plan.unchanged if same else plan.revised
         elif path not in bronze_rows:
             target = plan.new
         elif bronze_rows[path] == info["rows"]:
@@ -74,21 +77,45 @@ def split_path(path: str) -> tuple[str, str]:
     return "/".join(parts[:2]) + "/", "/".join(parts[2:])
 
 
-def reload_statements(table: str, raw_root: str, path: str) -> list[str]:
-    """Delete one file's bronze rows, then load that file again even though COPY INTO has seen its path."""
+@dataclass
+class Reload:
+    """The statements that replace one revised file's rows in bronze, in order (D-035)."""
+
+    stage: list[str]  # an empty staging table shaped like bronze, filled from the one file
+    count_sql: str  # rows staged: must equal the manifest before anything in bronze changes
+    replace: str  # one atomic statement: the file's old rows out, the staged rows in
+    cleanup: str  # drop the staging table (run whatever happened)
+
+
+def reload_plan(table: str, raw_root: str, path: str) -> Reload:
+    """Reload one file even though COPY INTO has seen its path, without a moment where its rows are missing.
+
+    raw_root is the configured raw folder (already checked to be a plain /Volumes path); the file is matched
+    by its full path under it, so another raw root can never be touched.
+    """
     folder, inner = split_path(path)
-    return [
-        f"DELETE FROM {table} WHERE endswith(_source_file, '/urban/{path}')",
-        f"""COPY INTO {table}
+    root = raw_root.rstrip("/")
+    staging = f"{table}__reload"
+    return Reload(
+        stage=[
+            f"CREATE OR REPLACE TABLE {staging} LIKE {table}",
+            f"""COPY INTO {staging}
 FROM (
   SELECT *, _metadata.file_path AS _source_file, current_timestamp() AS _ingested_at
-  FROM '{raw_root.rstrip("/")}/{folder}'
+  FROM '{root}/{folder}'
 )
 FILEFORMAT = JSON
 FILES = ('{inner}')
 FORMAT_OPTIONS ('primitivesAsString' = 'true')
-COPY_OPTIONS ('force' = 'true', 'mergeSchema' = 'true')""",
-    ]
+COPY_OPTIONS ('force' = 'true')""",
+        ],
+        count_sql=f"SELECT COUNT(*) FROM {staging}",
+        replace=(
+            f"INSERT INTO {table} REPLACE WHERE endswith(_source_file, '{root}/{path}') "
+            f"SELECT * FROM {staging}"
+        ),
+        cleanup=f"DROP TABLE IF EXISTS {staging}",
+    )
 
 
 def ledger_rows(plan: LoadPlan, files: dict[str, dict], run_id: str, loaded_at) -> list[dict]:

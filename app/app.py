@@ -11,16 +11,18 @@ Locally: set GENIE_SPACE_ID, DATABRICKS_WAREHOUSE_ID and a Databricks CLI profil
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
+import streamlit as st
+from databricks.sdk import WorkspaceClient
 
 import config
 import events
 import guard
-import pandas as pd
 import results
-import streamlit as st
-from databricks.sdk import WorkspaceClient
-from genie_client import GenieClient, GenieResult
+from genie_client import GenieClient, GenieResult, expire_conversations
 
 st.set_page_config(page_title=config.APP_TITLE, page_icon=":school:", layout="centered")
 
@@ -42,6 +44,30 @@ def shared() -> dict:
         "genie_gate": threading.BoundedSemaphore(config.MAX_CONCURRENT_GENIE),
         "event_writer": ThreadPoolExecutor(max_workers=2, thread_name_prefix="events"),
     }
+
+
+def housekeeping(client, space_id: str) -> None:
+    """Background loop: expire the app's Genie conversations past retention (D-035). Never raises."""
+    while True:
+        try:
+            checked, deleted = expire_conversations(client, space_id, config.GENIE_CONVERSATION_DAYS)
+            print(
+                f"housekeeping: {checked} Genie conversations checked, {deleted} older than "
+                f"{config.GENIE_CONVERSATION_DAYS} days deleted"
+            )
+        except Exception as exc:  # noqa: BLE001 - housekeeping must never stop the app
+            print(f"housekeeping failed: {type(exc).__name__}: {exc}")
+        time.sleep(config.HOUSEKEEPING_EVERY_SECONDS)
+
+
+@st.cache_resource
+def start_housekeeping() -> threading.Thread | None:
+    """Once per app process (Free Edition restarts the app at least daily, so this also runs daily)."""
+    if not config.GENIE_SPACE_ID:
+        return None
+    thread = threading.Thread(target=housekeeping, args=(workspace(), config.GENIE_SPACE_ID), daemon=True)
+    thread.start()
+    return thread
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -67,7 +93,7 @@ def user() -> str:
 
 
 def write_in_background(event: dict) -> None:
-    error = events.write_event(workspace(), config.EVENTS_VOLUME, event)
+    error = events.write_event(workspace(), config.EVENTS_VOLUME, event, config.EVENT_PUBLIC_KEY)
     if error:
         print(error)  # visible in the app logs; never shown to users
 
@@ -233,6 +259,8 @@ def show_table_and_chart(entry: dict, index: int) -> None:
         plot = st.line_chart if chart["type"] == "line" else st.bar_chart
         plot(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
     shown, note = results.preview(rows, config.TABLE_PREVIEW_ROWS, entry.get("row_total"))
+    if entry.get("truncated"):
+        note = (note + " " if note else "") + "Genie's result was cut short, so this is not the whole answer."
     table = pd.DataFrame(shown, columns=[results.friendly_column(c) for c in columns])
     st.dataframe(table, hide_index=True, width="stretch")
     if note:
@@ -291,6 +319,7 @@ def show_entry(entry: dict, index: int) -> None:
 
 def main() -> None:
     init_state()
+    start_housekeeping()
     st.title(config.APP_TITLE)
     st.write(config.INTRO)
     line = data_line()

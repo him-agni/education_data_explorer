@@ -1,6 +1,8 @@
 """Unit tests for scripts/ops_maintenance.py and the monitor rules in scripts/dq.py (no workspace)."""
 
 import argparse
+import io
+import json
 from datetime import date
 from types import SimpleNamespace as NS
 
@@ -8,6 +10,7 @@ import pytest
 
 import dq
 import ops_maintenance as om
+import sealed
 
 TODAY = date(2026, 12, 2)
 
@@ -15,15 +18,16 @@ TODAY = date(2026, 12, 2)
 # ---------------------------------------------------------------- events
 
 
-def test_copy_events_casts_every_column_the_app_writes():
-    sql = om.copy_events_sql("ops.app_events", "/Volumes/workspace/ops/app_event_files")
-    assert sql.startswith("COPY INTO ops.app_events")
-    assert "FROM '/Volumes/workspace/ops/app_event_files/'" in sql
-    assert (
-        "CAST(created_at AS TIMESTAMP) AS created_at" in sql and "CAST(row_count AS INT) AS row_count" in sql
-    )
-    assert sql.count("CAST(") == len(om.EVENT_COLUMNS)
-    assert "PATTERN = '*/*.json'" in sql  # the files sit in one folder per day
+def test_insert_skips_events_already_loaded_and_keeps_text_whole():
+    long_sql = "SELECT " + "x, " * 1500 + "1"  # longer than the run log's 2,000-character cut
+    event = dict.fromkeys(om.EVENT_COLUMNS)
+    event.update(event_id="e1", event_type="question", created_at="2026-12-03 10:00:00", genie_sql=long_sql,
+                 question="it's \\ fine", latency_seconds=1.5, row_count=3)  # fmt: skip
+    sql = om.insert_events_sql("ops.app_events", [event, {**event, "event_id": "e2"}])
+    assert sql.startswith("INSERT INTO ops.app_events (event_id,")
+    assert "WHERE v.event_id NOT IN (SELECT event_id FROM ops.app_events" in sql
+    assert long_sql in sql and "CAST(v.created_at AS TIMESTAMP)" in sql
+    assert sql.count("CAST(") == len(om.EVENT_COLUMNS) and "'e2'" in sql
 
 
 def test_event_columns_match_the_app():
@@ -89,15 +93,22 @@ def test_only_the_newest_snapshots_are_kept_and_other_tables_are_ignored():
 
 
 class FakeFiles:
-    def __init__(self, tree):
+    def __init__(self, tree, blobs=None):
         self.tree = tree  # folder name -> list of file names
+        self.blobs = blobs or {}
         self.deleted = []
+
+    def download(self, path):
+        return NS(contents=io.BytesIO(self.blobs[path.rsplit("/", 1)[-1]]))
 
     def list_directory_contents(self, path):
         parts = path.rstrip("/").split("/")
         if parts[-1] == "app_event_files":
             return [NS(name=f, path=f"{path}/{f}", is_directory=True) for f in self.tree]
-        return [NS(name=n, path=f"{path}/{n}", is_directory=False) for n in self.tree[parts[-1]]]
+        gone = {d.rsplit("/", 1)[-1] for d in self.deleted}
+        return [
+            NS(name=n, path=f"{path}/{n}", is_directory=False) for n in self.tree[parts[-1]] if n not in gone
+        ]
 
     def delete(self, path):
         self.deleted.append(path)
@@ -106,19 +117,35 @@ class FakeFiles:
         self.deleted.append(path + "/")
 
 
-def test_events_task_loads_then_removes_finished_days():
-    files = FakeFiles({"2026-11-30": ["a.json"], "2026-12-02": ["b.json", "c.json"]})
+def test_events_task_loads_sealed_files_and_deletes_only_those_loaded():
+    private, public = sealed.new_key_pair(2048)
+    ok = dict.fromkeys(om.EVENT_COLUMNS)
+    ok.update(event_id="e1", event_type="question", created_at="2026-12-02 10:00:00")
+    blobs = {
+        "e1.enc": sealed.seal(json.dumps(ok).encode(), public),
+        "old.json": json.dumps({**ok, "event_id": "e0"}).encode(),  # written before sealing
+        "bad.enc": b"not sealed",
+    }
+    files = FakeFiles({"2026-12-02": ["e1.enc", "old.json", "bad.enc"]}, blobs)
     sql = []
 
     def query(statement):
         sql.append(statement)
-        return [["3", "3"]]
+        return [["2", "2"]]
 
-    waiting, loaded, message = om.run_task("events", sql.append, query, files, "workspace", "", TODAY)
-    assert (waiting, loaded) == (3, 3) and sql[0].startswith("COPY INTO ops.app_events")
+    read, inserted, message = om.run_task(
+        "events", sql.append, query, files, "workspace", "", TODAY, lambda: private
+    )
+    assert (read, inserted) == (3, 2) and len(sql) == 1 and "'e1'" in sql[0] and "'e0'" in sql[0]
     vol = "/Volumes/workspace/ops/app_event_files"
-    assert files.deleted == [f"{vol}/2026-11-30/a.json", f"{vol}/2026-11-30/"]
-    assert "1 day folders removed" in message
+    assert sorted(files.deleted) == [f"{vol}/2026-12-02/e1.enc", f"{vol}/2026-12-02/old.json"]
+    assert "1 could not be read" in message
+
+
+def test_an_event_file_stuck_for_days_fails_the_task():
+    files = FakeFiles({"2026-11-28": ["bad.enc"]}, {"bad.enc": b"not sealed"})
+    with pytest.raises(RuntimeError, match="older than 2 days"):
+        om.run_task("events", lambda s: None, lambda s: [["0"]], files, "workspace", "", TODAY, lambda: b"")
 
 
 def test_events_task_with_nothing_waiting_runs_no_sql():
@@ -187,3 +214,24 @@ def test_transfer_ownership_alters_tables_and_lists_views():
     assert views == ["workspace.silver.v_enrollment_checked"]
     with pytest.raises(argparse.ArgumentTypeError):
         to.principal("x`; DROP TABLE y")
+
+
+def test_backup_age_is_judged_per_table():
+    sql = dq.backup_age_sql()
+    for name in dq.BACKED_UP:
+        assert f"'{name.replace('.', '__')}'" in sql  # every backed-up table is expected by name
+    assert "COALESCE(DATEDIFF(current_date(), s.newest), 9999)" in sql  # a table with no snapshot fails
+    assert "MAX(" in sql and "LEFT JOIN" in sql
+    assert "'test_ops__run_log'" in dq.backup_age_sql("test_")
+
+
+def test_publish_drops_foreign_keys_before_primary_keys():
+    import run_step
+
+    rows = [["a", "a_pk", "PRIMARY KEY"], ["b", "fk_b_a", "FOREIGN KEY"], ["c", "c_pk", "PRIMARY KEY"]]
+    assert run_step.constraint_drops(rows, "gold") == [
+        "ALTER TABLE gold.b DROP CONSTRAINT IF EXISTS fk_b_a",
+        "ALTER TABLE gold.a DROP CONSTRAINT IF EXISTS a_pk",
+        "ALTER TABLE gold.c DROP CONSTRAINT IF EXISTS c_pk",
+    ]
+    assert run_step.PUBLISHED[-1] == "gold.dataset_info" and len(run_step.PUBLISHED) == 8

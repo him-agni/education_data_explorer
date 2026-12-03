@@ -20,6 +20,8 @@ from __future__ import annotations
 import argparse
 import collections
 import csv
+import hashlib
+import io
 import itertools
 import json
 import os
@@ -225,8 +227,7 @@ def gold_result(client, warehouse_id: str, catalog: str, sql: str) -> tuple[list
 
     response = run_sql.run_statement(client, warehouse_id, catalog, sql)
     columns = [c.name for c in response.manifest.schema.columns]
-    rows = (response.result.data_array if response.result else None) or []
-    return columns, rows
+    return columns, run_sql.all_rows(client, response)
 
 
 def git_commit() -> str:
@@ -243,6 +244,26 @@ def git_commit() -> str:
 
 
 # ---------------------------------------------------------------- main
+
+
+def build_artifact(run_id, label, commit, space, serialized_space, space_sha, records, full_replies):
+    """(artifact bytes, sha256): the whole run, complete and canonical (D-035).
+
+    The table keeps at most 20 rows per answer; the artifact keeps everything, plus the deployed space, so any
+    reported number can be re-derived and re-scored later without asking Genie again.
+    """
+    document = {
+        "eval_run_id": run_id,
+        "run_label": label,
+        "git_commit": commit,
+        "space_id": space.space_id,
+        "space_sha256": space_sha,
+        "serialized_space": serialized_space,
+        "records": records,
+        "replies": full_replies,
+    }
+    data = json.dumps(document, sort_keys=True, indent=1, default=str).encode("utf-8")
+    return data, hashlib.sha256(data).hexdigest()
 
 
 def select_rows(rows: list[dict], split: str, only: str | None) -> list[dict]:
@@ -309,6 +330,11 @@ def main(argv: list[str] | None = None) -> int:
 
     eval_run_id = "eval-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     commit = git_commit()
+    serialized_space = (
+        client.genie.get_space(space.space_id, include_serialized_space=True).serialized_space or ""
+    )
+    space_sha = hashlib.sha256(serialized_space.encode("utf-8")).hexdigest()  # the space exactly as deployed
+    full_replies = {}
     print(f"{eval_run_id}: {len(rows)} questions, split {args.split}, label {args.label!r}, commit {commit}")
     gold_cache: dict[str, tuple] = {}
     records, last_start = [], 0.0
@@ -326,6 +352,7 @@ def main(argv: list[str] | None = None) -> int:
         last_start = time.time()
         asked_at = datetime.now(UTC).replace(tzinfo=None)
         reply = ask_genie(client, space.space_id, row["question"])
+        full_replies[row["id"]] = {"reply": reply, "gold_columns": gold_columns, "gold_rows": gold_rows}
         ordered = row["expected"] == "answer" and is_ranked(row["gold_sql"])
         outcome, tag, detail = score(row["expected"], reply, gold_rows, gold_columns, required_sets, ordered)
         print(
@@ -368,10 +395,19 @@ def main(argv: list[str] | None = None) -> int:
     if tags:
         print("failures by type: " + ", ".join(f"{t} {n}" for t, n in tags.most_common()))
 
+    artifact, artifact_sha = build_artifact(
+        eval_run_id, args.label, commit, space, serialized_space, space_sha, records, full_replies
+    )
+    artifact_path = f"/Volumes/{args.catalog}/ops/eval_artifacts/{eval_run_id}.json"
+    for record in records:
+        record.update(artifact_path=artifact_path, artifact_sha256=artifact_sha, space_sha256=space_sha)
     RUNS_DIR.mkdir(exist_ok=True)
     out = RUNS_DIR / f"{eval_run_id}.json"
-    out.write_text(json.dumps(records, indent=1, default=str), encoding="utf-8")
-    print(f"details: {out}")
+    out.write_bytes(artifact)
+    print(f"details: {out} (sha256 {artifact_sha[:12]})")
+    if not args.no_record:
+        client.files.upload(artifact_path, io.BytesIO(artifact), overwrite=False)
+        print(f"artifact: {artifact_path}")
     if not args.no_record and records:
         for statement in run_sql.split_statements(TABLE_SQL.read_text(encoding="utf-8")):
             run_sql.run_statement(client, warehouse_id, args.catalog, statement)
@@ -380,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
             client,
             warehouse_id,
             args.catalog,
-            ops_log.insert_statement("ops.genie_eval_runs", columns, records),
+            ops_log.insert_statement("ops.genie_eval_runs", columns, records, limit=None),
         )
         print(f"recorded {len(records)} rows in ops.genie_eval_runs")
     return 0

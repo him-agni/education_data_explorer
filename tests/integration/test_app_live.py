@@ -71,18 +71,31 @@ def test_events_were_recorded(app):
     import time
 
     sys.path.insert(0, str(APP))
-    import config
     from databricks.sdk import WorkspaceClient
+
+    import config
 
     client = WorkspaceClient()
     session = app.session_state["session_id"]
     print(f"session {session}")
+    import base64
+
+    import sealed
+
+    sys.path.insert(0, str(REPO / "scripts"))
+    from ops_maintenance import SECRET_KEY, SECRET_SCOPE
+
+    private_key = base64.b64decode(client.secrets.get_secret(SECRET_SCOPE, SECRET_KEY).value)
     found = []
     for _ in range(20):
         found = []
         for day in client.files.list_directory_contents(config.EVENTS_VOLUME):
             for entry in client.files.list_directory_contents(day.path):
-                event = json.loads(client.files.download(entry.path).contents.read())
+                blob = client.files.download(entry.path).contents.read()
+                if entry.name.endswith(".enc"):
+                    assert b"question" not in blob  # sealed on disk (D-035)
+                    blob = sealed.open_sealed(blob, private_key)
+                event = json.loads(blob)
                 if event["session_id"] == session:
                     found.append([event["event_type"], event["outcome"]])
         if len(found) >= 3:

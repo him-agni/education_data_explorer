@@ -38,6 +38,7 @@ resources:
             environment_version: "4"
             dependencies:
               - databricks-sdk==0.100.0
+              - cryptography==50.0.2  # opens the sealed event files (D-035)
 
       tasks:
         - task_key: load_events
@@ -55,6 +56,7 @@ resources:
         - task_key: retention
           depends_on:
             - task_key: load_events
+          run_if: ALL_DONE  # expiry must not wait on event loading succeeding (D-035)
           max_retries: 1
           environment_key: default
           spark_python_task:

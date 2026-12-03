@@ -143,13 +143,17 @@ Every number planned for the README or a resume goes here with how it was measur
 | Redaction before Genie (D-034) | 0 of 59 real questions changed; a live question with two phone numbers reached Genie as `[phone]` (read back from Genie's API) | `events.redact`, live AppTest |
 | Re-score with the tightened scorer (D-034) | 1 of 371 stored answers changed (run 1, q005, wrong order); final run unchanged | `eval/rescore_runs.py` |
 | Held-out test by question group | 10 of 11 groups pass in every phrasing (62% to 98%) | final run, eval-20261202T184137Z |
+| Gold staging and publish (D-035) | 23 of 23 gold rules on `gold_next` before publishing; 200,270 rows published, equal on both sides; own keys re-added, all pointing at `gold`; app grants kept | job run 576621313153020 |
+| Sealed event loading (D-035) | 18 files read (sealed and older plain), 9 new rows, 0 unreadable, 0 left in the inbox | ops-maintenance run 1004440709382924 |
+| Grant drift check scope (D-035) | 64 objects: the catalog, 6 project schemas, every table in them, the volumes (19 before) | `scripts/check_grants.py`, `scripts/smoke_test.py` |
+| Evaluation artifacts (D-035) | artifact SHA-256 and deployed-space SHA-256 both match on re-download | eval-20261203T172440Z |
 | Known vulnerabilities in pinned dependencies | 63 before (Streamlit 1.50.0: 2, Pillow 11.3.0: 59, sqlfluff 3.5.0: 2); 0 after upgrading to 1.67.0, 13.0.0 and 4.5.0 | `pip-audit -r requirements-dev.txt -r app/requirements.txt` (D-032) |
 
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 357 passing, 16 skipped (D-034), on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 383 passing, 17 skipped (D-035), on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

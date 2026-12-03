@@ -17,7 +17,7 @@ If the profile says `Valid: NO`, or a command says the refresh token is invalid,
 | Piece | Where | Defined in |
 |---|---|---|
 | Raw files (40 JSON Lines files + `manifest.json`) | Volume `/Volumes/workspace/bronze/raw/urban` | `scripts/pull_urban.py` |
-| Pipeline: bronze, silver, gold, data-quality checks | Databricks job `education-pipeline` (serverless, runs as the service principal `education-pipeline`) | `databricks.yml`, `jobs/education_pipeline.job.yml`, `sql/`, `scripts/run_step.py`, `scripts/dq.py` |
+| Pipeline: bronze, silver, gold (built in `gold_next`, checked, then published), data-quality checks | Databricks job `education-pipeline` (serverless, runs as the service principal `education-pipeline`) | `databricks.yml`, `jobs/education_pipeline.job.yml`, `sql/`, `scripts/run_step.py`, `scripts/dq.py` |
 | Pipeline records | `ops.run_log`, `ops.dq_results`, `ops.bronze_loads` (raw files loaded, with checksums) | `sql/ops/010_ops_tables.sql` |
 | Genie space "Virginia School Enrollment Explorer" | Databricks Genie, over the 7 gold tables | `genie/`, `scripts/genie_space.py` |
 | App `enrollment-explorer` | Databricks Apps (sign-in required) | `app/`, `resources/explorer.app.yml` |
@@ -133,7 +133,7 @@ WHERE run_id = '<run id>' AND status = 'fail';
 
 ## Access and security
 
-- **The app's identity** may read the gold schema and write event files in `ops.app_event_files`. Unity Catalog needs READ VOLUME to write a file, so it can also read the files waiting there (at most about two days of redacted events). It has no access to `ops.app_events` (D-032). Its application ID: `databricks apps get enrollment-explorer` (field `service_principal_client_id`). A recreated app gets a new identity, so run the grants again.
+- **The app's identity** may read the seven Genie tables and `gold.dataset_info`, each granted by name (D-035), and write event files in `ops.app_event_files`. Unity Catalog needs READ VOLUME to write a file, but the files are sealed: the app cannot open them (D-035). It has no access to `ops.app_events`. Its Genie conversations are deleted after 90 days. Its application ID: `databricks apps get enrollment-explorer` (field `service_principal_client_id`). A recreated app gets a new identity, so run the grants again.
 - **The jobs** run as the service principal `education-pipeline`, which owns the project's five schemas and nothing else (D-032). Its application ID: `databricks service-principals list`. The maintainer keeps ALL PRIVILEGES and MANAGE on the same schemas.
 - **Privacy (D-034):** email addresses, phone numbers (with or without separators, and international), SSN-shaped numbers and street addresses are removed **before the question is sent to Genie**. Names and other free text are not, which is why the app asks people not to type personal details. The app's log deletes rows older than 90 days; their files leave the table's history after VACUUM's 7 days, and both depend on the daily job running. Genie keeps its own copy of each conversation, which this project does not yet expire.
 - **The Genie space** is attached to the app with "Can run" (not "Can edit"), and the warehouse with "Can use", in `resources/explorer.app.yml`.
@@ -176,6 +176,24 @@ What changes in a rebuild:
 - A trashed Genie space stays in the workspace trash. It is not reused.
 - `ops` history (evaluation runs, app events) survives as long as the `ops` schema is kept. It refers to the old space and app by ID.
 - Tables that existed before the pipeline principal took over are handed to it with `python scripts/transfer_ownership.py --to <application id>`. Views are not handed over: drop them, and the next silver run recreates them.
+
+## Gold staging and rollback (D-035)
+
+Each pipeline run builds gold in `gold_next`, checks it there, and only then publishes it to `gold`, the schema the app and Genie read. A failed gold rule leaves the published gold untouched; look at `gold_next` to see what failed.
+
+To roll back a published table, use Delta time travel:
+```sql
+DESCRIBE HISTORY gold.division_year_enrollment;                       -- find the version before the bad publish
+RESTORE TABLE gold.division_year_enrollment TO VERSION AS OF <version>;
+```
+Restoring keeps the app's grants. Restore every gold table to the same publish, so they stay consistent with each other.
+
+## Sealed app events (D-035)
+
+The app seals each event with `app/event_public_key.pem`. Only the pipeline's service principal can read the private key, in the secret `education-data-explorer/event-private-key`.
+- **Rotate the key:** run `databricks bundle run ops_maintenance` first, so nothing sealed with the old key is waiting. Then run `python scripts/rotate_event_key.py --reader <pipeline application id>`, commit the new public key, and run `databricks bundle run explorer`.
+- **A file that cannot be opened** (wrong key, damaged) stays in the inbox. After 2 days it fails the `load_events` task, which emails you.
+- **Read a pending file by hand** (as the owner, who manages the secret): download it with the Files API and open it with `sealed.open_sealed(blob, private_key)`.
 
 ## Backups and restoring (D-032)
 

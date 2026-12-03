@@ -12,8 +12,8 @@
 CREATE OR REPLACE VIEW silver.v_enrollment_race_checked AS
 WITH typed AS (
   SELECT
-    lpad(NULLIF(trim(b.ncessch), ''), 12, '0') AS ncessch,
-    lpad(NULLIF(trim(b.leaid), ''), 7, '0') AS leaid,
+    CASE WHEN trim(b.ncessch) RLIKE '^[0-9]{1,12}$' THEN lpad(trim(b.ncessch), 12, '0') ELSE NULLIF(trim(b.ncessch), '') END AS ncessch,
+    CASE WHEN trim(b.leaid) RLIKE '^[0-9]{1,7}$' THEN lpad(trim(b.leaid), 7, '0') ELSE NULLIF(trim(b.leaid), '') END AS leaid,
     try_cast(b.year AS INT) AS year,
     try_cast(b.grade AS INT) AS grade_code,
     try_cast(b.race AS INT) AS race_code,

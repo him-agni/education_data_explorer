@@ -136,13 +136,45 @@ def redirect(statement: str, prefix: str) -> str:
     return LAYER_NAME.sub(lambda match: f"{prefix}{match.group(1)}.", statement)
 
 
-def run_statement(client, warehouse_id: str, catalog: str, statement: str, poll_seconds: float = 2.0):
-    """Execute one statement and wait for it to finish. Returns the SDK response."""
+DEFAULT_TIMEOUT_SECONDS = 1800  # no pipeline statement takes more than a few minutes
+
+
+STAGE_SCHEMA = "gold_next"
+
+
+def stage_gold(statement: str, prefix: str = "") -> str:
+    """Point gold at its staging schema: gold.x -> gold_next.x (test_gold.x -> test_gold_next.x) (D-035).
+
+    Gold is built and checked in staging, and published to gold only when every rule passes.
+    """
+    return re.sub(rf"\b{re.escape(prefix)}gold\.", f"{prefix}{STAGE_SCHEMA}.", statement)
+
+
+def run_statement(
+    client,
+    warehouse_id: str,
+    catalog: str,
+    statement: str,
+    poll_seconds: float = 2.0,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    clock=time.monotonic,
+    sleep=time.sleep,
+):
+    """Execute one statement and wait for it to finish. Returns the SDK response.
+
+    A statement still running after timeout_seconds is cancelled on the warehouse and raises (D-035).
+    """
+    deadline = clock() + timeout_seconds
     response = client.statement_execution.execute_statement(
         warehouse_id=warehouse_id, catalog=catalog, statement=statement, wait_timeout="50s"
     )
     while response.status.state.value not in TERMINAL_STATES:
-        time.sleep(poll_seconds)
+        if clock() > deadline:
+            client.statement_execution.cancel_execution(response.statement_id)
+            raise SqlError(
+                f"still running after {timeout_seconds:.0f} s, cancelled: {' '.join(statement.split())[:80]}"
+            )
+        sleep(poll_seconds)
         response = client.statement_execution.get_statement(response.statement_id)
     if response.status.state.value != "SUCCEEDED":
         error = response.status.error
@@ -151,10 +183,25 @@ def run_statement(client, warehouse_id: str, catalog: str, statement: str, poll_
     return response
 
 
+def all_rows(client, response) -> list[list]:
+    """Every row of a finished statement: the warehouse splits large results into chunks (D-035).
+
+    A result the warehouse cut short (manifest.truncated) raises rather than returning part of it.
+    """
+    rows = list((response.result.data_array if response.result else None) or [])
+    manifest = response.manifest
+    if manifest is not None and getattr(manifest, "truncated", False):
+        raise SqlError("the warehouse truncated the result; narrow the query")
+    chunks = (getattr(manifest, "total_chunk_count", None) or 1) if manifest is not None else 1
+    for index in range(1, chunks):
+        chunk = client.statement_execution.get_statement_result_chunk_n(response.statement_id, index)
+        rows.extend(chunk.data_array or [])
+    return rows
+
+
 def query_rows(client, warehouse_id: str, catalog: str, statement: str) -> list[list]:
-    """Run a SELECT and return its rows (all values come back as strings or None)."""
-    response = run_statement(client, warehouse_id, catalog, statement)
-    return (response.result.data_array if response.result else None) or []
+    """Run a SELECT and return all its rows (all values come back as strings or None)."""
+    return all_rows(client, run_statement(client, warehouse_id, catalog, statement))
 
 
 def run_file(
@@ -164,15 +211,18 @@ def run_file(
     path: pathlib.Path,
     variables: dict[str, str],
     schema_prefix: str = "",
+    transform=None,
 ) -> None:
     statements = split_statements(path.read_text(encoding="utf-8"))
     print(f"== {path} ({len(statements)} statement(s))")
     for number, raw in enumerate(statements, start=1):
         statement = redirect(render(raw, variables), schema_prefix)
+        if transform:
+            statement = transform(statement)
         headline = " ".join(statement.split())[:90]
         started = time.time()
         response = run_statement(client, warehouse_id, catalog, statement)
-        rows = (response.result.data_array if response.result else None) or []
+        rows = all_rows(client, response)
         print(f"  [{number}] OK {time.time() - started:.1f}s  {headline}")
         for row in rows[:20]:
             print(f"      {row}")

@@ -1,6 +1,9 @@
 # The pipeline job: optional pull, then each layer is built and checked before the next one starts.
 #
-#   should_pull -> pull -> bronze -> check_bronze -> silver -> check_silver -> gold -> check_gold
+#   should_pull -> pull -> bronze -> check_bronze -> silver -> check_silver -> gold -> check_gold -> publish_gold
+#
+# gold builds into the staging schema gold_next and check_gold checks it there; only then does publish_gold copy
+# it into gold, the tables the app and Genie read. A failed gold rule leaves the published gold as it was (D-035).
 #
 # A failed data-quality rule makes its check task fail, so the next layer is never built on bad data and the
 # failure email goes out. Every step writes ops.run_log; every check writes ops.dq_results.
@@ -160,8 +163,26 @@ resources:
             python_file: ../scripts/run_dq.py
             parameters:
               - "--layer=gold"
+              - "--gold-schema=gold_next"  # check the staged build before it is published (D-035)
               - "--run-id={{job.run_id}}"
               - "--catalog={{job.parameters.catalog}}"
               - "--years={{job.parameters.years}}"
               - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: publish_gold
+          depends_on:
+            - task_key: check_gold
+          max_retries: 1  # publishing repeats safely: each table is replaced whole
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_step.py
+            parameters:
+              - "--step=publish"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--raw-root={{job.parameters.raw_root}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--states={{job.parameters.states}}"
+              - "--years={{job.parameters.years}}"
               - "--repo-root=${workspace.file_path}"

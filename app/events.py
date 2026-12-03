@@ -1,6 +1,7 @@
 """Record what happens in the app: questions, feedback, blocked questions.
 
-Each event is one small JSON file in a Volume (EVENTS_VOLUME/<YYYY-MM-DD>/<event_id>.json). The app has no
+Each event is one small sealed file in a Volume (EVENTS_VOLUME/<YYYY-MM-DD>/<event_id>.enc): JSON encrypted
+with a public key, so only the pipeline can open it (sealed.py, D-035). The app has no
 access to the ops.app_events table. Unity Catalog needs READ VOLUME to write a file, so the app can read the
 files still waiting in the volume: at most about two days, because the daily ops-maintenance job loads them
 into ops.app_events and removes them (D-032). Genie SQL that reads files is withheld by guard.py.
@@ -85,18 +86,26 @@ def build_event(session_id: str, event_type: str, **fields) -> dict:
 
 
 def event_path(volume: str, event: dict) -> str:
-    """Where one event's file goes: a folder per UTC day, so the loader can tell finished days apart."""
-    return f"{volume.rstrip('/')}/{event['created_at'][:10]}/{event['event_id']}.json"
+    """Where one event's file goes: a folder per UTC day. Sealed files end in .enc (D-035)."""
+    return f"{volume.rstrip('/')}/{event['created_at'][:10]}/{event['event_id']}.enc"
 
 
 def event_json(event: dict) -> bytes:
     return (json.dumps({name: event[name] for name in COLUMNS}, sort_keys=True) + chr(10)).encode("utf-8")
 
 
-def write_event(client, volume: str, event: dict) -> str:
-    """Write one event file. Returns '' on success, or the error text (never raises)."""
+def write_event(client, volume: str, event: dict, public_key_pem: bytes) -> str:
+    """Write one sealed event file. Returns '' on success, or the error text (never raises).
+
+    Without the public key nothing is written: an unsealed file would be readable by the app itself (D-035).
+    """
+    if not public_key_pem:
+        return "event not recorded: no public key (app/event_public_key.pem)"
     try:
-        client.files.upload(event_path(volume, event), io.BytesIO(event_json(event)), overwrite=False)
+        import sealed
+
+        blob = sealed.seal(event_json(event), public_key_pem)
+        client.files.upload(event_path(volume, event), io.BytesIO(blob), overwrite=False)
         return ""
     except Exception as exc:  # noqa: BLE001 - logging must never break the app
         return f"event not recorded: {type(exc).__name__}: {exc}"

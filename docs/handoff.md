@@ -26,7 +26,7 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | `.github/workflows/ci.yml` (Python 3.12; ruff, sqlfluff, pytest, pip-audit, gitleaks; actions pinned to SHAs), `.github/dependabot.yml` | See the latest commit's checks on GitHub |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-034).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-035).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -67,17 +67,19 @@ From the security review (D-031), all closed in D-032 on 2026-12-02:
 | 14 | Synchronous event writes (about 1.5 s each) | **Background thread** and a file write instead of a warehouse statement. Events reach the table the next morning. |
 | 15 | Identifiers in public docs | **Removed** from `databricks.yml` and the docs; the values are in the gitignored `docs/local_facts.md`. Older commits still hold them; history was not rewritten. |
 
-From the outside review of 2026-12-03 (D-034). Batch A is done. Batch B is still open:
+From the outside review of 2026-12-03. Batch A (D-034) and batch B (D-035) are done. Batch C is open:
 
-| # | Item | Suggested fix |
+| # | Item | Resolution |
 |---|---|---|
-| 16 | Gold is replaced before its checks run, so a failing gold build is live until fixed | Build gold into a staging schema, check it, then publish (keep the previous version for rollback) |
-| 17 | The app identity can still read the pending event files (READ VOLUME is needed to write) | Encrypt event files with a key only the pipeline can read, or log through a separate identity |
-| 18 | Genie's own conversations are never expired; schema-wide SELECT on gold exposes future gold tables | Expire the app's Genie conversations; grant SELECT per published table |
-| 19 | Retention waits on event loading; the backup monitor checks the newest snapshot only | Make retention independent; check backup freshness per table; monitor the oldest pending event file |
-| 20 | Ledger and load gaps: "unchanged" while bronze rows are missing, delete-before-reload, the hard-coded `/urban/`, padding IDs before checking them, raw files overwritten in place, only the first result chunk read, no polling deadline, redirects not checked, no pagination limits | One by one, each with a test |
-| 21 | Weaker evidence: evaluation records truncated at 2,000 characters and 20 rows; the smoke test accepts an incomplete run and asks Genie as the maintainer; no heartbeat for the daily job | Store full artifacts with checksums; require a complete run; test as the app identity; add a heartbeat |
-| 22 | Portfolio: no demo video, no way to explore without Databricks, no fresh benchmark for the seven-table space (the MIT licence was added in D-034) | Batch C |
+| 16 | Gold went live before its checks | **Fixed** (D-035): built in `gold_next`, checked, then published; rollback with RESTORE |
+| 17 | The app could read pending event files | **Fixed** (D-035): events sealed with a public key; the private key is a secret only the pipeline reads |
+| 18 | Genie conversations never expired; schema-wide SELECT | **Fixed** (D-035): the app expires its conversations after 90 days; SELECT granted per table |
+| 19 | Retention waited on loading; backup monitor too coarse | **Fixed** (D-035): retention runs regardless; backup age per table |
+| 20 | Ledger and load gaps | **Fixed** (D-035): lost rows reloaded, atomic swap, raw-root match, IDs checked before padding, atomic file writes, empty refresh fails, redirect/pagination/size limits, all chunks read, statement deadlines, unique test schemas |
+| 21 | Weak evidence | **Fixed** (D-035): full evaluation artifacts with checksums; smoke test requires a complete published run and a daily-job heartbeat. Genie is still smoke-tested as the maintainer (no way to sign in as the app) |
+| 22 | Portfolio: no demo video, no way to explore without Databricks, no fresh benchmark for the seven-table space | **Open: batch C.** The MIT licence was added in D-034 |
+
+Also left: nothing outside Databricks watches the daily job (the smoke test checks its heartbeat when a person runs it), and publishing is table by table, not one transaction.
 
 Also found while clearing item 4: the workspace folder `education-data-explorer/scripts` held older copies of four repo scripts, uploaded by hand for the Phase 1 pull. The bundle had replaced them, so they were **deleted** with Himani's approval (2026-12-02).
 
@@ -103,7 +105,7 @@ Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](eva
 ```bash
 export DATABRICKS_CONFIG_PROFILE=<profile> MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 357 passed, 16 skipped (Python 3.12)
+pytest                                         # expect 383 passed, 17 skipped (Python 3.12)
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
@@ -140,3 +142,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-02 (later) | Himani's question on the deployed app was answered correctly (Fairfax has 0 charter schools in 223) but not logged: Unity Catalog needs READ VOLUME to write a file (confirmed with a throwaway principal, then removed). Himani chose to grant READ VOLUME over encrypting events (D-032 correction). Grants match (6). |
 | 2026-12-03 | Event logging verified on the deployed app. D-033: race by grade, from the pull through a new gold table to Genie. 53 rules pass. Dev 27 of 32, against 26 for the old space the same day. Fairfax elementary: 17.22% Asian. |
 | 2026-12-03 (later) | Outside review (about 8/10). Batch A (D-034): allow-list on Genie's SQL, plain-text rendering, redaction before Genie, a tightened scorer with all 371 stored answers re-scored (1 changed, final unchanged), group-level reporting, narrower claims, feasibility app pinned. Batch B listed as items 16-22. |
+| 2026-12-03 (later) | Batch B (D-035): gold staged and checked before publishing, sealed event files (secret-held private key), per-table app grants and Genie conversation expiry, per-table backup check and independent retention, loading gaps closed, full evaluation artifacts with checksums, and a stricter smoke test with a heartbeat. All live-tested; smoke test PASS on 64 objects. |

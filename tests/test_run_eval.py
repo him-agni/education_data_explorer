@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "eval"))
 
 import pytest  # noqa: E402
+
 import run_eval as ev  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -268,3 +269,25 @@ def test_the_benchmark_ranks_exactly_the_top_five_groups():
 
     rows = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
     assert {r["group"] for r in rows if ev.is_ranked(r["gold_sql"])} == {"g02", "g03", "g04"}
+
+
+def test_the_artifact_keeps_every_row_and_the_deployed_space():
+    from types import SimpleNamespace as NS
+
+    rows = [[str(n)] for n in range(500)]  # far more than the table's 20
+    replies = {
+        "q001": {"reply": {"rows": rows, "sql": "SELECT " + "x" * 5000}, "gold_rows": [], "gold_columns": []}
+    }
+    data, sha = ev.build_artifact(
+        "eval-1", "label", "abc", NS(space_id="s1"), '{"tables": []}', "h", [], replies
+    )
+    document = json.loads(data)
+    assert len(document["replies"]["q001"]["reply"]["rows"]) == 500
+    assert len(document["replies"]["q001"]["reply"]["sql"]) == 5007
+    assert document["serialized_space"] == '{"tables": []}' and document["space_sha256"] == "h"
+    import hashlib
+
+    assert sha == hashlib.sha256(data).hexdigest()
+    assert ev.build_artifact(
+        "eval-1", "label", "abc", NS(space_id="s1"), '{"tables": []}', "h", [], replies
+    ) == (data, sha)

@@ -56,19 +56,45 @@ def test_first_run_everything_is_new():
     assert plan.new == sorted(FILES) and not (plan.revised or plan.unchanged or plan.bootstrap)
 
 
-def test_reload_deletes_one_file_then_forces_that_file():
-    delete, copy = bl.reload_statements(
+def test_reload_stages_checks_then_swaps_in_one_statement():
+    reload = bl.reload_plan(
         "test_bronze.ccd_enrollment",
         "/Volumes/w/bronze/raw/urban/",
         "ccd/enrollment/fips=51/year=2016/part.jsonl",
     )
-    assert delete == (
-        "DELETE FROM test_bronze.ccd_enrollment "
-        "WHERE endswith(_source_file, '/urban/ccd/enrollment/fips=51/year=2016/part.jsonl')"
+    create, copy = reload.stage
+    assert (
+        create == "CREATE OR REPLACE TABLE test_bronze.ccd_enrollment__reload LIKE test_bronze.ccd_enrollment"
     )
+    assert copy.startswith("COPY INTO test_bronze.ccd_enrollment__reload")
     assert "FROM '/Volumes/w/bronze/raw/urban/ccd/enrollment/'" in copy
-    assert "FILES = ('fips=51/year=2016/part.jsonl')" in copy
-    assert "'force' = 'true'" in copy and "PATTERN" not in copy
+    assert "FILES = ('fips=51/year=2016/part.jsonl')" in copy and "'force' = 'true'" in copy
+    assert reload.count_sql == "SELECT COUNT(*) FROM test_bronze.ccd_enrollment__reload"
+    assert reload.replace == (
+        "INSERT INTO test_bronze.ccd_enrollment REPLACE WHERE endswith(_source_file, "
+        "'/Volumes/w/bronze/raw/urban/ccd/enrollment/fips=51/year=2016/part.jsonl') "
+        "SELECT * FROM test_bronze.ccd_enrollment__reload"
+    )
+    assert reload.cleanup == "DROP TABLE IF EXISTS test_bronze.ccd_enrollment__reload"
+    assert not any(
+        "DELETE" in s for s in [*reload.stage, reload.replace]
+    )  # never a moment with the rows gone
+
+
+def test_reload_matches_the_configured_raw_root_not_a_fixed_folder():
+    reload = bl.reload_plan(
+        "bronze.ccd_enrollment", "/Volumes/w/bronze/other_root", "ccd/enrollment/fips=51/year=2016/part.jsonl"
+    )
+    assert "'/Volumes/w/bronze/other_root/ccd/enrollment/fips=51/year=2016/part.jsonl'" in reload.replace
+    assert "/urban/" not in reload.replace
+
+
+def test_matching_checksum_with_lost_rows_is_revised_not_unchanged():
+    path = "ccd/enrollment/fips=51/year=2015/part.jsonl"
+    ledger = {path: "s15"}
+    assert path in bl.plan_loads({path: FILES[path]}, ledger, {path: 100}).unchanged
+    assert path in bl.plan_loads({path: FILES[path]}, ledger, {path: 60}).revised  # rows lost since
+    assert path in bl.plan_loads({path: FILES[path]}, ledger, {}).revised  # all rows gone
 
 
 @pytest.mark.parametrize(
@@ -86,7 +112,7 @@ def test_unexpected_path_is_refused(path):
     with pytest.raises(ValueError):
         bl.split_path(path)
     with pytest.raises(ValueError):
-        bl.reload_statements("bronze.ccd_enrollment", "/Volumes/workspace/bronze/raw/urban", path)
+        bl.reload_plan("bronze.ccd_enrollment", "/Volumes/workspace/bronze/raw/urban", path)
 
 
 def test_ledger_rows_record_the_manifest_checksum_with_an_action():

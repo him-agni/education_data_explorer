@@ -14,7 +14,17 @@
 GRANT USE CATALOG ON CATALOG ${catalog} TO `${app_sp}`;
 
 GRANT USE SCHEMA ON SCHEMA ${catalog}.gold TO `${app_sp}`;
-GRANT SELECT ON SCHEMA ${catalog}.gold TO `${app_sp}`;
+-- SELECT per published table, not on the schema (D-035): a new gold table is not readable by the app until it
+-- is granted here on purpose. Publishing (CREATE OR REPLACE ... DEEP CLONE) keeps these grants.
+GRANT SELECT ON TABLE ${catalog}.gold.state_year_enrollment TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.division_year_enrollment TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.division_year_grade TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.division_year_demographics TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.division_year_grade_demographics TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.school_year_profile TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.school_openings_closings TO `${app_sp}`;
+GRANT SELECT ON TABLE ${catalog}.gold.dataset_info TO `${app_sp}`;
+REVOKE SELECT ON SCHEMA ${catalog}.gold FROM `${app_sp}`;  -- the schema-wide grant before D-035
 
 GRANT USE SCHEMA ON SCHEMA ${catalog}.ops TO `${app_sp}`;
 GRANT WRITE VOLUME ON VOLUME ${catalog}.ops.app_event_files TO `${app_sp}`;

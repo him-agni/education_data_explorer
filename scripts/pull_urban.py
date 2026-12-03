@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import sys
 import time
@@ -60,6 +61,10 @@ DATASETS = {
 DEFAULT_DATASETS = ["directory", "district_directory", "enrollment"]
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+MAX_REDIRECTS = 3
+MAX_PAGES = 1000  # a year's largest dataset is about 30 pages of 10,000 rows
+MAX_RESPONSE_BYTES = 50_000_000  # a page is about 3 MB
 
 
 class PullError(Exception):
@@ -124,9 +129,17 @@ def fetch_all(
     """
     rows: list[dict] = []
     pages: list[str] = []
+    seen: set[str] = set()
     next_url, next_params = url, params
     while next_url:
+        if next_url in seen:
+            raise PullError(f"{url}: pagination loops back to {str(next_url)[:200]}")
+        if len(pages) >= MAX_PAGES:
+            raise PullError(f"{url}: more than {MAX_PAGES} pages, stopping")
+        seen.add(next_url)
         body = _get_json(session, next_url, next_params, retries, backoff, sleep)
+        if not isinstance(body, dict) or not isinstance(body.get("results", []), list):
+            raise PullError(f"{next_url}: response is not a page of results")
         pages.append(next_url)
         rows.extend(body.get("results") or [])
         next_url, next_params = body.get("next"), None  # `next` already carries the query
@@ -144,13 +157,32 @@ def same_origin(first: str, other: str) -> bool:
 
 
 def _get_json(session, url, params, retries, backoff, sleep) -> dict:
+    """One page as JSON. Redirects are not followed automatically: only to the same https site, at most
+    MAX_REDIRECTS times (D-035). A response over MAX_RESPONSE_BYTES is refused."""
     last_problem = "unknown"
-    for attempt in range(retries + 1):
+    first = url
+    redirects = 0
+    attempt = 0
+    while attempt <= retries:
         try:
-            response = session.get(url, params=params, timeout=60)
+            response = session.get(url, params=params, timeout=60, allow_redirects=False)
         except requests.RequestException as exc:
             last_problem = f"{type(exc).__name__}: {exc}"
         else:
+            if response.status_code in REDIRECT_STATUSES:
+                target = urllib.parse.urljoin(
+                    url, (getattr(response, "headers", {}) or {}).get("Location", "")
+                )
+                if not same_origin(first, target):
+                    raise PullError(f"{url}: redirected to another site: {target[:200]}")
+                redirects += 1
+                if redirects > MAX_REDIRECTS:
+                    raise PullError(f"{url}: more than {MAX_REDIRECTS} redirects")
+                url, params = target, None
+                continue  # a redirect is not a failed attempt
+            size = len(getattr(response, "content", b"") or b"")
+            if size > MAX_RESPONSE_BYTES:
+                raise PullError(f"{url}: response of {size} bytes is over the {MAX_RESPONSE_BYTES} limit")
             if response.status_code == 200:
                 try:
                     return response.json()
@@ -162,6 +194,7 @@ def _get_json(session, url, params, retries, backoff, sleep) -> dict:
                 raise PullError(f"{url}: HTTP {response.status_code} (not retried)")
         if attempt < retries:
             sleep(backoff * (2**attempt))
+        attempt += 1
     raise PullError(f"{url}: gave up after {retries + 1} attempts ({last_problem})")
 
 
@@ -190,10 +223,23 @@ def load_manifest(path: pathlib.Path) -> dict:
     return {"source": BASE_URL, "generated_by": "scripts/pull_urban.py", "files": {}}
 
 
-def save_manifest(path: pathlib.Path, manifest: dict) -> None:
+def write_atomically(path: pathlib.Path, data: bytes) -> None:
+    """Write to a temporary file beside the target, check it, then rename it into place (D-035).
+
+    An interrupted pull leaves either the old file or the new one, never half of one.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes(data)
+    if sha256_hex(temporary.read_bytes()) != sha256_hex(data):
+        temporary.unlink(missing_ok=True)
+        raise PullError(f"{path}: the written file does not match what was pulled")
+    os.replace(temporary, path)
+
+
+def save_manifest(path: pathlib.Path, manifest: dict) -> None:
     text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
-    path.write_bytes(text.encode("utf-8"))
+    write_atomically(path, text.encode("utf-8"))
 
 
 def pull_one(
@@ -234,18 +280,22 @@ def pull_one(
         "bytes": 0,
         "sha256": None,
     }
+    path = output_path(out_dir, dataset, fips, year)
     if not all_rows:
+        if path.exists():  # a refresh that comes back empty must not silently keep the old file (D-035)
+            raise PullError(
+                f"{dataset} fips={fips} year={year}: the API returned no rows, but {path.name} holds an "
+                "earlier pull. Check the source; remove the file by hand if the data was really withdrawn."
+            )
         return "empty", entry
 
     data = serialize_rows(all_rows)
-    path = output_path(out_dir, dataset, fips, year)
     entry["file"] = path.relative_to(out_dir).as_posix()
     entry["bytes"] = len(data)
     entry["sha256"] = sha256_hex(data)
     if path.exists() and sha256_hex(path.read_bytes()) == entry["sha256"]:
         return "unchanged", entry
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    write_atomically(path, data)
     return "written", entry
 
 

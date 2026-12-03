@@ -9,10 +9,12 @@ import pull_urban as pu
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, body=None, json_error=False):
+    def __init__(self, status_code=200, body=None, json_error=False, headers=None, content=b""):
         self.status_code = status_code
         self._body = body if body is not None else {}
         self._json_error = json_error
+        self.headers = headers or {}
+        self.content = content
 
     def json(self):
         if self._json_error:
@@ -27,7 +29,8 @@ class FakeSession:
         self.queue = list(queue)
         self.calls = []
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, timeout=None, allow_redirects=True):
+        assert allow_redirects is False  # redirects are checked by hand (D-035)
         self.calls.append((url, params))
         item = self.queue.pop(0)
         if isinstance(item, Exception):
@@ -256,3 +259,53 @@ def test_next_links_must_stay_on_the_same_https_site():
     with pytest.raises(pu.PullError, match="another site"):
         pu.fetch_all(session, "https://x/api", None, sleep=no_sleep)
     assert len(session.calls) == 1  # the foreign link was never requested
+
+
+# --- hardening (D-035) ------------------------------------------------------------------------
+
+
+def test_redirect_to_another_site_is_refused():
+    session = FakeSession([FakeResponse(302, headers={"Location": "https://evil.example/api"})])
+    with pytest.raises(pu.PullError, match="redirected to another site"):
+        pu.fetch_all(session, "https://x/api", None, sleep=no_sleep)
+
+
+def test_redirect_on_the_same_site_is_followed():
+    session = FakeSession([FakeResponse(301, headers={"Location": "/api/v2"}), page([row()])])
+    rows, _ = pu.fetch_all(session, "https://x/api", {"fips": 51}, sleep=no_sleep)
+    assert len(rows) == 1 and session.calls[1] == ("https://x/api/v2", None)
+
+
+def test_pagination_that_loops_back_is_refused():
+    session = FakeSession([page([row()], "https://x/api?page=2"), page([row()], "https://x/api?page=2")])
+    with pytest.raises(pu.PullError, match="loops back"):
+        pu.fetch_all(session, "https://x/api", None, sleep=no_sleep)
+
+
+def test_too_many_pages_is_refused(monkeypatch):
+    monkeypatch.setattr(pu, "MAX_PAGES", 2)
+    session = FakeSession([page([row()], f"https://x/api?page={n}") for n in range(2, 6)])
+    with pytest.raises(pu.PullError, match="more than 2 pages"):
+        pu.fetch_all(session, "https://x/api", None, sleep=no_sleep)
+
+
+def test_an_oversized_response_is_refused(monkeypatch):
+    monkeypatch.setattr(pu, "MAX_RESPONSE_BYTES", 10)
+    big = FakeResponse(200, {"results": [], "next": None}, content=b"x" * 11)
+    with pytest.raises(pu.PullError, match="over the 10 limit"):
+        pu.fetch_all(FakeSession([big]), "https://x/api", None, sleep=no_sleep)
+
+
+def test_files_are_written_atomically(tmp_path):
+    target = tmp_path / "a" / "part.jsonl"
+    pu.write_atomically(target, b"new\n")
+    assert target.read_bytes() == b"new\n" and not (tmp_path / "a" / "part.jsonl.tmp").exists()
+
+
+def test_an_empty_refresh_does_not_silently_keep_an_old_file(tmp_path):
+    old = pu.output_path(tmp_path, "directory", 51, 2022)
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"earlier pull\n")
+    session = FakeSession([page([])])
+    with pytest.raises(pu.PullError, match="returned no rows"):
+        pu.pull_one(session, tmp_path, "directory", 51, 2022, pause=0, sleep=no_sleep)

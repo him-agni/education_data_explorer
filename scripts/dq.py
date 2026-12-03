@@ -14,6 +14,7 @@ so the rules can run against scratch schemas (test_bronze, ...).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -294,8 +295,9 @@ RACE_TOTAL_MISMATCH_FAIL = 0.0
 RACE_TOTAL_MISMATCH_WARN = None
 
 
-def gold_rules(prefix: str, years: list[int]) -> list[Rule]:
-    q = lambda name: qualify(name, prefix)  # noqa: E731
+def gold_rules(prefix: str, years: list[int], gold_schema: str = "gold") -> list[Rule]:
+    """Gold rules. gold_schema="gold_next" checks the staged build before it is published (D-035)."""
+    q = lambda name: qualify(re.sub(r"^gold\b", gold_schema, name), prefix)  # noqa: E731
     rules = []
 
     for table, cols in check_gold.KEYS.items():
@@ -460,7 +462,25 @@ def gold_rules(prefix: str, years: list[int]) -> list[Rule]:
 
 EVENT_RETENTION_DAYS = 90  # questions in ops.app_events are deleted after this (D-032)
 BACKUP_EVERY_DAYS = 7
+# Tables that cannot be rebuilt from the raw files, plus bronze (the raw rows as delivered). App events are
+# left out on purpose: a backup would outlive their retention (D-032). ops_maintenance.py backs these up; the
+# monitor rule checks each one's newest snapshot (D-035).
+BACKED_UP = ["ops.run_log", "ops.dq_results", "ops.genie_eval_runs", "ops.bronze_loads", *check_bronze.TABLES]
 MIN_QUESTIONS_FOR_FAILURE_SHARE = 5  # below this a single failure says little
+
+
+def backup_age_sql(prefix: str = "") -> str:
+    """Days since the newest snapshot of the most out-of-date table in BACKED_UP (D-035).
+
+    Judged per table: one fresh snapshot cannot hide another table's stale or missing backup.
+    """
+    expected = ", ".join(f"'{qualify(name, prefix).replace('.', '__')}'" for name in BACKED_UP)
+    return f"""WITH snapshots AS (
+  SELECT regexp_extract(table_name, '^(.*)__[0-9]{{8}}$', 1) AS source, MAX(created) AS newest
+  FROM information_schema.tables WHERE table_schema = '{qualify("ops_backup", prefix)}' GROUP BY 1
+), expected AS (SELECT explode(array({expected})) AS source)
+SELECT MAX(COALESCE(DATEDIFF(current_date(), s.newest), 9999))
+FROM expected AS e LEFT JOIN snapshots AS s ON s.source = e.source"""
 
 
 def monitor_rules(prefix: str = "") -> list[Rule]:
@@ -518,9 +538,9 @@ def monitor_rules(prefix: str = "") -> list[Rule]:
             "monitor.days_since_backup",
             "monitor",
             q("ops_backup"),
-            f"Days since the newest backup snapshot (one is taken every {BACKUP_EVERY_DAYS} days)",
-            "SELECT DATEDIFF(current_date(), MAX(created)) FROM information_schema.tables "
-            f"WHERE table_schema = '{q('ops_backup')}'",
+            "Days since the newest snapshot of the most out-of-date backed-up table "
+            f"(every {BACKUP_EVERY_DAYS} days; a table with no snapshot counts as 9999)",
+            backup_age_sql(prefix),
             fail_above=BACKUP_EVERY_DAYS + 1,
         ),
         count_rule(
@@ -537,16 +557,22 @@ def monitor_rules(prefix: str = "") -> list[Rule]:
             "monitor.days_since_pipeline_success",
             "monitor",
             run_log,
-            "Days since the pipeline last built gold successfully (the source changes about once a year)",
+            "Days since the pipeline last published gold (the source changes about once a year)",
             f"SELECT DATEDIFF(current_date(), MAX(ended_at)) FROM {run_log} "
-            "WHERE step = 'gold' AND status = 'succeeded'",
+            "WHERE step = 'publish' AND status = 'succeeded'",  # gold is live only once published (D-035)
             fail_above=None,
             warn_above=400,
         ),
     ]
 
 
-def build_rules(layer: str, prefix: str = "", manifest: dict | None = None, years: list[int] | None = None):
+def build_rules(
+    layer: str,
+    prefix: str = "",
+    manifest: dict | None = None,
+    years: list[int] | None = None,
+    gold_schema: str = "gold",
+):
     if layer == "monitor":
         return monitor_rules(prefix)
     if layer == "bronze":
@@ -558,5 +584,5 @@ def build_rules(layer: str, prefix: str = "", manifest: dict | None = None, year
     if layer == "gold":
         if not years:
             raise ValueError("gold rules need the list of years")
-        return gold_rules(prefix, years)
+        return gold_rules(prefix, years, gold_schema)
     raise ValueError(f"unknown layer: {layer}")

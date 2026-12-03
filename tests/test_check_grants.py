@@ -35,6 +35,7 @@ def test_expected_grants_match_the_grants_file():
     """Every GRANT in sql/governance/grants.sql is in EXPECTED, and nothing more."""
     text = (REPO / "sql" / "governance" / "grants.sql").read_text(encoding="utf-8")
     statements = re.findall(r"^GRANT (.+?) ON (CATALOG|SCHEMA|TABLE|VOLUME) (\S+) TO", text, re.MULTILINE)
+    assert "GRANT SELECT ON SCHEMA" not in text  # per table since D-035
     from_file = {(kind, name.replace("${catalog}", "workspace"), priv) for priv, kind, name in statements}
     assert from_file == cg.expected_grants("workspace")
 
@@ -69,3 +70,43 @@ def test_smoke_reply_check():
     assert "not in the reply" in st.check_reply(wrong, "answer", "188887")
     decline = NS(kind="message", text="The data does not include class sizes.", rows=[], error="")
     assert st.check_reply(decline, "message", "") == ""
+
+
+def test_the_app_reads_exactly_the_genie_tables_and_dataset_info():
+    import json
+    import pathlib as pl
+
+    space = json.loads((pl.Path(__file__).resolve().parents[1] / "genie" / "space.json").read_text())
+    granted = {
+        g[1].split(".")[-1] for g in cg.expected_grants("workspace") if g[0] == "TABLE" and g[2] == "SELECT"
+    }
+    assert granted == {t.split(".")[-1] for t in space["tables"]} | {"dataset_info"}
+    assert not {g for g in cg.expected_grants("workspace") if g[0] == "SCHEMA" and g[2] == "SELECT"}
+
+
+def test_smoke_requires_a_complete_published_run():
+    import smoke_test
+
+    ok_steps = dict.fromkeys(smoke_test.PIPELINE_STEPS, "succeeded")
+    expected = {"bronze": 5, "silver": 25, "gold": 23}
+    full = {"bronze": (5, 0), "silver": (25, 0), "gold": (23, 0)}
+    assert smoke_test.pipeline_problems(ok_steps, full, expected) == ""
+    no_publish = {k: v for k, v in ok_steps.items() if k != "publish"}
+    assert "publish missing" in smoke_test.pipeline_problems(no_publish, full, expected)
+    stopped_early = {
+        "bronze": (5, 0),
+        "silver": (25, 0),
+    }  # gold rules never ran: 0 failures, but not complete
+    assert "gold rules 0 of 23" in smoke_test.pipeline_problems(ok_steps, stopped_early, expected)
+    assert "silver rules 24 of 25" in smoke_test.pipeline_problems(
+        ok_steps, {**full, "silver": (25, 1)}, expected
+    )
+
+
+def test_heartbeat_flags_late_and_missing_daily_tasks():
+    import smoke_test
+
+    fresh = dict.fromkeys(smoke_test.MAINTENANCE_STEPS, 3.0)
+    assert smoke_test.heartbeat_problems(fresh) == ""
+    assert smoke_test.heartbeat_problems({**fresh, "ops_backup": 30.0}) == "ops_backup 30 h ago"
+    assert smoke_test.heartbeat_problems({**fresh, "monitor": None}) == "monitor never"

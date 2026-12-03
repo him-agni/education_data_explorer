@@ -354,3 +354,40 @@ The owner chose to fix the claims first (batch A). The structural items are batc
 - **Leftover feasibility app** pinned to the same safe versions (Streamlit 1.67.0, Pillow 13.0.0) and added to CI's pip-audit.
 - **Licence:** MIT for the code (`LICENSE`, owner's choice), stated separately from the data's ODC-By credit.
 - **Not done in batch A:** the batch B items in the handoff.
+
+## D-035: Outside review, batch B: structural fixes (2026-12-03)
+The structural half of the outside review (D-034), handoff items 16 to 21. Each was tested live as well as in unit tests.
+- **16. Gold is checked before it goes live.** `gold` now builds into the staging schema `gold_next` (`run_sql.stage_gold`), and `check_gold` runs all 23 rules there (`run_dq --gold-schema gold_next`). Only then does the new `publish_gold` task copy each table into `gold` with `CREATE OR REPLACE ... DEEP CLONE`.
+  - An experiment came first. DEEP CLONE copies a table's keys (pointing at the source) and keeps the target's grants. So publish drops the copied constraints and re-adds the project's own, and it checks the row counts match.
+  - The first staged run: 23 of 23 rules on `gold_next`, 200,270 rows published, `pk_`/`fk_` keys all pointing at `gold`, and the grants intact.
+  - The previous gold is restorable with Delta time travel.
+  - Not atomic across tables: the copy takes seconds, table by table.
+- **17. Event files are sealed.** The app encrypts each event before writing it (`app/sealed.py`): AES-256-GCM with a fresh key, wrapped with RSA-OAEP for a public key committed as `app/event_public_key.pem`.
+  - The private key exists only in the Databricks secret `education-data-explorer/event-private-key`. Its ACL: READ for the pipeline service principal, MANAGE for the owner, nothing for the app.
+  - So the READ VOLUME the app needs (D-032) only ever shows it ciphertext. Without the public key, the app writes nothing rather than writing in clear.
+  - The loader opens each file, inserts with a NOT IN guard on event_id (idempotent), and deletes exactly the files it loaded. A file still unloaded after 2 days fails the task.
+  - Live: 18 files read (sealed, plus plain ones from earlier that day), 9 new rows (the rest already loaded), 0 unreadable, 0 left.
+  - `cryptography` is pinned at 50.0.2; 51.0.0 was a day old.
+  - Rotation: `scripts/rotate_event_key.py`.
+- **18. Narrower reads, expiring conversations.**
+  - The app's SELECT is granted per table: the seven Genie tables and `dataset_info`. The schema-wide grant is revoked, so a new gold table is not readable until granted.
+  - The drift check now inspects every table in all six project schemas (64 objects, against 19 before). Its grant collection is shared with the smoke test.
+  - The app deletes its own Genie conversations older than 90 days, at start and every 12 hours, matching the event log.
+- **19. Retention and backups.** Retention runs even if event loading failed (`run_if: ALL_DONE`). `monitor.days_since_backup` now judges each backed-up table's newest snapshot; a missing table counts as 9999 days. Before, any one fresh snapshot could hide a stale one.
+- **20. Loading gaps closed.**
+  - The ledger treats a matching checksum with lost bronze rows as revised.
+  - A revised file is staged, its row count checked, and swapped in with one `INSERT ... REPLACE WHERE` (no delete-then-reload window), matched on the configured raw root (no fixed `/urban/`).
+  - Silver checks an ID's digits and length before padding it, because `lpad` cuts long strings. A 13-digit ID is now quarantined; this was tested on the real silver SQL.
+  - Raw files and the manifest are written to a temporary file, verified, then renamed.
+  - An empty refresh of a file that exists fails instead of silently keeping the old data.
+  - Redirects are followed only on the same https site, at most 3. Pagination refuses cycles, more than 1,000 pages, and responses over 50 MB.
+  - Every result chunk is read, and a truncated result raises.
+  - Every statement has a 30-minute deadline, after which it is cancelled.
+  - Genie results flag truncation, and the app says so.
+  - The silver integration test uses unique schemas and drops only what it created.
+- **21. Stronger evidence.**
+  - Each evaluation run writes a full artifact (every reply with all rows, plus the deployed space as the API returns it) to `ops.eval_artifacts`. Its SHA-256 and the space's SHA-256 are recorded on every row (three new columns). Text is no longer cut at 2,000 characters.
+  - A two-question check confirmed both checksums match.
+  - The smoke test requires a complete run (bronze, silver, gold and publish succeeded, with every layer's full rule count) and a heartbeat (each daily task within 26 hours).
+  - Genie is still smoke-tested as the maintainer: there is no way to sign in as the app's identity from a laptop. The daily monitor's failed-answer rule covers the app's identity.
+- **Still not covered:** nothing outside Databricks watches the daily job (the heartbeat is checked by the smoke test, which a person runs). Publishing is per table, not one transaction. Batch C (demo, offline exploration, fresh benchmark) is open.

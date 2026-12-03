@@ -11,6 +11,9 @@ GENIE_SPACE_ID = os.environ.get("GENIE_SPACE_ID", "")
 WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID", "")
 # Event files go here (events.py); the ops-maintenance job loads them into ops.app_events.
 EVENTS_VOLUME = os.environ.get("EVENTS_VOLUME", f"/Volumes/{CATALOG}/ops/app_event_files")
+# Events are sealed with this public key; only the pipeline holds the private key (D-035). Public, so in git.
+_KEY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "event_public_key.pem")
+EVENT_PUBLIC_KEY = open(_KEY_FILE, "rb").read() if os.path.exists(_KEY_FILE) else b""
 MAX_QUESTIONS_PER_SESSION = int(os.environ.get("MAX_QUESTIONS_PER_SESSION", "20"))
 MAX_QUESTION_CHARS = 400
 GENIE_TIMEOUT_SECONDS = 120
@@ -40,7 +43,13 @@ GENIE_TABLES = [
     "gold.school_openings_closings",
 ]
 ALLOWED_TABLES = {f"{CATALOG}.{name}".lower() for name in GENIE_TABLES}
-MAX_ROWS_KEPT = 1000  # rows held per answer in the session; the table shows 25, charts at most a few hundred
+MAX_ROWS_KEPT = 1000
+GENIE_CONVERSATION_DAYS = int(
+    os.environ.get("GENIE_CONVERSATION_DAYS", "90")
+)  # same as the event log (D-035)
+HOUSEKEEPING_EVERY_SECONDS = (
+    12 * 3600
+)  # rows held per answer in the session; the table shows 25, charts at most a few hundred
 
 SUBMISSION_LIMITS = {"user": [(SUBMISSIONS_PER_USER_PER_MINUTE, 60)]}
 GENIE_LIMITS = {
@@ -71,7 +80,7 @@ FOOTER = (
 
 PRIVACY_NOTE = (
     "Please don't include names, contact details or other personal information. Questions are sent to "
-    "Databricks Genie, which keeps its own conversation history, and the app keeps them for 90 days. Email "
+    "Databricks Genie and kept for 90 days, both in the app's log and in Genie's conversation history. Email "
     "addresses, phone numbers, ID numbers and street addresses are removed first, but not names."
 )
 

@@ -33,6 +33,7 @@ class GenieResult:
     message_id: str = ""
     latency_seconds: float = 0.0
     error: str = ""
+    truncated: bool = False  # Genie's result was cut short, so the table is not the whole answer
 
 
 def asks_back(text: str) -> bool:
@@ -71,7 +72,9 @@ def parse_message(message, fetch_result) -> GenieResult:
             result.sql = query.query
             if getattr(query, "description", None):
                 texts.append(query.description.strip())
-            result.columns, result.rows = fetch_result(attachment.attachment_id)
+            fetched = fetch_result(attachment.attachment_id)
+            result.columns, result.rows = fetched[0], fetched[1]
+            result.truncated = bool(fetched[2]) if len(fetched) > 2 else False
         suggested = getattr(attachment, "suggested_questions", None)
         if suggested is not None and getattr(suggested, "questions", None):
             result.suggestions = [q for q in suggested.questions if q][:3]
@@ -105,7 +108,12 @@ class GenieClient:
             if statement.manifest and statement.manifest.schema and statement.manifest.schema.columns:
                 columns = [c.name for c in statement.manifest.schema.columns]
             rows = (statement.result.data_array if statement.result else None) or []
-            return columns, rows
+            manifest = statement.manifest
+            chunks = getattr(manifest, "total_chunk_count", None) or 1
+            truncated = (
+                bool(getattr(manifest, "truncated", False)) or chunks > 1
+            )  # only the first chunk is here
+            return columns, rows, truncated
 
         return fetch
 
@@ -145,3 +153,36 @@ class GenieClient:
 
         rating = GenieFeedbackRating.POSITIVE if positive else GenieFeedbackRating.NEGATIVE
         self.client.genie.send_message_feedback(self.space_id, conversation_id, message_id, rating)
+
+
+# ---------------------------------------------------------------- expiring old conversations (D-035)
+
+
+def conversations_to_expire(conversations, now_ms: int, days: int) -> list[str]:
+    """IDs of conversations created more than `days` ago. Pure: conversations carry created_timestamp (ms)."""
+    cutoff = now_ms - days * 86_400_000
+    return [
+        c.conversation_id
+        for c in conversations
+        if getattr(c, "created_timestamp", None) and int(c.created_timestamp) < cutoff
+    ]
+
+
+def expire_conversations(client, space_id: str, days: int, now=time.time) -> tuple[int, int]:
+    """Delete this identity's Genie conversations older than `days`. Returns (checked, deleted).
+
+    The app's conversations hold what people asked, so they follow the event log's retention. Genie lists only
+    the caller's own conversations here, so this never touches anyone else's.
+    """
+    checked, old, token = 0, [], None
+    while True:
+        page = client.genie.list_conversations(space_id, page_size=100, page_token=token)
+        conversations = page.conversations or []
+        checked += len(conversations)
+        old += conversations_to_expire(conversations, int(now() * 1000), days)
+        token = page.next_page_token
+        if not token or not conversations:
+            break
+    for conversation_id in old:
+        client.genie.delete_conversation(space_id, conversation_id)
+    return checked, len(old)

@@ -106,6 +106,8 @@ Designed around the benchmark questions in `eval/questions.csv`. One grain per t
 | `gold.division_year_grade_demographics` | a division, grade, race group and year | 146,269 | race and ethnicity for one grade or a grade band (elementary, middle, high). Added 2026-12-03 (D-033) |
 | `gold.dataset_info` | the whole dataset (1 row) | 1 | the app's "data as of" line: school years covered, pull date, source. Not in the Genie space. Added 2026-12-02 |
 
+Gold is built in the staging schema `gold_next`, checked there by the 23 gold rules, and published to `gold` only when they all pass (D-035). `gold_next` keeps the last staged build; the app and Genie read only `gold`.
+
 Rules built into gold:
 - **Division** = a regular local school district in any year (132). `division_name` is the agency's LATEST name for every year, so one division has one name. `division_type` is County, City or Other (Other: Alleghany Highlands, Colonial Beach, West Point, whose names say neither).
 - **State total** includes every agency; division totals leave out regional, specialized and state-operated agencies (0.005% to 0.024% of students).

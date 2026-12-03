@@ -10,11 +10,13 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "app"))
 
+import pytest  # noqa: E402
+
 import config  # noqa: E402
 import events  # noqa: E402
 import genie_client as gc  # noqa: E402
-import pytest  # noqa: E402
 import results  # noqa: E402
+import sealed  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
@@ -267,7 +269,7 @@ def test_event_file_path_and_content():
     event = events.build_event("s1", "question", question="'); DROP TABLE x; --", latency_seconds=14.2)
     path = events.event_path("/Volumes/workspace/ops/app_event_files/", event)
     assert (
-        path == f"/Volumes/workspace/ops/app_event_files/{event['created_at'][:10]}/{event['event_id']}.json"
+        path == f"/Volumes/workspace/ops/app_event_files/{event['created_at'][:10]}/{event['event_id']}.enc"
     )
     data = json.loads(events.event_json(event))
     assert list(data) == sorted(events.COLUMNS) and data["question"] == "'); DROP TABLE x; --"
@@ -296,21 +298,53 @@ def test_write_event_never_raises():
         def upload(self, *args, **kwargs):
             raise PermissionError("no WRITE VOLUME")
 
-    error = events.write_event(NS(files=Broken()), "/Volumes/w/ops/v", events.build_event("s", "x"))
+    _, public = sealed.new_key_pair(2048)
+    error = events.write_event(NS(files=Broken()), "/Volumes/w/ops/v", events.build_event("s", "x"), public)
     assert "no WRITE VOLUME" in error
 
 
-def test_write_event_success_returns_empty():
+def test_write_event_writes_only_sealed_files():
     calls = []
 
     class Ok:
         def upload(self, path, contents, overwrite):
-            calls.append((path, json.loads(contents.read()), overwrite))
+            calls.append((path, contents.read(), overwrite))
 
-    event = events.build_event("s", "x")
-    assert events.write_event(NS(files=Ok()), "/Volumes/w/ops/v", event) == ""
-    assert calls[0][0].endswith(f"/{event['event_id']}.json") and calls[0][1]["event_type"] == "x"
-    assert calls[0][2] is False  # never overwrite another event
+    private, public = sealed.new_key_pair(2048)
+    event = events.build_event("s", "x", question="How many students in Fairfax?")
+    assert events.write_event(NS(files=Ok()), "/Volumes/w/ops/v", event, public) == ""
+    path, blob, overwrite = calls[0]
+    assert path.endswith(f"/{event['event_id']}.enc") and overwrite is False
+    assert b"Fairfax" not in blob  # the stored file is ciphertext
+    assert json.loads(sealed.open_sealed(blob, private))["question"] == "How many students in Fairfax?"
+
+
+def test_without_the_public_key_nothing_is_written():
+    calls = []
+    files = NS(upload=lambda *a, **k: calls.append(a))
+    error = events.write_event(NS(files=files), "/Volumes/w/ops/v", events.build_event("s", "x"), b"")
+    assert "no public key" in error and calls == []
+
+
+def test_sealed_files_need_the_right_key_and_detect_tampering():
+    private, public = sealed.new_key_pair(2048)
+    other_private, _ = sealed.new_key_pair(2048)
+    blob = sealed.seal(b'{"a": 1}', public)
+    assert sealed.open_sealed(blob, private) == b'{"a": 1}'
+    with pytest.raises(sealed.SealError):
+        sealed.open_sealed(blob, other_private)
+    document = json.loads(blob)
+    document["data"] = document["data"][:-4] + "AAAA"
+    with pytest.raises(sealed.SealError):
+        sealed.open_sealed(json.dumps(document).encode(), private)
+    with pytest.raises(sealed.SealError):
+        sealed.open_sealed(b'{"question": "plain"}', private)
+
+
+def test_the_committed_public_key_is_a_public_key_only():
+    text = (REPO / "app" / "event_public_key.pem").read_text(encoding="ascii")
+    assert text.startswith("-----BEGIN PUBLIC KEY-----") and "PRIVATE" not in text
+    assert config.EVENT_PUBLIC_KEY == text.encode("ascii")
 
 
 def test_data_as_of_line():
@@ -352,3 +386,37 @@ def test_every_benchmark_question_reaches_genie_unchanged():
     rows = csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8"))
     questions = [r["question"] for r in rows] + config.EXAMPLE_QUESTIONS
     assert [q for q in questions if events.redact(q) != q] == []
+
+
+# ---------------------------------------------------------------- Genie conversation expiry (D-035)
+
+
+def test_only_conversations_past_retention_are_expired():
+    day = 86_400_000
+    now = 100 * day
+    convos = [
+        NS(conversation_id="old", created_timestamp=now - 91 * day),
+        NS(conversation_id="recent", created_timestamp=now - 89 * day),
+        NS(conversation_id="no_time", created_timestamp=None),
+    ]
+    assert gc.conversations_to_expire(convos, now, 90) == ["old"]
+
+
+def test_expiry_pages_through_and_deletes_only_old_ones():
+    day = 86_400_000
+    now_s = 200 * day / 1000
+    pages = {
+        None: NS(conversations=[NS(conversation_id="a", created_timestamp=10 * day)], next_page_token="p2"),
+        "p2": NS(conversations=[NS(conversation_id="b", created_timestamp=199 * day)], next_page_token=None),
+    }
+    deleted = []
+
+    class Genie:
+        def list_conversations(self, space_id, page_size=None, page_token=None):
+            return pages[page_token]
+
+        def delete_conversation(self, space_id, conversation_id):
+            deleted.append(conversation_id)
+
+    checked, removed = gc.expire_conversations(NS(genie=Genie()), "s", 90, now=lambda: now_s)
+    assert (checked, removed, deleted) == (2, 1, ["a"])

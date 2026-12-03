@@ -18,7 +18,7 @@ import sys
 
 import run_sql
 
-SCHEMAS = ("bronze", "silver", "gold", "ops", "ops_backup")
+SCHEMAS = ("bronze", "silver", "gold", "gold_next", "ops", "ops_backup")
 PRINCIPAL = re.compile(r"[A-Za-z0-9@._+-]{1,255}")
 
 

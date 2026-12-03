@@ -1,15 +1,15 @@
 """Check that the app's service principal holds exactly the grants in sql/governance/grants.sql: none missing,
 none extra. Extra privileges are how least privilege erodes, so they fail too.
 
-It looks at the catalog, every schema (bronze, silver, gold, ops), every table in gold and ops and every
-volume in bronze and ops, and compares what SHOW GRANTS reports for the app's identity with EXPECTED below
-(keep the two files in step).
+It looks at the catalog, the project schemas (bronze, silver, gold, gold_next, ops, ops_backup), every
+table in them and every volume in bronze and ops, and compares what SHOW GRANTS reports for the app's
+identity with EXPECTED below (keep the two files in step).
 
 Usage:
     python scripts/check_grants.py --app enrollment-explorer
-Exit code 0 when the grants on the inspected objects match exactly, 1 otherwise. Not inspected: other
-catalogs, bronze and silver tables (their schemas are), ops_backup, functions, workspace permissions and group
-membership.
+Exit code 0 when the grants on the inspected objects match exactly, 1 otherwise. Inspected: the catalog, the
+six project schemas, every table in them, and the volumes in bronze and ops. Not inspected: other catalogs,
+functions, workspace permissions and group membership.
 """
 
 from __future__ import annotations
@@ -18,7 +18,18 @@ import argparse
 import os
 import sys
 
-SCHEMAS = ("bronze", "silver", "gold", "ops")
+SCHEMAS = ("bronze", "silver", "gold", "gold_next", "ops", "ops_backup")
+# Tables the app may read: the Genie tables and dataset_info (the data-as-of line), one by one (D-035).
+APP_TABLES = (
+    "state_year_enrollment",
+    "division_year_enrollment",
+    "division_year_grade",
+    "division_year_demographics",
+    "division_year_grade_demographics",
+    "school_year_profile",
+    "school_openings_closings",
+    "dataset_info",
+)
 
 
 def expected_grants(catalog: str) -> set[tuple[str, str, str]]:
@@ -26,7 +37,7 @@ def expected_grants(catalog: str) -> set[tuple[str, str, str]]:
     return {
         ("CATALOG", catalog, "USE CATALOG"),
         ("SCHEMA", f"{catalog}.gold", "USE SCHEMA"),
-        ("SCHEMA", f"{catalog}.gold", "SELECT"),
+        *(("TABLE", f"{catalog}.gold.{table}", "SELECT") for table in APP_TABLES),
         ("SCHEMA", f"{catalog}.ops", "USE SCHEMA"),
         ("VOLUME", f"{catalog}.ops.app_event_files", "WRITE VOLUME"),
         ("VOLUME", f"{catalog}.ops.app_event_files", "READ VOLUME"),  # needed to write a file (D-032)
@@ -40,6 +51,36 @@ def without_catalog(grants: set) -> set:
     run by a person, checks every level.
     """
     return {g for g in grants if g[0] != "CATALOG"}
+
+
+def collect_grants(rows, catalog: str, principal: str, skip_catalog: bool = False) -> tuple[set, int]:
+    """(grants the principal holds on the inspected objects, objects inspected). Shared with smoke_test.py, so
+    both always look at the same objects. rows(sql) runs one query."""
+    actual: set[tuple[str, str, str]] = set()
+    checked = 0
+    if not skip_catalog:
+        actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON CATALOG {catalog}"), principal)
+        checked += 1
+    for schema in SCHEMAS:
+        actual |= parse_show_grants(
+            rows(f"SHOW GRANTS `{principal}` ON SCHEMA {catalog}.{schema}"), principal
+        )
+        checked += 1
+    for schema in SCHEMAS:  # every table in every project schema (D-035; before, gold and ops only)
+        for (table,) in rows(
+            f"SELECT table_name FROM {catalog}.information_schema.tables WHERE table_schema = '{schema}'"
+        ):
+            name = f"{catalog}.{schema}.{table}"
+            actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON TABLE {name}"), principal)
+            checked += 1
+    for schema, volume in rows(
+        f"SELECT volume_schema, volume_name FROM {catalog}.information_schema.volumes "
+        "WHERE volume_schema IN ('bronze', 'ops')"
+    ):
+        name = f"{catalog}.{schema}.{volume}"
+        actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON VOLUME {name}"), principal)
+        checked += 1
+    return actual, checked
 
 
 def compare(expected: set, actual: set) -> tuple[list, list]:
@@ -74,31 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     def rows(sql: str) -> list[list]:
         return run_sql.query_rows(client, warehouse_id, args.catalog, sql)
 
-    actual: set[tuple[str, str, str]] = set()
-    checked = 0
-    if not args.skip_catalog:
-        actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON CATALOG {args.catalog}"), principal)
-        checked += 1
-    for schema in SCHEMAS:
-        actual |= parse_show_grants(
-            rows(f"SHOW GRANTS `{principal}` ON SCHEMA {args.catalog}.{schema}"), principal
-        )
-        checked += 1
-    for schema in ("gold", "ops"):
-        for (table,) in rows(
-            f"SELECT table_name FROM {args.catalog}.information_schema.tables WHERE table_schema = '{schema}'"
-        ):
-            name = f"{args.catalog}.{schema}.{table}"
-            actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON TABLE {name}"), principal)
-            checked += 1
-    for schema, volume in rows(
-        f"SELECT volume_schema, volume_name FROM {args.catalog}.information_schema.volumes "
-        "WHERE volume_schema IN ('bronze', 'ops')"
-    ):
-        name = f"{args.catalog}.{schema}.{volume}"
-        actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON VOLUME {name}"), principal)
-        checked += 1
-
+    actual, checked = collect_grants(rows, args.catalog, principal, args.skip_catalog)
     expected = expected_grants(args.catalog)
     missing, extra = compare(without_catalog(expected) if args.skip_catalog else expected, actual)
     print(f"app {args.app}: {len(actual)} grants found on {checked} objects")

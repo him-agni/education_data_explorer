@@ -1,8 +1,8 @@
 """Daily housekeeping for the running system (the ops-maintenance job, D-032).
 
-    events     load the app's event files from the volume ops.app_event_files into ops.app_events, then
-               delete the folders of days that are over (the app writes today's folder; yesterday's is kept
-               one more day in case a write arrived late)
+    events     open the app's sealed event files in ops.app_event_files (the private key is a Databricks
+               secret), insert them into ops.app_events (skipping any already there), and delete exactly the
+               files that were loaded. A file still unloaded after 2 days fails the task (D-035)
     retention  delete app events older than 90 days (people can type personal details into a question),
                and VACUUM so the deleted rows also leave the table's history after 7 days
     backup     every 7 days, a dated DEEP CLONE of every table that cannot be rebuilt from the raw files
@@ -23,6 +23,8 @@ Restore a table from a snapshot (see docs/runbook.md):
 from __future__ import annotations
 
 import argparse
+import base64
+import json
 import os
 import pathlib
 import re
@@ -34,11 +36,12 @@ try:  # a Databricks spark_python_task may not define __file__
 except NameError:
     SCRIPTS = pathlib.Path(sys.argv[0]).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS.parent / "app"))  # sealed.py (D-035)
 
-import check_bronze  # noqa: E402
 import dq  # noqa: E402
 import ops_log  # noqa: E402
 import run_sql  # noqa: E402
+import sealed  # noqa: E402
 
 TASKS = ("events", "retention", "backup")
 EVENT_COLUMNS = {  # column -> SQL type, as in ops.app_events (app/events.py writes the same names)
@@ -56,7 +59,7 @@ EVENT_COLUMNS = {  # column -> SQL type, as in ops.app_events (app/events.py wri
     "message_id": "STRING",
     "error": "STRING",
 }
-BACKED_UP = ["ops.run_log", "ops.dq_results", "ops.genie_eval_runs", "ops.bronze_loads", *check_bronze.TABLES]
+BACKED_UP = dq.BACKED_UP
 KEEP_SNAPSHOTS = 5
 DAY_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")
 SNAPSHOT = re.compile(r"(?P<source>[a-z0-9_]+__[a-z0-9_]+?)__(?P<day>\d{8})")
@@ -65,20 +68,41 @@ SNAPSHOT = re.compile(r"(?P<source>[a-z0-9_]+__[a-z0-9_]+?)__(?P<day>\d{8})")
 # ---------------------------------------------------------------- events
 
 
-def copy_events_sql(table: str, volume_path: str) -> str:
-    """COPY INTO from the event files, one folder per day (hence the pattern: COPY INTO does not look into
-    folders by itself). COPY INTO remembers loaded files, so running it twice adds nothing."""
-    columns = ",\n    ".join(f"CAST({name} AS {kind}) AS {name}" for name, kind in EVENT_COLUMNS.items())
-    return f"""COPY INTO {table}
-FROM (
-  SELECT
-    {columns}
-  FROM '{volume_path.rstrip("/")}/'
-)
-FILEFORMAT = JSON
-PATTERN = '*/*.json'
-FORMAT_OPTIONS ('primitivesAsString' = 'true')
-COPY_OPTIONS ('mergeSchema' = 'false')"""
+SECRET_SCOPE = "education-data-explorer"
+SECRET_KEY = "event-private-key"  # the private half of app/event_public_key.pem (D-035)
+INSERT_BATCH = 200
+STALE_AFTER_DAYS = 2  # an event file still unloaded after this fails the task (and so emails the owner)
+
+
+def parse_event_file(name: str, blob: bytes, private_key_pem: bytes) -> dict:
+    """One event from its file: sealed (.enc, D-035) or plain (.json, written before sealing).
+
+    Raises on anything that is not exactly one event with the expected columns.
+    """
+    if name.endswith(".enc"):
+        blob = sealed.open_sealed(blob, private_key_pem)
+    elif not name.endswith(".json"):
+        raise ValueError(f"not an event file: {name}")
+    event = json.loads(blob)
+    if not isinstance(event, dict) or set(event) != set(EVENT_COLUMNS):
+        raise ValueError(f"{name}: columns are not those of ops.app_events")
+    return event
+
+
+def insert_events_sql(table: str, events: list[dict]) -> str:
+    """One INSERT for a batch of events. Events already in the table (same event_id) are skipped, so loading a
+    file twice adds nothing. Text is kept whole (no 2,000-character cut, D-035)."""
+    names = list(EVENT_COLUMNS)
+    rows = ",\n  ".join(
+        "(" + ", ".join(ops_log.sql_literal(event[name], limit=None) for name in names) + ")"
+        for event in events
+    )
+    casts = ", ".join(f"CAST(v.{name} AS {kind})" for name, kind in EVENT_COLUMNS.items())
+    return (
+        f"INSERT INTO {table} ({', '.join(names)})\n"
+        f"SELECT {casts}\nFROM VALUES\n  {rows}\nAS v({', '.join(names)})\n"
+        f"WHERE v.event_id NOT IN (SELECT event_id FROM {table} WHERE event_id IS NOT NULL)"
+    )
 
 
 def day_folders_to_remove(names: list[str], today: date) -> list[str]:
@@ -147,30 +171,43 @@ def snapshot_plan(
 
 
 def run_task(
-    task: str, execute, query, files, catalog: str, prefix: str, today: date
+    task: str, execute, query, files, catalog: str, prefix: str, today: date, read_private_key=lambda: b""
 ) -> tuple[int, int, str]:
     """Do one task. Returns (rows or files in, rows or files out, message for ops.run_log)."""
     events_table, backup_schema = f"{prefix}ops.app_events", f"{prefix}ops_backup"
     if task == "events":
         volume = f"/Volumes/{catalog}/{prefix}ops/app_event_files"
+        private_key = read_private_key()
         folders = [e.name for e in files.list_directory_contents(volume) if e.is_directory]
-        waiting = sum(
-            1 for f in folders for e in files.list_directory_contents(f"{volume}/{f}") if not e.is_directory
-        )
-        loaded = 0
-        if waiting:
-            rows = query(copy_events_sql(events_table, volume))
-            loaded = int(rows[0][0]) if rows and rows[0] and rows[0][0] is not None else 0
-        removed = day_folders_to_remove(folders, today)
-        for folder in removed:
+        events, loaded_paths, failures = [], [], []
+        for folder in folders:
             for entry in files.list_directory_contents(f"{volume}/{folder}"):
-                files.delete(entry.path)
-            files.delete_directory(f"{volume}/{folder}")
-        return (
-            waiting,
-            loaded,
-            f"{waiting} event files waiting, {loaded} rows loaded, {len(removed)} day folders removed",
+                if entry.is_directory:
+                    continue
+                try:
+                    blob = files.download(entry.path).contents.read()
+                    events.append(parse_event_file(entry.name, blob, private_key))
+                    loaded_paths.append(entry.path)
+                except Exception as exc:  # noqa: BLE001 - one bad file must not stop the others
+                    failures.append((folder, entry.name, f"{type(exc).__name__}: {exc}"))
+        inserted = 0
+        for start_at in range(0, len(events), INSERT_BATCH):
+            rows = query(insert_events_sql(events_table, events[start_at : start_at + INSERT_BATCH]))
+            inserted += int(rows[0][0]) if rows and rows[0] and rows[0][0] is not None else 0
+        for path in loaded_paths:  # only what was read and inserted; a file written meanwhile stays
+            files.delete(path)
+        for folder in day_folders_to_remove(folders, today):
+            if not any(True for _ in files.list_directory_contents(f"{volume}/{folder}")):
+                files.delete_directory(f"{volume}/{folder}")
+        stale = [f for f in failures if DAY_FOLDER.fullmatch(f[0]) and
+                 date.fromisoformat(f[0]) < today - timedelta(days=STALE_AFTER_DAYS)]  # fmt: skip
+        message = (
+            f"{len(loaded_paths)} event files read, {inserted} new rows, {len(failures)} could not be read"
         )
+        if stale:
+            first = f"{stale[0][1]} ({stale[0][2]})"
+            raise RuntimeError(f"{message}; {len(stale)} older than {STALE_AFTER_DAYS} days, first: {first}")
+        return len(loaded_paths) + len(failures), inserted, message
     if task == "retention":
         before = int(query(f"SELECT COUNT(*) FROM {events_table}")[0][0])
         for statement in retention_sql(events_table, dq.EVENT_RETENTION_DAYS):
@@ -225,8 +262,19 @@ def main(argv: list[str] | None = None) -> int:
         ops_log.ensure_ops_tables(
             client, warehouse_id, args.catalog, pathlib.Path(args.repo_root), args.schema_prefix
         )
+
+        def read_private_key() -> bytes:
+            return base64.b64decode(client.secrets.get_secret(SECRET_SCOPE, SECRET_KEY).value)
+
         rows_in, rows_out, message = run_task(
-            args.task, execute, query, client.files, args.catalog, args.schema_prefix, started.date()
+            args.task,
+            execute,
+            query,
+            client.files,
+            args.catalog,
+            args.schema_prefix,
+            started.date(),
+            read_private_key,
         )
         row.update(status="succeeded", rows_in=rows_in, rows_out=rows_out, message=message)
         print(f"{args.task}: {message}")

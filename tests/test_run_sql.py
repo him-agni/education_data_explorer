@@ -116,3 +116,75 @@ def test_volume_paths(path, ok):
 def test_parser_refuses_an_unsafe_catalog():
     with pytest.raises(SystemExit):
         rs.build_parser().parse_args(["x.sql", "--catalog", "workspace; DROP SCHEMA gold"])
+
+
+# ---------------------------------------------------------------- chunks and deadlines (D-035)
+
+from types import SimpleNamespace as NS  # noqa: E402
+
+
+class FakeStatements:
+    def __init__(self, states, chunks=None):
+        self.states = list(states)
+        self.chunks = chunks or {}
+        self.cancelled = []
+
+    def _response(self):
+        state = self.states.pop(0)
+        return NS(
+            statement_id="s1",
+            status=NS(state=NS(value=state), error=None),
+            manifest=NS(total_chunk_count=1 + len(self.chunks), truncated=False),
+            result=NS(data_array=[["a"]]),
+        )
+
+    def execute_statement(self, **kwargs):
+        return self._response()
+
+    def get_statement(self, statement_id):
+        return self._response()
+
+    def cancel_execution(self, statement_id):
+        self.cancelled.append(statement_id)
+
+    def get_statement_result_chunk_n(self, statement_id, index):
+        return NS(data_array=self.chunks[index])
+
+
+def test_every_result_chunk_is_read():
+    client = NS(statement_execution=FakeStatements(["SUCCEEDED"], chunks={1: [["b"]], 2: [["c"], ["d"]]}))
+    assert rs.query_rows(client, "w", "workspace", "SELECT 1") == [["a"], ["b"], ["c"], ["d"]]
+
+
+def test_a_truncated_result_raises_instead_of_returning_part():
+    response = NS(
+        statement_id="s", result=NS(data_array=[["a"]]), manifest=NS(total_chunk_count=1, truncated=True)
+    )
+    with pytest.raises(rs.SqlError, match="truncated"):
+        rs.all_rows(NS(), response)
+
+
+def test_a_statement_past_its_deadline_is_cancelled():
+    fake = FakeStatements(["RUNNING"] * 10)
+    times = iter([0, 10, 20, 31, 40, 50])
+    with pytest.raises(rs.SqlError, match="cancelled"):
+        rs.run_statement(
+            NS(statement_execution=fake), "w", "workspace", "SELECT 1", timeout_seconds=30,
+            clock=lambda: next(times), sleep=lambda s: None,
+        )  # fmt: skip
+    assert fake.cancelled == ["s1"]
+
+
+# ---------------------------------------------------------------- gold staging (D-035)
+
+
+def test_stage_gold_points_only_gold_at_staging():
+    sql = "CREATE OR REPLACE TABLE gold.x AS SELECT * FROM silver.y JOIN gold.z USING (k)"
+    assert (
+        rs.stage_gold(sql)
+        == "CREATE OR REPLACE TABLE gold_next.x AS SELECT * FROM silver.y JOIN gold_next.z USING (k)"
+    )
+    assert rs.stage_gold("SELECT * FROM test_gold.x JOIN test_silver.y", "test_") == (
+        "SELECT * FROM test_gold_next.x JOIN test_silver.y"
+    )
+    assert rs.stage_gold("SELECT * FROM gold_next.x") == "SELECT * FROM gold_next.x"  # already staged

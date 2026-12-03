@@ -261,3 +261,11 @@ def test_compare_reports_differences_and_missing_tables():
     assert len(problems) == 3
     assert problems[0].startswith("b:") and "missing on the right" in problems[1]
     assert ct.compare(left, dict(left)) == []
+
+
+def test_gold_rules_can_check_the_staged_build():
+    """D-035: check_gold runs on gold_next before anything is published."""
+    staged = dq.build_rules("gold", years=[2015], gold_schema="gold_next")
+    assert len(staged) == len(dq.build_rules("gold", years=[2015]))
+    assert all(r.table.startswith("gold_next.") for r in staged)
+    assert {r.rule_id for r in staged} == {r.rule_id for r in dq.build_rules("gold", years=[2015])}

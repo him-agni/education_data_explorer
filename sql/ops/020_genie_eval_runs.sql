@@ -20,8 +20,11 @@ CREATE TABLE IF NOT EXISTS ops.genie_eval_runs (
   genie_status STRING COMMENT 'Final Genie message status, for example COMPLETED or FAILED',
   genie_sql STRING COMMENT 'SQL Genie generated, if any',
   genie_text STRING COMMENT 'Text Genie replied with, if any',
-  genie_rows STRING COMMENT 'First rows of the Genie result as JSON (at most 20)',
+  genie_rows STRING COMMENT 'First rows of the Genie result as JSON (at most 20; all rows are in the artifact)',
   conversation_id STRING COMMENT 'Genie conversation ID, to look the answer up in the UI',
-  asked_at TIMESTAMP COMMENT 'When the question was sent'
+  asked_at TIMESTAMP COMMENT 'When the question was sent',
+  artifact_path STRING COMMENT 'Full record of the run (every reply with all its rows, and the deployed space) in the volume ops.eval_artifacts (D-035)',
+  artifact_sha256 STRING COMMENT 'SHA-256 of that artifact file, to show it was not changed afterwards',
+  space_sha256 STRING COMMENT 'SHA-256 of the Genie space as deployed when the run started (its serialized definition, read from the API)'
 )
 COMMENT 'Genie evaluation history: one row per benchmark question per run, with outcome, failure type and latency.';

@@ -36,10 +36,18 @@ import check_silver  # noqa: E402
 import ops_log  # noqa: E402
 import run_sql  # noqa: E402
 
-STEPS = ("bronze", "silver", "gold")
+STEPS = ("bronze", "silver", "gold", "publish")
 BRONZE_TABLES = list(check_bronze.TABLES)
 SILVER_TABLES = [t for silvers, _ in check_silver.BALANCES.values() for t in silvers]
 GOLD_TABLES = list(check_gold.KEYS)
+PUBLISHED = [*GOLD_TABLES, "gold.dataset_info"]  # what publish copies from gold_next to gold (D-035)
+KEYS_SQL = pathlib.Path("sql/gold/900_comments_and_keys.sql")
+
+
+def constraint_drops(rows: list[list], schema: str) -> list[str]:
+    """ALTER TABLE ... DROP CONSTRAINT for (table, name, type) rows: foreign keys first, then primary keys."""
+    ordered = sorted(rows, key=lambda r: 0 if "FOREIGN" in (r[2] or "").upper() else 1)
+    return [f"ALTER TABLE {schema}.{table} DROP CONSTRAINT IF EXISTS {name}" for table, name, _ in ordered]
 
 
 def pulled_on(manifest: dict) -> str:
@@ -101,14 +109,50 @@ def main(argv: list[str] | None = None) -> int:
     def execute(sql: str):
         return run_sql.run_statement(client, warehouse_id, args.catalog, sql)
 
-    def count(tables: list[str]) -> int:
+    def name(table: str, staged: bool = False) -> str:
+        full = run_sql.redirect(table, prefix)
+        return run_sql.stage_gold(full, prefix) if staged else full
+
+    def count(tables: list[str], staged: bool = False) -> int:
         total = 0
         for table in tables:
             rows = run_sql.query_rows(
-                client, warehouse_id, args.catalog, f"SELECT COUNT(*) FROM {run_sql.redirect(table, prefix)}"
+                client, warehouse_id, args.catalog, f"SELECT COUNT(*) FROM {name(table, staged)}"
             )
             total += int(rows[0][0])
         return total
+
+    def drop_constraints(schema: str) -> None:
+        rows = run_sql.query_rows(
+            client,
+            warehouse_id,
+            args.catalog,
+            "SELECT table_name, constraint_name, constraint_type FROM information_schema.table_constraints "
+            f"WHERE table_schema = '{schema}' AND constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')",
+        )
+        for statement in constraint_drops(rows, schema):
+            execute(statement)
+
+    def publish() -> None:
+        """Copy the checked gold_next into gold, table by table (D-035).
+
+        Runs only after check_gold passed on gold_next. DEEP CLONE keeps each table's grants, and copies its
+        keys too (pointing at gold_next), so the copied keys are dropped and the project's keys re-added.
+        The previous gold stays available through Delta time travel (RESTORE TABLE ... TO VERSION AS OF).
+        """
+        live = f"{prefix}gold"
+        drop_constraints(live)
+        for table in PUBLISHED:
+            execute(f"CREATE OR REPLACE TABLE {name(table)} DEEP CLONE {name(table, staged=True)}")
+            print(f"published {name(table, staged=True)} -> {name(table)}")
+        drop_constraints(live)
+        run_sql.run_file(
+            client, warehouse_id, args.catalog, repo_root / KEYS_SQL, {"catalog": args.catalog}, prefix
+        )
+        for table in PUBLISHED:
+            staged_rows, live_rows = count([table], staged=True), count([table])
+            if staged_rows != live_rows:
+                raise RuntimeError(f"{table}: {staged_rows} rows staged but {live_rows} published")
 
     def ledger_state() -> dict[str, str]:
         sql = bronze_ledger.ledger_query(run_sql.redirect(bronze_ledger.LEDGER_TABLE, prefix))
@@ -152,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
             row["rows_in"] = manifest_rows(manifest)
         elif args.step == "silver":
             row["rows_in"] = count(BRONZE_TABLES)
+        elif args.step == "publish":
+            row["rows_in"] = count(PUBLISHED, staged=True)
         else:
             row["rows_in"] = count(SILVER_TABLES)
 
@@ -164,16 +210,32 @@ def main(argv: list[str] | None = None) -> int:
                 f"{len(plan.bootstrap)} already in bronze (recorded once)"
             )
 
-        for path in sql_files(repo_root, args.step):
-            run_sql.run_file(client, warehouse_id, args.catalog, path, variables, prefix)
+        if args.step == "publish":
+            publish()
+        stage = (lambda sql: run_sql.stage_gold(sql, prefix)) if args.step == "gold" else None
+        for path in sql_files(repo_root, args.step) if args.step != "publish" else []:
+            run_sql.run_file(client, warehouse_id, args.catalog, path, variables, prefix, transform=stage)
 
         if args.step == "bronze":
             table_for = {dataset: table for table, dataset in check_bronze.TABLES.items()}
             for path in plan.revised:  # COPY INTO skipped these (same path): replace their rows
                 table = run_sql.redirect(table_for[files[path]["dataset"]], prefix)
-                for statement in bronze_ledger.reload_statements(table, raw_root, path):
-                    execute(statement)
-                print(f"reloaded revised file {path} into {table}")
+                reload = bronze_ledger.reload_plan(table, raw_root, path)
+                try:
+                    for statement in reload.stage:
+                        execute(statement)
+                    staged = int(
+                        run_sql.query_rows(client, warehouse_id, args.catalog, reload.count_sql)[0][0]
+                    )
+                    if staged != files[path]["rows"]:
+                        raise RuntimeError(
+                            f"{path}: staged {staged} rows, the manifest says {files[path]['rows']}; "
+                            "bronze not changed"
+                        )
+                    execute(reload.replace)
+                finally:
+                    execute(reload.cleanup)
+                print(f"reloaded revised file {path} into {table} ({staged} rows, swapped in one statement)")
             entries = bronze_ledger.ledger_rows(plan, files, run_id, datetime.now(UTC).replace(tzinfo=None))
             if entries:
                 execute(
@@ -197,8 +259,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.step == "silver":
             row["rows_quarantined"] = count(["silver.quarantine"])
             row["rows_out"] = count(SILVER_TABLES)
+        elif args.step == "gold":
+            row["rows_out"] = count(GOLD_TABLES, staged=True)  # built in gold_next; publish copies it to gold
         else:
-            row["rows_out"] = count(GOLD_TABLES)
+            row["rows_out"] = count(PUBLISHED)
         row["status"] = "succeeded"
     except Exception as exc:  # noqa: BLE001 - log the failure, then fail the task
         traceback.print_exc()

@@ -4,13 +4,16 @@
                   unsigned one to login (302)
     2. genie      three known questions, parsed with the app's own client (app/genie_client.py): a number
                   (Fairfax 2019-20 = 188,887), a clarifying question (Richmond), a decline (class size)
-    3. pipeline   the latest job run passed every data-quality rule, and gold.dataset_info has its row
+    3. pipeline   the latest job run is complete: bronze, silver, gold and publish all succeeded, and every
+                  layer recorded its full rule count with none failed (D-035); gold.dataset_info has its row
+    3b. daily job ops-maintenance ran its tasks and monitor rules within the last 26 hours (a heartbeat)
     4. grants     the app's identity holds exactly the grants in sql/governance/grants.sql
 
 Usage:
     python scripts/smoke_test.py --app enrollment-explorer
-Exit code 0 when every check passes, 1 otherwise. Genie is asked as the person running the script; the app's
-own identity is covered by check 4 and by a browser check.
+Exit code 0 when every check passes, 1 otherwise. Genie is asked as the person running the script, not as the
+app's identity (there is no way to sign in as it from a laptop); the app's identity is covered by check 4, by
+the daily monitor's failed-answer rule, and by a browser check.
 """
 
 from __future__ import annotations
@@ -48,6 +51,36 @@ def http_status(url: str, token: str | None) -> int:
         return exc.code
 
 
+PIPELINE_STEPS = ("bronze", "silver", "gold", "publish")
+MAINTENANCE_STEPS = ("ops_events", "ops_retention", "ops_backup", "monitor")
+HEARTBEAT_HOURS = 26  # the job runs daily; a little slack for a slow run
+
+
+def pipeline_problems(
+    steps: dict[str, str], rules: dict[str, tuple[int, int]], expected: dict[str, int]
+) -> str:
+    """'' when a pipeline run is complete, else what is missing. Pure (unit-tested).
+
+    steps: step -> status for one run. rules: layer -> (recorded, failed). expected: layer -> rule count.
+    """
+    problems = [f"{s} {steps.get(s, 'missing')}" for s in PIPELINE_STEPS if steps.get(s) != "succeeded"]
+    for layer, count in expected.items():
+        recorded, failed = rules.get(layer, (0, 0))
+        if recorded != count or failed:
+            problems.append(f"{layer} rules {recorded - failed} of {count} passed")
+    return "; ".join(problems)
+
+
+def heartbeat_problems(hours_since: dict[str, float | None], limit: float = HEARTBEAT_HOURS) -> str:
+    """'' when every daily task succeeded within `limit` hours, else which did not. Pure (unit-tested)."""
+    late = [
+        f"{step} {'never' if hours_since.get(step) is None else f'{hours_since[step]:.0f} h ago'}"
+        for step in MAINTENANCE_STEPS
+        if hours_since.get(step) is None or hours_since[step] > limit
+    ]
+    return "; ".join(late)
+
+
 def check_reply(result, expected_kind: str, must_contain: str) -> str:
     """'' when the Genie result is as expected, else what is wrong. Pure (unit-tested)."""
     if result.kind != expected_kind:
@@ -62,11 +95,10 @@ def main(argv: list[str] | None = None) -> int:
     from databricks.sdk import WorkspaceClient
 
     sys.path.insert(0, str(REPO / "scripts"))
-    from genie_client import GenieClient
-
     import check_grants
     import genie_space
     import run_sql
+    from genie_client import GenieClient
 
     parser = argparse.ArgumentParser(description="Smoke test after a deploy.")
     parser.add_argument("--app", default="enrollment-explorer")
@@ -114,42 +146,66 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     print("3. pipeline")
-    rows = run_sql.query_rows(
-        client,
-        warehouse_id,
-        args.catalog,
-        "SELECT run_id, COUNT(*), COUNT_IF(status = 'fail') FROM ops.dq_results "
-        "WHERE run_id = (SELECT max_by(run_id, checked_at) FROM ops.dq_results "
-        "WHERE run_id NOT LIKE 'manual-%' AND layer <> 'monitor') GROUP BY run_id",
+    import dq
+    import pull_urban
+
+    def q(sql: str) -> list[list]:
+        return run_sql.query_rows(client, warehouse_id, args.catalog, sql)
+
+    latest = q(
+        "SELECT max_by(run_id, started_at) FROM ops.run_log "
+        "WHERE step = 'bronze' AND run_id NOT LIKE 'manual-%'"
     )
-    run_id, rules, failed = rows[0] if rows else ("none", 0, 0)
+    run_id = latest[0][0] if latest and latest[0][0] else "none"
+    steps = {
+        s: st
+        for s, st in q(
+            f"SELECT step, max_by(status, started_at) FROM ops.run_log "
+            f"WHERE run_id = '{run_id}' GROUP BY step"
+        )
+    }
+    rules = {
+        layer: (int(n), int(f))
+        for layer, n, f in q(
+            f"SELECT layer, COUNT(*), COUNT_IF(status = 'fail') FROM ops.dq_results "
+            f"WHERE run_id = '{run_id}' GROUP BY layer"
+        )
+    }
+    manifest = json.loads((REPO / "manifests" / "urban_manifest.json").read_text(encoding="utf-8"))
+    expected = {
+        "bronze": len(dq.build_rules("bronze", manifest=manifest)),
+        "silver": len(dq.build_rules("silver")),
+        "gold": len(dq.build_rules("gold", years=pull_urban.parse_years("2015-2024"))),
+    }
     report(
         f"latest job run {run_id}",
-        "" if rows and int(failed) == 0 else f"{failed} of {rules} rules failed",
-        f"{rules} rules, 0 failed",
+        pipeline_problems(steps, rules, expected),
+        "complete: "
+        + ", ".join(f"{layer} {count} of {count}" for layer, count in expected.items())
+        + ", published",
     )
+    hours = {
+        step: (float(h) if h is not None else None)
+        for step, h in q(
+            "SELECT step, (unix_timestamp() - unix_timestamp(MAX(ended_at))) / 3600 FROM ops.run_log "
+            "WHERE step LIKE 'ops_%' AND status = 'succeeded' GROUP BY step"
+        )
+    }
+    monitor = q("SELECT (unix_timestamp() - unix_timestamp(MAX(checked_at))) / 3600 FROM ops.dq_results "
+                "WHERE layer = 'monitor'")  # fmt: skip
+    hours["monitor"] = float(monitor[0][0]) if monitor and monitor[0][0] is not None else None
+    report("daily job heartbeat", heartbeat_problems(hours), f"every task within {HEARTBEAT_HOURS} h")
     info = run_sql.query_rows(client, warehouse_id, args.catalog, "SELECT COUNT(*) FROM gold.dataset_info")
     report("gold.dataset_info", "" if info and int(info[0][0]) == 1 else "missing or not one row")
 
     print("4. grants")
     principal = app.service_principal_client_id
-    actual = set()
-    for kind, name in (
-        [("CATALOG", args.catalog)]
-        + [("SCHEMA", f"{args.catalog}.{s}") for s in check_grants.SCHEMAS]
-        + [("TABLE", f"{args.catalog}.ops.app_events"), ("VOLUME", f"{args.catalog}.ops.app_event_files")]
-    ):
-        actual |= check_grants.parse_show_grants(
-            run_sql.query_rows(
-                client, warehouse_id, args.catalog, f"SHOW GRANTS `{principal}` ON {kind} {name}"
-            ),
-            principal,
-        )
+    actual, checked = check_grants.collect_grants(q, args.catalog, principal)
     missing, extra = check_grants.compare(check_grants.expected_grants(args.catalog), actual)
     report(
         "app grants",
         "" if not missing and not extra else f"missing {missing}, extra {extra}",
-        "match (full table-by-table check: scripts/check_grants.py)",
+        f"match on {checked} objects (catalog, project schemas, every table, the volumes)",
     )
 
     print("result:", "PASS" if not failures else f"FAIL ({len(failures)}: {', '.join(failures)})")

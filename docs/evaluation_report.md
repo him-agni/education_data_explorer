@@ -116,4 +116,4 @@ python scripts/genie_space.py deploy           # deploy genie/ to the space
 python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples   # dev only
 ```
 
-Each run writes one row per question to `ops.genie_eval_runs`: outcome, failure type, Genie's SQL, text and rows, and latency. Each row carries the git commit and the space sections it used. The test split has been used, so any later test run is a seen number, not a held-out one.
+Each run writes one row per question to `ops.genie_eval_runs`: outcome, failure type, Genie's SQL, text and rows, and latency. Each row carries the git commit and the space sections it used. Since 2026-12-03 (D-035), each run also writes a full artifact (every reply with all its rows, and the deployed space as the API returns it) to `ops.eval_artifacts`. Every row records that artifact's SHA-256 and the deployed space's SHA-256. Runs before that keep 20 rows per answer. The test split has been used, so any later test run is a seen number, not a held-out one.

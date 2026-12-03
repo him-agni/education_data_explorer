@@ -3,13 +3,16 @@
 The real Virginia data is clean, so its quarantine is empty. This test proves each cleaning rule fires.
 It needs a Databricks warehouse, so it is skipped unless RUN_WAREHOUSE_TESTS=1. Run:
     RUN_WAREHOUSE_TESTS=1 DATABRICKS_CONFIG_PROFILE=<profile> python -m pytest tests/integration -q
-It creates and then drops the schemas test_bronze and test_silver.
+It creates two schemas with a unique name per run (it_<random>_bronze and _silver) and drops only those,
+so it can never remove someone else's scratch work (D-035). The SQL below says test_bronze and test_silver;
+scratch() swaps in the run's names.
 The real bronze and silver are never touched.
 """
 
 import os
 import pathlib
 import re
+import uuid
 
 import pytest
 
@@ -31,6 +34,15 @@ SILVER_FILES = [
     "050_enrollment_race.sql",
 ]
 T_NEW, T_OLD = "2026-01-02 00:00:00", "2026-01-01 00:00:00"
+RUN = uuid.uuid4().hex[:8]
+SCRATCH = {"test_bronze": f"it_{RUN}_bronze", "test_silver": f"it_{RUN}_silver"}
+
+
+def scratch(sql: str) -> str:
+    """This run's own schema names in place of test_bronze and test_silver."""
+    for name, unique in SCRATCH.items():
+        sql = re.sub(rf"\b{name}\b", unique, sql)
+    return sql
 
 
 @pytest.fixture(scope="module")
@@ -44,12 +56,12 @@ def warehouse():
 
 def run(warehouse, sql):
     client, warehouse_id = warehouse
-    return run_sql.run_statement(client, warehouse_id, CATALOG, sql)
+    return run_sql.run_statement(client, warehouse_id, CATALOG, scratch(sql))
 
 
 def rows(warehouse, sql):
     client, warehouse_id = warehouse
-    return run_sql.query_rows(client, warehouse_id, CATALOG, sql)
+    return run_sql.query_rows(client, warehouse_id, CATALOG, scratch(sql))
 
 
 def redirect(sql: str) -> str:
@@ -70,10 +82,11 @@ def insert(warehouse, table, columns, values):
 
 @pytest.fixture(scope="module")
 def built(warehouse):
-    for schema in ("test_bronze", "test_silver"):
-        run(warehouse, f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-        run(warehouse, f"CREATE SCHEMA {schema}")
+    created = []
     try:
+        for schema in ("test_bronze", "test_silver"):
+            run(warehouse, f"CREATE SCHEMA {schema}")  # no IF NOT EXISTS: fails rather than reuse a schema
+            created.append(schema)
         for table in ("ccd_directory", "ccd_district_directory", "ccd_enrollment", "ccd_enrollment_race"):
             run(warehouse, f"CREATE TABLE test_bronze.{table} AS SELECT * FROM bronze.{table} WHERE 1 = 0")
 
@@ -107,6 +120,7 @@ def built(warehouse):
             e(n=None),  # missing_key
             e(year="1999"),  # bad_year
             e(n="ABC"),  # bad_id_format
+            e(n="5100000000019"),  # bad_id_format: 13 digits must not be cut to a valid-looking 12 (D-035)
             e(n="240000000001", leaid="2400001"),  # state_mismatch (ID says 24, fips says 51)
             e(grade="77"),  # unknown_grade
             e(race="1"),  # unexpected_breakdown
@@ -175,10 +189,10 @@ def built(warehouse):
         client, warehouse_id = warehouse
         for name in SILVER_FILES:
             for statement in run_sql.split_statements((SQL_DIR / name).read_text(encoding="utf-8")):
-                run_sql.run_statement(client, warehouse_id, CATALOG, redirect(statement))
+                run_sql.run_statement(client, warehouse_id, CATALOG, scratch(redirect(statement)))
         yield warehouse
     finally:
-        for schema in ("test_bronze", "test_silver"):
+        for schema in created:  # only what this run created
             run(warehouse, f"DROP SCHEMA IF EXISTS {schema} CASCADE")
 
 
@@ -203,7 +217,8 @@ def test_enrollment_rows_land_in_quarantine_with_the_right_reason(built):
         "unknown_special_value",
         "duplicate_loser",
     ):
-        assert counts.get(("ccd_enrollment", reason)) == 1, reason
+        expected = 2 if reason == "bad_id_format" else 1  # "ABC" and the 13-digit ID
+        assert counts.get(("ccd_enrollment", reason)) == expected, reason
 
 
 def test_enrollment_balance_bronze_equals_silver_plus_quarantine(built):
@@ -211,7 +226,7 @@ def test_enrollment_balance_bronze_equals_silver_plus_quarantine(built):
     silver = int(rows(built, "SELECT COUNT(*) FROM test_silver.enrollment")[0][0])
     total = int(rows(built, "SELECT COUNT(*) FROM test_silver.enrollment_total")[0][0])
     quarantined = sum(v for (t, _), v in quarantine_counts(built).items() if t == "ccd_enrollment")
-    assert bronze == silver + total + quarantined == 16
+    assert bronze == silver + total + quarantined == 17
 
 
 def test_latest_ingested_duplicate_wins(built):
@@ -306,3 +321,16 @@ def test_race_rows_are_quarantined_with_the_right_reason(built):
     total = int(rows(built, "SELECT COUNT(*) FROM test_silver.enrollment_race_total")[0][0])
     quarantined = sum(v for (t, _), v in counts.items() if t == "ccd_enrollment_race")
     assert bronze == silver + total + quarantined == 8
+
+
+def test_an_oversized_id_is_quarantined_not_truncated(built):
+    """lpad shortens strings longer than its width; silver checks the raw ID first (D-035)."""
+    quarantined = rows(
+        built,
+        "SELECT reason FROM test_silver.quarantine WHERE ncessch_raw = '5100000000019'",
+    )
+    assert quarantined == [["bad_id_format"]]
+    truncated = rows(
+        built, "SELECT COUNT(*) FROM test_silver.enrollment WHERE ncessch = '510000000001' AND grade_code = 3"
+    )
+    assert truncated == [["1"]]  # only the real E1 row, not a truncated copy

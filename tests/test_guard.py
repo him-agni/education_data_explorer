@@ -7,9 +7,10 @@ import threading
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "app"))
 
+import pytest  # noqa: E402
+
 import config  # noqa: E402
 import guard  # noqa: E402
-import pytest  # noqa: E402
 
 
 class Clock:

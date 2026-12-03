@@ -10,7 +10,7 @@
 CREATE OR REPLACE VIEW silver.v_district_year_checked AS
 WITH typed AS (
   SELECT
-    lpad(NULLIF(trim(b.leaid), ''), 7, '0') AS leaid,
+    CASE WHEN trim(b.leaid) RLIKE '^[0-9]{1,7}$' THEN lpad(trim(b.leaid), 7, '0') ELSE NULLIF(trim(b.leaid), '') END AS leaid,
     try_cast(b.year AS INT) AS year,
     try_cast(b.fips AS INT) AS state_fips,
     b.lea_name,
