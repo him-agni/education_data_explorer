@@ -323,3 +323,32 @@ def test_data_as_of_line():
         "School years 2015-16 to 2024-25, data as of 2026-11-25 (pulled from the Urban Institute)"
     )
     assert events.data_as_of({}) == ""
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [  # outside review, 2026-12-03: these used to survive redaction
+        ("call 2025550123 tonight", "call [phone] tonight"),
+        ("my number is +442079460958", "my number is [phone]"),
+        ("or +44 20 7946 0958", "or [phone]"),
+        ("SSN 123456789", "SSN [id number]"),
+        ("we live at 1234 Oak Hill Road in Reston", "we live at [street address] in Reston"),
+        # and real enrollment questions are untouched
+        (
+            "enrollment of 1271837 rows and school 510126000476",
+            "enrollment of 1271837 rows and school 510126000476",
+        ),
+        ("Route 7 schools and 12 schools on Main", "Route 7 schools and 12 schools on Main"),
+    ],
+)
+def test_broader_redaction(text, expected):
+    assert events.redact(text) == expected
+
+
+def test_every_benchmark_question_reaches_genie_unchanged():
+    """Redaction runs before Genie now (D-034), so it must never change a real enrollment question."""
+    import csv
+
+    rows = csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8"))
+    questions = [r["question"] for r in rows] + config.EXAMPLE_QUESTIONS
+    assert [q for q in questions if events.redact(q) != q] == []

@@ -71,8 +71,20 @@ def _sort_key(value):
     return (value is None, isinstance(value, str), value if value is not None else 0)
 
 
-def match_rows(gold_rows, gold_columns, genie_rows, required_sets) -> tuple[bool, str, str]:
-    """(passed, failure_tag, detail) for an answerable question."""
+TOP_N = re.compile(r"ORDER\s+BY[^()]*\bLIMIT\s+(\d+)\s*;?\s*$", re.IGNORECASE)
+
+
+def is_ranked(gold_sql: str) -> bool:
+    """True when the gold query ends in ORDER BY ... LIMIT n with n >= 2: a top-n list, where order counts."""
+    match = TOP_N.search(" ".join((gold_sql or "").split()))
+    return bool(match) and int(match.group(1)) >= 2
+
+
+def match_rows(gold_rows, gold_columns, genie_rows, required_sets, ordered=False) -> tuple[bool, str, str]:
+    """(passed, failure_tag, detail) for an answerable question.
+
+    ordered: the rows must also come in the gold order (top-n rankings). Otherwise row order does not matter.
+    """
     if len(gold_rows) != len(genie_rows):
         return False, "row_count", f"Genie returned {len(genie_rows)} rows, expected {len(gold_rows)}"
     gold = [[normalize_value(v) for v in row] for row in gold_rows]
@@ -95,9 +107,17 @@ def match_rows(gold_rows, gold_columns, genie_rows, required_sets) -> tuple[bool
             reasons.append(f"no Genie column matches {', '.join(unmatched)}")
             continue
         expected = collections.Counter(tuple(row[i] for i in indexes) for row in gold)
+        expected_order = [tuple(row[i] for i in indexes) for row in gold]
+        wrong_order = False
         for combo in itertools.islice(itertools.product(*candidates), MAX_COMBINATIONS):
-            if collections.Counter(tuple(row[c] for c in combo) for row in genie) == expected:
-                return True, "", f"matched columns {', '.join(required)}"
+            got = [tuple(row[c] for c in combo) for row in genie]
+            if collections.Counter(got) == expected:
+                if ordered and got != expected_order:
+                    wrong_order = True
+                    continue
+                return True, "", f"matched columns {', '.join(required)}" + (" in order" if ordered else "")
+        if wrong_order:
+            return False, "order", f"columns {', '.join(required)} hold the right values in the wrong order"
         reasons.append(f"columns {', '.join(required)} match one by one but not row by row")
     if not gold_rows:
         return True, "", "both results are empty"
@@ -115,6 +135,19 @@ def has_numbers(rows) -> bool:
     return any(isinstance(normalize_value(v), float) for row in rows for v in row)
 
 
+YEAR_IN_TEXT = re.compile(r"\b(?:19|20)\d{2}(?:-\d{2})?\b")  # 2024 or 2015-16
+NUMBER_IN_TEXT = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def stated_numbers(text: str) -> list[str]:
+    """Numbers a reply states in words, other than years and school-year labels.
+
+    A decline or a clarifying question should state none: "The average class size is 25 students." is an
+    invented answer, not a decline (found by an outside review, 2026-12-03).
+    """
+    return NUMBER_IN_TEXT.findall(YEAR_IN_TEXT.sub(" ", text or ""))
+
+
 ASKING_PHRASES = ("please specify", "please clarify", "could you clarify", "can you clarify", "which one")
 
 
@@ -124,25 +157,36 @@ def asks_back(text: str) -> bool:
     return "?" in lowered or any(phrase in lowered for phrase in ASKING_PHRASES)
 
 
-def score(expected: str, reply: dict, gold_rows=None, gold_columns=None, required_sets=None):
+def score(expected: str, reply: dict, gold_rows=None, gold_columns=None, required_sets=None, ordered=False):
     """(outcome, failure_tag, detail). reply holds status, sql, text and rows from Genie."""
     if reply.get("error") or reply.get("status") not in (None, "COMPLETED"):
         return "fail", "error", reply.get("error") or f"Genie status {reply.get('status')}"
     rows = reply.get("rows") or []
     sql = reply.get("sql")
+    claimed = stated_numbers(reply.get("text"))
     if expected == "decline":
-        if not sql or not rows:
-            return "pass", "", "declined (no SQL or no rows)"
-        return "fail", "answered_instead_of_declining", f"returned {len(rows)} rows instead of declining"
+        if sql and rows:
+            return "fail", "answered_instead_of_declining", f"returned {len(rows)} rows instead of declining"
+        if claimed:
+            return (
+                "fail",
+                "answered_instead_of_declining",
+                f"stated numbers instead of declining: {claimed[:3]}",
+            )
+        return "pass", "", "declined (no SQL or no rows, and no numbers stated)"
     if expected == "ask to clarify":
-        if asks_back(reply.get("text")) and not has_numbers(rows):
+        if asks_back(reply.get("text")) and not has_numbers(rows) and not claimed:
             return "pass", "", "asked a clarifying question"
-        return "fail", "did_not_clarify", "answered without asking which one was meant"
+        return (
+            "fail",
+            "did_not_clarify",
+            "answered (rows or stated numbers) instead of only asking which one was meant",
+        )
     if not sql:
         if asks_back(reply.get("text")):
             return "fail", "asked_clarification", "asked a question back instead of answering"
         return "fail", "no_sql", "no query was run"
-    passed, tag, detail = match_rows(gold_rows, gold_columns, rows, required_sets)
+    passed, tag, detail = match_rows(gold_rows, gold_columns, rows, required_sets, ordered)
     return ("pass" if passed else "fail"), tag, detail
 
 
@@ -282,7 +326,8 @@ def main(argv: list[str] | None = None) -> int:
         last_start = time.time()
         asked_at = datetime.now(UTC).replace(tzinfo=None)
         reply = ask_genie(client, space.space_id, row["question"])
-        outcome, tag, detail = score(row["expected"], reply, gold_rows, gold_columns, required_sets)
+        ordered = row["expected"] == "answer" and is_ranked(row["gold_sql"])
+        outcome, tag, detail = score(row["expected"], reply, gold_rows, gold_columns, required_sets, ordered)
         print(
             f"  {outcome.upper():4} {row['id']} {row['group']:4} {reply['latency']:5.1f}s "
             f"{tag:22} {detail[:60]}"

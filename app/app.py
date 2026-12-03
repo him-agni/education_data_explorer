@@ -119,11 +119,22 @@ def ask_genie(question: str) -> GenieResult | None:
 
 
 def handle_pending() -> None:
+    """Redact first (D-034): Genie, the cache, the history and the log only ever see the redacted question."""
+    state = st.session_state
+    typed, state.pending = (state.pending or "").strip(), None
+    if not typed:
+        return
+    question = events.redact(typed)
+    before = len(state.history)
+    answer(question)
+    if question != typed:
+        for entry in state.history[before:]:
+            entry["redacted"] = True
+
+
+def answer(question: str) -> None:
     """Checks run cheapest first: flood limit, scope, session limit, cache, Genie limits, Genie gate."""
     state = st.session_state
-    question, state.pending = (state.pending or "").strip(), None
-    if not question:
-        return
     who, tools = user(), shared()
 
     # 1. Every submission counts, blocked ones too, so nobody can flood the event log. Not logged itself.
@@ -164,9 +175,11 @@ def handle_pending() -> None:
         )
         return
     state.asked += 1
-    if result.sql and guard.reads_outside_gold(result.sql):
+    problem = guard.query_problem(result.sql, config.ALLOWED_TABLES) if result.sql else ""
+    if problem:
         result.kind, result.text, result.columns, result.rows = "withheld", guard.WITHHELD_TEXT, [], []
         result.suggestions = []
+        result.error = f"withheld: {problem}"
     row_total = len(result.rows)
     result.rows = result.rows[: config.MAX_ROWS_KEPT]
     if result.conversation_id:
@@ -228,7 +241,11 @@ def show_table_and_chart(entry: dict, index: int) -> None:
 
 def show_entry(entry: dict, index: int) -> None:
     with st.chat_message("user"):
-        st.markdown(guard.safe_markdown(entry["question"]))
+        st.text(entry["question"])
+        if entry.get("redacted"):
+            st.caption(
+                "Personal details (an email address, phone number, ID number or street address) were removed."
+            )
     with st.chat_message("assistant"):
         kind = entry["kind"]
         if kind in ("error", "timeout"):
@@ -243,7 +260,7 @@ def show_entry(entry: dict, index: int) -> None:
             st.info(entry["text"])
             return
         if entry.get("text"):
-            st.markdown(guard.safe_markdown(entry["text"]))
+            st.text(guard.plain_text(entry["text"]))
         if kind == "answer":
             show_table_and_chart(entry, index)
         elif kind == "empty":
@@ -259,7 +276,7 @@ def show_entry(entry: dict, index: int) -> None:
         elif entry.get("latency_seconds"):
             st.caption(f"Answered in {entry['latency_seconds']:.0f} s")
         for s, suggestion in enumerate(entry.get("suggestions") or []):
-            label = guard.safe_markdown(suggestion)
+            label = guard.escape_markdown(suggestion)
             st.button(label, key=f"suggest_{index}_{s}", on_click=ask, args=(suggestion,))
         if entry.get("message_id") or entry.get("cached"):
             if entry.get("rated"):
@@ -294,6 +311,7 @@ def main() -> None:
         show_entry(entry, index)
 
     remaining = config.MAX_QUESTIONS_PER_SESSION - st.session_state.asked
+    st.caption(config.PRIVACY_NOTE)
     question = st.chat_input(
         "Ask about Virginia school enrollment"
         if remaining > 0

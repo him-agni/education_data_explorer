@@ -7,7 +7,9 @@ volume in bronze and ops, and compares what SHOW GRANTS reports for the app's id
 
 Usage:
     python scripts/check_grants.py --app enrollment-explorer
-Exit code 0 when the grants match exactly, 1 otherwise.
+Exit code 0 when the grants on the inspected objects match exactly, 1 otherwise. Not inspected: other
+catalogs, bronze and silver tables (their schemas are), ops_backup, functions, workspace permissions and group
+membership.
 """
 
 from __future__ import annotations

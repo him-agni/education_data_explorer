@@ -4,15 +4,17 @@ Written for: technical readers (data engineers, analysts, reviewers) who want to
 
 ## Summary
 
-The Databricks Genie space answers **17 of 19 held-out test questions (89.5%)** about Virginia public school enrollment correctly. It answered **28 of 32 dev questions (87.5%)**, up from **65.6%** with table comments alone, over five logged tuning changes. It declined **9 of 9** questions the data cannot answer, and asked which division was meant **2 of 2** times when a name was ambiguous. The median answer took **14.8 seconds**.
+Measured on 2026-12-02, on the six-table space of that day. The Databricks Genie space answered **17 of 19 held-out test questions (89.5%)** about Virginia public school enrollment correctly. It answered **28 of 32 dev questions (87.5%)**, up from **65.6%** with table comments alone, over five logged tuning changes. It declined **9 of 9** questions the data cannot answer, and asked which division was meant **2 of 2** times when a name was ambiguous. The median answer took **14.8 seconds**.
 
-The test set is small. A 95% confidence interval on 17 of 19 runs from about **69% to 97%**, so the honest claim is "high accuracy, measured carefully", not a precise rate. The scoring is strict: an answer with the right numbers in a different layout counts as wrong. So the headline is a conservative lower bound.
+The test set is small. A 95% confidence interval on 17 of 19 runs from about **69% to 97%**, so the honest claim is "high accuracy, measured carefully", not a precise rate. The 19 test questions are phrasings of 11 underlying questions, so they are not 19 independent trials: **10 of 11 groups** pass in every phrasing (62% to 98%). The scoring is strict about layout (the right numbers in another shape count as wrong). But an outside review (2026-12-03) showed it could also pass some wrong replies: an invented number inside a refusal, and a ranking in the wrong order. Those rules were tightened and all 371 stored answers re-scored. One early tuning answer changed, and the final run did not. So the figures are what this scorer measures, neither a lower nor an upper bound.
 
 | | Passed | 95% interval (Wilson) |
 |---|---|---|
 | **Test (held out, asked once)** | **17 of 19 (89.5%)** | 69% to 97% |
 | Dev (used for tuning), final space | 28 of 32 (87.5%) | 72% to 95% |
 | All 51 questions, final space | 45 of 51 (88.2%) | 77% to 94% |
+| Test, by question group (every phrasing passes) | 10 of 11 | 62% to 98% |
+| Dev, by question group | 14 of 17 | 59% to 94% |
 
 ## What was evaluated
 
@@ -37,8 +39,9 @@ Safeguards against an inflated number:
 
 Scoring is done by pure, unit-tested functions in `eval/run_eval.py` (rules in D-024):
 - **Answer questions:** Genie's result must have the same number of rows as the gold result, and every required column must appear in it with the same values, row by row. Row order, column names and extra columns do not matter. Numbers are compared at one decimal, and the label "2019-20" equals 2019. Ranking and "which" questions require only the names, because the right set of names can only come from the right measure. Other questions require their value columns (`eval/required_columns.json`).
-- **Clarify:** passes when Genie asks a question back and shows no numbers.
-- **Decline:** passes when Genie runs no SQL, or its SQL returns nothing. A returned number, such as "0 Title I schools in 2023", counts as answering.
+- **Top-n rankings** ("which five divisions…", groups g02, g03, g04) must also come in the gold order (added 2026-12-03, D-034).
+- **Clarify:** passes when Genie asks a question back, returns no numbers and states none in its text (years and school-year labels aside).
+- **Decline:** passes when Genie runs no SQL, or its SQL returns nothing, and its text states no numbers other than years. A returned number, such as "0 Title I schools in 2023", counts as answering, and so does "The average class size is 25 students." (D-034).
 - **Strict layout (owner decision):** three baseline answers had the right content in another shape:
   - a ranked list of all 131 divisions, when no count was asked
   - county names instead of division names
@@ -46,6 +49,7 @@ Scoring is done by pure, unit-tested functions in `eval/run_eval.py` (rules in D
 
   The scorer was not relaxed after seeing results, and Genie was not tuned toward the scorer's layout.
 - **One scorer bug was found and corrected.** "Please specify whether you mean Richmond City or Richmond County" was first scored a fail, because the check looked only for a question mark. That broke the written rule, so the check was fixed and every stored run was re-scored. One result changed: run 2, q036, fail to pass (logged in the changelog).
+- **An outside review (2026-12-03) found two more gaps** and they were closed: a refusal or clarifying question could invent a number in its text, and rankings were compared without their order. `eval/rescore_runs.py` re-scored all 371 stored answers: run 1, q005 changed from pass to fail (the right five divisions in the wrong order). Nothing else changed, including the final run.
 
 ## Procedure
 

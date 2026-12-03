@@ -26,7 +26,7 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | `.github/workflows/ci.yml` (Python 3.12; ruff, sqlfluff, pytest, pip-audit, gitleaks; actions pinned to SHAs), `.github/dependabot.yml` | See the latest commit's checks on GitHub |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-033).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-034).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -67,6 +67,18 @@ From the security review (D-031), all closed in D-032 on 2026-12-02:
 | 14 | Synchronous event writes (about 1.5 s each) | **Background thread** and a file write instead of a warehouse statement. Events reach the table the next morning. |
 | 15 | Identifiers in public docs | **Removed** from `databricks.yml` and the docs; the values are in the gitignored `docs/local_facts.md`. Older commits still hold them; history was not rewritten. |
 
+From the outside review of 2026-12-03 (D-034). Batch A is done. Batch B is still open:
+
+| # | Item | Suggested fix |
+|---|---|---|
+| 16 | Gold is replaced before its checks run, so a failing gold build is live until fixed | Build gold into a staging schema, check it, then publish (keep the previous version for rollback) |
+| 17 | The app identity can still read the pending event files (READ VOLUME is needed to write) | Encrypt event files with a key only the pipeline can read, or log through a separate identity |
+| 18 | Genie's own conversations are never expired; schema-wide SELECT on gold exposes future gold tables | Expire the app's Genie conversations; grant SELECT per published table |
+| 19 | Retention waits on event loading; the backup monitor checks the newest snapshot only | Make retention independent; check backup freshness per table; monitor the oldest pending event file |
+| 20 | Ledger and load gaps: "unchanged" while bronze rows are missing, delete-before-reload, the hard-coded `/urban/`, padding IDs before checking them, raw files overwritten in place, only the first result chunk read, no polling deadline, redirects not checked, no pagination limits | One by one, each with a test |
+| 21 | Weaker evidence: evaluation records truncated at 2,000 characters and 20 rows; the smoke test accepts an incomplete run and asks Genie as the maintainer; no heartbeat for the daily job | Store full artifacts with checksums; require a complete run; test as the app identity; add a heartbeat |
+| 22 | Portfolio: no demo video, no way to explore without Databricks, no fresh benchmark for the seven-table space (the MIT licence was added in D-034) | Batch C |
+
 Also found while clearing item 4: the workspace folder `education-data-explorer/scripts` held older copies of four repo scripts, uploaded by hand for the Phase 1 pull. The bundle had replaced them, so they were **deleted** with Himani's approval (2026-12-02).
 
 ## Next
@@ -91,7 +103,7 @@ Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](eva
 ```bash
 export DATABRICKS_CONFIG_PROFILE=<profile> MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 319 passed, 16 skipped (Python 3.12)
+pytest                                         # expect 357 passed, 16 skipped (Python 3.12)
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
@@ -99,7 +111,7 @@ python eval/validate_questions.py --live
 python scripts/genie_space.py check --live     # space definition, leak check, examples run
 python scripts/genie_space.py deploy           # push genie/ to the space
 python scripts/smoke_test.py                   # after any deploy: app, Genie, pipeline, grants
-python scripts/check_grants.py                 # app grants exactly as in grants.sql
+python scripts/check_grants.py                 # app grants on the inspected objects match grants.sql
 databricks bundle run explorer                 # deploy the app code and (re)start the app
 databricks bundle run ops_maintenance          # load app events, retention, backups, monitor rules, grant check
 python eval/run_eval.py --label check --sections tables,instructions,examples,samples   # dev split, about 10 min
@@ -127,3 +139,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-02 (later) | CI's first `pip-audit` run failed on 63 known vulnerabilities (Streamlit, Pillow, sqlfluff). Upgraded to Streamlit 1.67.0, Pillow 13.0.0 and sqlfluff 4.5.0: 0 vulnerabilities, all tests and the live app checks pass, and the app was redeployed. |
 | 2026-12-02 (later) | Himani's question on the deployed app was answered correctly (Fairfax has 0 charter schools in 223) but not logged: Unity Catalog needs READ VOLUME to write a file (confirmed with a throwaway principal, then removed). Himani chose to grant READ VOLUME over encrypting events (D-032 correction). Grants match (6). |
 | 2026-12-03 | Event logging verified on the deployed app. D-033: race by grade, from the pull through a new gold table to Genie. 53 rules pass. Dev 27 of 32, against 26 for the old space the same day. Fairfax elementary: 17.22% Asian. |
+| 2026-12-03 (later) | Outside review (about 8/10). Batch A (D-034): allow-list on Genie's SQL, plain-text rendering, redaction before Genie, a tightened scorer with all 371 stored answers re-scored (1 changed, final unchanged), group-level reporting, narrower claims, feasibility app pinned. Batch B listed as items 16-22. |

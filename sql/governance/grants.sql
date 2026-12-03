@@ -7,7 +7,7 @@
 -- resources/explorer.app.yml, not here.
 -- Run: python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>
 -- Find the ID: databricks apps get <app name> (field service_principal_client_id).
--- Verify afterwards: python scripts/check_grants.py --app enrollment-explorer (fails on any missing or extra grant).
+-- Verify afterwards: python scripts/check_grants.py --app enrollment-explorer (fails on any missing or extra grant on the objects it inspects).
 -- Run it as the owner of the objects (or someone with MANAGE): since D-032 that is the pipeline service principal
 -- or a workspace admin.
 

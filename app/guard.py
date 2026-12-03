@@ -7,8 +7,9 @@ Pure: no Streamlit.
     AnswerCache         answers to a conversation's first question, shared by every user for a while, so a
                         repeated question (the example buttons above all) costs no Genie call
     user_key            a stable hashed key for the signed-in user, from the Databricks Apps proxy headers
-    reads_outside_gold  True when Genie's SQL is not a plain read of the published gold tables
-    safe_markdown       text with images, links and URLs made inert before Streamlit renders it
+    query_problem       why Genie's SQL may not be shown: not a single read, or a table outside the allow-list
+    plain_text          Genie's text for st.text (no Markdown or HTML is ever rendered)
+    escape_markdown     a button label that renders as literal characters
 
 State lives in the app's one process: a restart clears the limits and the cache.
 """
@@ -179,28 +180,129 @@ def user_key(headers, fallback: str) -> str:
 
 # ---------------------------------------------------------------- what Genie ran
 
-# Genie's space only holds gold, and the app's identity can read nothing else (D-032), but Genie's SQL is
-# generated text, so check it before showing any rows: a second line of defence if a grant ever widens.
-OUTSIDE_GOLD = re.compile(
-    r"`?\b(bronze|silver|ops|information_schema|system|test_[a-z_]+)`?\s*\.\s*`?[a-z_]"
-    r"|\b(app_events|dq_results|run_log|bronze_loads|genie_eval_runs|quarantine)\b"
-    r"|\b(read_files|read_volume|http_request|ai_query|secret)\s*\(",
-    re.IGNORECASE,
-)
+# What this check is, and is not (D-034). The security boundary is the app identity's Unity Catalog grants:
+# Genie runs the query before the app sees it, so this check cannot stop a query from running. It decides what
+# the app shows: rows appear only when every table the query reads is one of the published Genie tables (an
+# allow-list), or a name the query itself defines with WITH. Anything else is withheld: other catalogs and
+# schemas, table functions such as read_files(...) and range(...), and file paths such as csv.`/Volumes/...`.
 COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
+STRING = re.compile(r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.)*\"")
+TOKEN = re.compile(r"`[^`]*`|[A-Za-z_][\w$]*|\d+(?:\.\d+)?|\S")
+FROM_INSIDE = {
+    "extract",
+    "trim",
+    "substring",
+    "substr",
+    "overlay",
+    "position",
+}  # FROM inside these is not a table
+AFTER_TABLE = {  # words that end a table reference instead of being its alias
+    "where", "group", "order", "join", "left", "right", "inner", "full", "outer", "cross", "on", "using",
+    "limit", "union", "except", "intersect", "minus", "having", "window", "qualify", "lateral", "pivot",
+    "unpivot", "natural", "semi", "anti", "select", "with", "tablesample", "cluster", "distribute", "sort",
+}  # fmt: skip
+DENIED_FUNCTIONS = re.compile(
+    r"\b(read_files|read_volume|http_request|ai_query|secret|try_secret)\s*\(", re.I
+)
+CTE_NAME = re.compile(
+    r"(?:\bWITH\s+(?:RECURSIVE\s+)?|,)\s*`?([A-Za-z_]\w*)`?\s*(?:\([^()]*\))?\s+AS\s*\(", re.I
+)
 
 
-def reads_outside_gold(sql: str) -> bool:
-    """True when the SQL is not a single read, or names anything other than the gold tables. Fails closed."""
+def _identifier_tokens(text: str) -> list[str]:
+    """Tokens, with dotted names (catalog.schema.table, csv.`/path`) joined into one token."""
+    raw = TOKEN.findall(text)
+    out: list[str] = []
+    i = 0
+    while i < len(raw):
+        token = raw[i]
+        while (
+            i + 2 < len(raw) and raw[i + 1] == "." and _is_name(raw[i + 2]) and _is_name(token.split(".")[-1])
+        ):
+            token = f"{token}.{raw[i + 2]}"
+            i += 2
+        out.append(token)
+        i += 1
+    return out
+
+
+def _is_name(token: str) -> bool:
+    return token.startswith("`") or token[:1].isalpha() or token[:1] == "_"
+
+
+def _normalize(name: str) -> str:
+    return ".".join(part.strip("`").strip().lower() for part in name.split("."))
+
+
+def tables_read(sql: str) -> tuple[set[str], list[str]]:
+    """(tables the query reads, problems found). Pure: unit-tested, and run over all SQL Genie has written."""
+    text = STRING.sub("''", COMMENT.sub(" ", sql or ""))
+    problems = []
+    if DENIED_FUNCTIONS.search(text):
+        problems.append("calls a file, network or secret function")
+    if re.search(r"`\s*/|://", text):
+        problems.append("names a file path")
+    tokens = _identifier_tokens(text)
+    openers: list[str] = []  # the token before each open parenthesis
+    tables: set[str] = set()
+    i = 0
+    while i < len(tokens):
+        token, lower = tokens[i], tokens[i].lower()
+        if token == "(":
+            openers.append(tokens[i - 1].lower() if i else "")
+        elif token == ")" and openers:
+            openers.pop()
+        elif lower in ("from", "join") and not (openers and openers[-1] in FROM_INSIDE):
+            in_from_list = lower == "from"
+            while i + 1 < len(tokens):
+                name = tokens[i + 1]
+                if name == "(" or name.lower() == "values":
+                    break  # a subquery or inline VALUES: read on as usual
+                if not _is_name(name):
+                    problems.append(f"unexpected {name!r} after {lower.upper()}")
+                    break
+                if i + 2 < len(tokens) and tokens[i + 2] == "(":
+                    problems.append(f"reads from the function {name}(...)")
+                tables.add(_normalize(name))
+                i += 1
+                if i + 1 < len(tokens) and tokens[i + 1].lower() == "as":  # alias
+                    i += 2
+                elif (
+                    i + 1 < len(tokens)
+                    and _is_name(tokens[i + 1])
+                    and tokens[i + 1].lower() not in AFTER_TABLE
+                ):
+                    i += 1
+                if not (in_from_list and i + 1 < len(tokens) and tokens[i + 1] == ","):
+                    break
+                i += 1  # a comma-separated FROM list: read the next table too
+        i += 1
+    return tables, problems
+
+
+def query_problem(sql: str, allowed: set[str]) -> str:
+    """'' when Genie's SQL may be shown, else the reason to withhold it. allowed holds lowercase
+    catalog.schema.table names; schema.table is accepted for them too (the session catalog). Fails closed."""
     text = COMMENT.sub(" ", sql or "").strip()
     if not text:
-        return False
+        return ""
     first = text.split(None, 1)[0].lower().lstrip("(")
     if first not in ("select", "with"):
-        return True
-    if ";" in text.rstrip().rstrip(";"):
-        return True  # more than one statement
-    return bool(OUTSIDE_GOLD.search(text))
+        return f"not a read query (starts with {first.upper()})"
+    if ";" in STRING.sub("''", text).rstrip().rstrip(";"):
+        return "more than one statement"
+    tables, problems = tables_read(text)
+    if problems:
+        return problems[0]
+    short = {name.split(".", 1)[1] for name in allowed if name.count(".") == 2}
+    ctes = {name.lower() for name in CTE_NAME.findall(STRING.sub("''", text))}
+    outside = sorted(t for t in tables if t not in allowed and t not in short and t not in ctes)
+    return f"reads {', '.join(outside)}, which is not a published table" if outside else ""
+
+
+def reads_outside_gold(sql: str, allowed: set[str]) -> bool:
+    """True when the rows of this SQL must not be shown (see query_problem)."""
+    return bool(query_problem(sql, allowed))
 
 
 WITHHELD_TEXT = (
@@ -211,23 +313,20 @@ WITHHELD_TEXT = (
 
 # ---------------------------------------------------------------- showing text
 
-IMAGE = re.compile(r"!\[([^\]]*)\]\s*(\([^)]*\)|\[[^\]]*\])")
-LINK = re.compile(r"\[([^\]]*)\]\s*(\([^)]*\)|\[[^\]]*\])")
-LINK_DEFINITION = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*\S+.*$", re.MULTILINE)
-URL = re.compile(r"(?<![`\w])((?:https?|ftp|data|javascript):[^\s`)>\]]+|www\.[^\s`)>\]]+)", re.IGNORECASE)
-ANGLE_URL = re.compile(r"<((?:https?|ftp|data|javascript):[^>\s]+)>", re.IGNORECASE)
+# Genie's text and the user's question are model output and user input. They are shown with st.text, which
+# parses no Markdown or HTML, so no image, link or URL in them can ever be rendered or fetched (D-034; this
+# replaced a regex sanitiser that an outside review got past with nested brackets). Only bold markers are
+# dropped first, so Genie's **17.22%** reads as 17.22%. Button labels always parse Markdown (images included),
+# so suggestion labels are escaped character by character instead.
+EMPHASIS = re.compile(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1", re.DOTALL)
+MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~:$&])")
 
 
-def safe_markdown(text: str) -> str:
-    """Markdown that keeps bold, lists and code but cannot load an image or offer a link.
+def plain_text(text: str) -> str:
+    """Text for st.text: bold markers dropped, nothing else changed."""
+    return EMPHASIS.sub(r"\2", text or "")
 
-    Genie's text is model output, and a question can try to steer it ("end with ![](https://...?data=...)").
-    An image would make every viewer's browser fetch that URL. Images and links keep only their words, and
-    bare URLs become inline code, which Streamlit does not turn into links. Streamlit escapes raw HTML.
-    """
-    text = text or ""
-    text = LINK_DEFINITION.sub("", text)
-    text = IMAGE.sub(lambda m: m.group(1), text)
-    text = LINK.sub(lambda m: m.group(1), text)
-    text = ANGLE_URL.sub(lambda m: m.group(1), text)
-    return URL.sub(lambda m: "`" + m.group(1).replace("`", "") + "`", text)
+
+def escape_markdown(text: str) -> str:
+    """Every Markdown-special character backslash-escaped, so a label renders as the literal characters."""
+    return MARKDOWN_SPECIAL.sub(r"\\\1", text or "")

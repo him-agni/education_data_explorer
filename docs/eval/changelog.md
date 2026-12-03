@@ -164,3 +164,17 @@ Spot checks between full runs (not recorded in `ops.genie_eval_runs`):
 - The final version passed q010 3 of 3 and 8 of 8 race-by-grade questions.
 
 Reading the numbers: Genie varied more today than yesterday, and platform errors appeared even with the old space. The final space scores in line with the same-day baseline. The published test figure (17 of 19) describes the six-table space of 2026-12-02.
+
+## Scorer tightened after an outside review (D-034, 2026-12-03)
+
+The review showed two ways the scorer could pass a wrong reply:
+- an invented number inside a refusal or clarification ("The average class size is 25 students." passed as a decline)
+- a top-n ranking in the wrong order
+
+Both rules were added (`stated_numbers`, `is_ranked`), and `eval/rescore_runs.py` re-scored all 371 stored answers:
+
+| Run | Question | Before | After | Why |
+|---|---|---|---|---|
+| Run 1 (eval-20261202T174126Z, +instructions) | q005 | pass | fail | the right five divisions in the wrong order |
+
+So run 1 is now 24 of 32 (was 25). No other stored answer changed: no stored refusal or clarification invented a number without also returning rows, which were already failures. The final run stands at dev 28 of 32 and test 17 of 19. By question group, test is 10 of 11.

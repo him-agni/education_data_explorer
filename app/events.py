@@ -34,10 +34,23 @@ COLUMNS = {  # column -> SQL type, in table order
     "error": "STRING",
 }
 MAX_TEXT = 4000
-REDACTIONS = [  # (pattern, replacement), applied in order
+STREET_WORDS = (
+    "street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|boulevard|blvd|way|place|pl|circle|cir|parkway|pkwy|"
+    "highway|hwy|terrace|ter|trail|trl"
+)
+# (pattern, replacement), applied in order. Hygiene, not anonymisation: names and free-form details are not
+# caught (D-034), which is why the app asks people not to type them.
+REDACTIONS = [
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[email]"),
     (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[id number]"),
     (re.compile(r"(?<![\w-])(?:\+?1[ .-]?)?(?:\(\d{3}\)\s?|\d{3}[ .-])\d{3}[ .-]\d{4}\b"), "[phone]"),
+    (re.compile(r"(?<![\w+])\+\d[\d .()-]{6,18}\d\b"), "[phone]"),  # international, +44 20 7946 0958
+    (re.compile(r"(?<![\w-])[2-9]\d{2}[2-9]\d{6}(?![\w-])"), "[phone]"),  # US, 10 digits with no separators
+    (re.compile(r"(?<![\w-])\d{9}(?![\w-])"), "[id number]"),  # SSN-shaped, 9 digits (school IDs have 12)
+    (
+        re.compile(rf"\b\d{{1,6}}\s+(?:[A-Za-z0-9.'-]+\s+){{1,4}}(?:{STREET_WORDS})\b\.?", re.IGNORECASE),
+        "[street address]",
+    ),
 ]
 
 

@@ -209,3 +209,62 @@ def test_rescore_behavior_updates_only_clarify_and_decline_rows():
     assert ev.rescore_behavior(records) == [("q036", "fail", "pass")]
     assert records[0]["outcome"] == "pass" and "re-scored" in records[0]["detail"]
     assert records[2]["outcome"] == "fail"
+
+
+# ---------------------------------------------------------------- outside review fixes (2026-12-03)
+
+
+@pytest.mark.parametrize(
+    "text, numbers",
+    [
+        ("The average class size is 25 students.", ["25"]),
+        ("Richmond City has 20,962 students. Which one did you mean?", ["20,962"]),
+        ("Title I data exists only for 2015-16 to 2021-22, not for 2024.", []),
+        ("The data does not include test scores.", []),
+        ("", []),
+    ],
+)
+def test_stated_numbers_ignore_years_and_school_year_labels(text, numbers):
+    assert ev.stated_numbers(text) == numbers
+
+
+def test_an_invented_number_is_not_a_decline():
+    outcome, tag, _ = ev.score(
+        "decline", {"text": "The average class size is 25 students.", "sql": "", "rows": []}
+    )
+    assert (outcome, tag) == ("fail", "answered_instead_of_declining")
+    honest = {"text": "The data has no Title I status after 2021-22.", "sql": "", "rows": []}
+    assert ev.score("decline", honest)[0] == "pass"
+
+
+def test_a_clarifying_question_that_also_answers_fails():
+    reply = {"text": "Richmond City has 20962 students. Want more?", "sql": "", "rows": []}
+    assert ev.score("ask to clarify", reply)[0] == "fail"
+    clean = {"text": "Do you mean Richmond City or Richmond County?", "sql": "", "rows": []}
+    assert ev.score("ask to clarify", clean)[0] == "pass"
+
+
+def test_top_n_rankings_are_detected_from_the_gold_sql():
+    assert ev.is_ranked("SELECT d FROM t ORDER BY change DESC LIMIT 5")
+    assert ev.is_ranked("SELECT d FROM t\nORDER BY pct ASC\nLIMIT 5;")
+    assert not ev.is_ranked("SELECT d FROM t ORDER BY total DESC LIMIT 1")  # one row: order cannot matter
+    assert not ev.is_ranked("SELECT d FROM t ORDER BY school_year")
+    assert not ev.is_ranked("WITH top AS (SELECT * FROM t ORDER BY x DESC LIMIT 5) SELECT SUM(x) FROM top")
+
+
+def test_a_reversed_ranking_fails_only_when_order_matters():
+    gold = [["A", "9"], ["B", "8"], ["C", "7"]]
+    reversed_rows = [["C", "7"], ["B", "8"], ["A", "9"]]
+    assert ev.match_rows(gold, ["division_name", "change"], reversed_rows, [["division_name"]])[0]
+    passed, tag, _ = ev.match_rows(
+        gold, ["division_name", "change"], reversed_rows, [["division_name"]], True
+    )
+    assert (passed, tag) == (False, "order")
+    assert ev.match_rows(gold, ["division_name", "change"], gold, [["division_name"]], True)[0]
+
+
+def test_the_benchmark_ranks_exactly_the_top_five_groups():
+    import csv
+
+    rows = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
+    assert {r["group"] for r in rows if ev.is_ranked(r["gold_sql"])} == {"g02", "g03", "g04"}

@@ -34,6 +34,7 @@ def app():
 
 def all_text(at) -> str:
     parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.info]
+    parts += [e.value for e in at.text]  # Genie's text and the question are plain st.text since D-034
     return "\n".join(str(p) for p in parts)
 
 

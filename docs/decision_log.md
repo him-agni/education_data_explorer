@@ -325,3 +325,32 @@ The owner asked the app "what percentage of Fairfax County elementary students a
   - So the new table costs nothing measurable on the existing questions, and race-by-grade questions now work.
   - The held-out test split was **not** rerun. The published 17 of 19 (89.5%) describes the space as it was on 2026-12-02 (six tables).
   - Fairfax County elementary (K-5), 2024-25: 12,971 Asian students of 75,312, which is 17.22% (all grades: 18.48%).
+
+## D-034: Outside review, batch A: claims made to match the controls (2026-12-03)
+An outside review rated the project about 8/10 as a portfolio piece, and found that several security and evaluation claims were stronger than the code. Six findings were reproduced before fixing:
+- the SQL check accepted `other_catalog.private.customer_records`, and ``csv.`/Volumes/...` ``
+- redaction missed `2025550123` and `+442079460958`
+- the markdown cleaner passed `![a [b] c](//attacker.example/pixel)`
+- the scorer passed an invented refusal ("The average class size is 25 students.") and an invented clarification
+
+The owner chose to fix the claims first (batch A). The structural items are batch B, listed in the handoff.
+- **Genie's SQL: allow-list, not block-list.** `guard.query_problem` reads every table after FROM and JOIN, including comma lists, subqueries and WITH names, and FROM inside EXTRACT, TRIM and similar is not mistaken for a table. Rows are shown only when every table is one of the seven Genie tables (`config.GENIE_TABLES`, kept equal to `genie/space.json` by a test). Table functions, file paths and other catalogs are withheld, with the reason logged.
+  - 0 of 224 distinct queries Genie has written are withheld; 21 attack cases are, including both of the review's bypasses.
+  - What this is not: Genie has already run the query when the app sees it. The check decides what is shown; the app's grants decide what can run. The docs now say so.
+- **Text is shown as plain text.** The regex sanitiser was dropped. Genie's text and the question are shown with `st.text`, which renders no Markdown or HTML; only bold markers are removed first. Button labels always render Markdown, images included, so Genie's suggestion labels are escaped character by character.
+- **Redaction before Genie.** The question is redacted as soon as it is submitted, so Genie, the answer cache, the page history and the log only receive the redacted text. A live check read the message back from Genie's API: it held `[phone]`.
+  - New patterns: phone numbers without separators, international numbers, 9-digit ID numbers, street addresses. Names are still not caught.
+  - A notice by the question box asks people not to type personal details, and says that Genie keeps its own conversation history.
+  - 0 of 59 real questions (benchmark, examples, everything asked in the app) are changed by redaction.
+- **Scorer.**
+  - A decline or clarification fails if its text states numbers other than years and school-year labels.
+  - Top-n rankings (gold SQL ending in ORDER BY ... LIMIT n with n of 2 or more: g02, g03, g04) must come in the gold order.
+  - `eval/rescore_runs.py` re-scored all 371 stored answers. One changed: run 1, q005, pass to fail (the right names in the wrong order). The final run (dev 28 of 32, test 17 of 19) did not change.
+- **Reporting.** The evaluation report and README now say which space and date each figure belongs to, and report test results by question group: 10 of 11 groups, 62% to 98%. The 19 test questions are phrasings of 11 underlying questions. "Conservative lower bound" was removed: the scorer was shown to pass wrong answers as well as fail right ones.
+- **Narrower claims.**
+  - The grant drift check says what it does not inspect: other catalogs, bronze and silver tables, ops_backup, functions, workspace permissions, group membership.
+  - Retention says what it depends on: the daily job, and VACUUM for the physical files.
+  - Genie's own conversation history is named as not yet expired by this project.
+- **Leftover feasibility app** pinned to the same safe versions (Streamlit 1.67.0, Pillow 13.0.0) and added to CI's pip-audit.
+- **Licence:** MIT for the code (`LICENSE`, owner's choice), stated separately from the data's ODC-By credit.
+- **Not done in batch A:** the batch B items in the handoff.

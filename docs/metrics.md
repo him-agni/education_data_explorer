@@ -139,13 +139,17 @@ Every number planned for the README or a resume goes here with how it was measur
 | Smoke test after D-032 | PASS, including the catalog-level grant check | `scripts/smoke_test.py` |
 | Race by grade (D-033) | race data 173,805 → 1,122,119 rows; raw 1,271,837 rows; new gold table 146,269 rows; 53 of 53 rules pass; race by grade matches the grade endpoint exactly (0 of 106,548 school-grades differ) | job run 681711419875519, `scripts/dq.py` |
 | Dev benchmark after race by grade | 27 of 32 (84.4%) on the final space; 26 of 32 for the old space on the same day (2 platform errors) | `ops.genie_eval_runs`, `docs/eval/changelog.md` |
+| Allow-list on Genie's SQL (D-034) | 0 of 224 distinct real Genie queries withheld; 21 of 21 attack cases withheld, including both outside-review bypasses | `guard.query_problem` over `ops.genie_eval_runs` and `ops.app_events`, `tests/test_guard.py` |
+| Redaction before Genie (D-034) | 0 of 59 real questions changed; a live question with two phone numbers reached Genie as `[phone]` (read back from Genie's API) | `events.redact`, live AppTest |
+| Re-score with the tightened scorer (D-034) | 1 of 371 stored answers changed (run 1, q005, wrong order); final run unchanged | `eval/rescore_runs.py` |
+| Held-out test by question group | 10 of 11 groups pass in every phrasing (62% to 98%) | final run, eval-20261202T184137Z |
 | Known vulnerabilities in pinned dependencies | 63 before (Streamlit 1.50.0: 2, Pillow 11.3.0: 59, sqlfluff 3.5.0: 2); 0 after upgrading to 1.67.0, 13.0.0 and 4.5.0 | `pip-audit -r requirements-dev.txt -r app/requirements.txt` (D-032) |
 
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 319 passing, 16 skipped, on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 357 passing, 16 skipped (D-034), on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 
