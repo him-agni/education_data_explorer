@@ -180,7 +180,7 @@ def test_required_columns_file_names_real_groups():
     required = json.loads((REPO / "eval" / "required_columns.json").read_text(encoding="utf-8"))
     rows = [
         row
-        for name in ("questions.csv", "questions_v2.csv")  # both benchmarks share the file (batch C)
+        for name in ("questions.csv", "questions_v2.csv", "questions_change_dev.csv")  # they share the file
         for row in csv.DictReader((REPO / "eval" / name).open(encoding="utf-8"))
     ]
     known = {r["group"] for r in rows} | {r["id"] for r in rows}

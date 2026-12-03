@@ -6,7 +6,8 @@
 * school_year is the year the school year begins: 2023 means the 2023-24 school year. Show school_year_label (for example 2023-24) in answers.
 * "Latest year", "now", "currently" and "this year" mean the most recent school_year in the table. Compute it with MAX(school_year); do not hard-code a year.
 * "Since 2015" or "from 2015" means compare school year 2015 with the latest year.
-* When a question about growth, decline or change names no period, compare school year 2015 with the latest year, the whole period in the data.
+* When a question about growth, decline or change names no period, compare school year 2015 with the latest year, the whole period in the data, not the latest one-year change.
+* For how much something changed between two named school years, use those two years, not the latest year, and take each year's value from its own row, for example MAX(CASE WHEN school_year = 2016 THEN total_enrollment END). Never use MIN or MAX of the values as the start and end: enrollment can fall. A question that asks to show or compare values from one year to another wants every year in between.
 
 # Names
 * Division, school division, district, school district, school system and LEA all mean a school division (division_name). Virginia has 132.

@@ -36,7 +36,9 @@ After race by grade was added (D-033), the space had changed since the 2026-12-0
 | q105, q106: Henrico, "from 2016-17 to 2023-24" | Used 2024-25, the latest year, as the end year, even labelling the column 2023-24: −510 instead of −962 |
 | q108: Norfolk grade 1, "from 2017-18 to 2022-23" | Took MIN and MAX of the two values as start and end, turning a fall of 363 into a rise of 363 |
 
-The same two mistakes appeared while recording the demo: a reversed statewide kindergarten trend in 2 of 4 tries. Race by grade, the ordered top-3 ranking, the grade-band trend, counts, the clarification and the declines all passed. An instruction for these two patterns is the obvious next tuning step, measured on the dev split; this set has now been used once.
+The same two mistakes appeared while recording the demo: a reversed statewide kindergarten trend in 2 of 4 tries. Race by grade, the ordered top-3 ranking, the grade-band trend, counts, the clarification and the declines all passed.
+
+**Fixed afterwards (D-037),** tuned on 12 new dev questions. Wrong answers on those questions fell from 6 in 24 to 1 in 24, and the original dev split held at 27 of 32. A seen re-check of q105 to q108 passed 4 of 4. That is evidence the fix works, not a held-out score: this set had already been used. The 21 of 24 above stays the measured held-out figure.
 
 ## What was evaluated
 

@@ -40,11 +40,12 @@ def load_rows(path: pathlib.Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
-def validate_rows(rows: list[dict], held_out: bool = False) -> list[str]:
+def validate_rows(rows: list[dict], held_out: bool = False, standalone: bool = False) -> list[str]:
     """Return a list of problems (empty when the question set is sound).
 
     held_out: a set asked only once, all test (eval/questions_v2.csv, batch C), so the size and dev/test mix
-    rules of the tuning benchmark do not apply.
+    rules of the tuning benchmark do not apply. standalone: a small tuning set (questions_change_dev.csv,
+    item 23): the same structure rules, without the size and mix rules.
     """
     problems: list[str] = []
     if not rows:
@@ -93,6 +94,8 @@ def validate_rows(rows: list[dict], held_out: bool = False) -> list[str]:
 
     if held_out:
         return problems + [f"{r['id']}: a held-out set is test only" for r in rows if r["split"] != "test"]
+    if standalone:
+        return problems
     if len(rows) < MIN_ROWS:
         problems.append(f"only {len(rows)} rows; the plan asks for at least {MIN_ROWS}")
     test_share = sum(r["split"] == "test" for r in rows) / len(rows)
@@ -116,13 +119,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--held-out", action="store_true", help="a test-only set asked once (questions_v2.csv)"
     )
+    parser.add_argument(
+        "--standalone", action="store_true", help="a small tuning set (questions_change_dev.csv)"
+    )
     parser.add_argument("--live", action="store_true", help="also run every gold SQL on the warehouse")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
 
     rows = load_rows(args.file)
-    problems = validate_rows(rows, args.held_out)
+    problems = validate_rows(rows, args.held_out, args.standalone)
     groups = {r["group"] for r in rows}
     print(f"{len(rows)} questions in {len(groups)} groups; structure problems: {len(problems)}")
     for problem in problems:

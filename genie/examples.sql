@@ -51,6 +51,15 @@ FROM gold.division_year_grade_demographics
 WHERE division_name LIKE '%Stafford%' AND grade_band = 'Elementary (K-5)' AND school_year = 2022
 GROUP BY school_year_label;
 
+-- question: How did Fauquier County's enrollment change from 2016-17 to 2020-21?
+SELECT
+  MAX(CASE WHEN school_year = 2016 THEN total_enrollment END) AS enrollment_2016_17,
+  MAX(CASE WHEN school_year = 2020 THEN total_enrollment END) AS enrollment_2020_21,
+  MAX(CASE WHEN school_year = 2020 THEN total_enrollment END)
+  - MAX(CASE WHEN school_year = 2016 THEN total_enrollment END) AS change_in_students
+FROM gold.division_year_enrollment
+WHERE division_name LIKE '%Fauquier%' AND school_year IN (2016, 2020);
+
 -- question: How many operating schools does each division have in the latest school year?
 SELECT division_name, COUNT(*) AS operating_schools
 FROM gold.school_year_profile

@@ -29,7 +29,7 @@ The recorded answers are in `app/demo_answers.json`, each checked against the go
 
 | | |
 |---|---|
-| Accuracy on a fresh held-out benchmark (asked once, 2026-12-03, current seven-table space) | **21 of 24 (87.5%)**; by question group, 10 of 12. All three failures were "change between two years" questions ([report](docs/evaluation_report.md)) |
+| Accuracy on a fresh held-out benchmark (asked once, 2026-12-03, current seven-table space) | **21 of 24 (87.5%)**; by question group, 10 of 12. All three failures were "change between two years" questions, since fixed: wrong answers on new dev questions of that kind fell from 6 in 24 to 1 in 24 ([report](docs/evaluation_report.md)) |
 | Accuracy on the first held-out test (asked once, 2026-12-02, six-table space) | **17 of 19 (89.5%)**; by question group, 10 of 11 |
 | Accuracy on dev questions (used for tuning) | 28 of 32 (87.5%) on 2026-12-02, up from 65.6% with table comments only; 27 of 32 on the current seven-table space (2026-12-03) |
 | Questions outside the data, declined instead of guessed | 9 of 9 |
@@ -78,7 +78,7 @@ There are no test scores, staff, spending, attendance or forecasts, and the app 
 - **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations (the app deletes its own older ones). A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
 - **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 390 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
-- **Decisions are written down:** 36 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+- **Decisions are written down:** 37 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
 
@@ -122,7 +122,7 @@ The workspace comes from your CLI profile (`export DATABRICKS_CONFIG_PROFILE=<pr
 | [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
 | [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
 | [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
-| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-036) |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-037) |
 | [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
 | [Release notes](docs/release_notes.md) | What each version contains |
 

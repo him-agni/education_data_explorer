@@ -26,7 +26,7 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | `.github/workflows/ci.yml` (Python 3.12; ruff, sqlfluff, pytest, pip-audit, gitleaks; actions pinned to SHAs), `.github/dependabot.yml` | See the latest commit's checks on GitHub |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-036).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-037).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -78,7 +78,7 @@ From the outside review of 2026-12-03. Batches A (D-034), B (D-035) and C (D-036
 | 20 | Ledger and load gaps | **Fixed** (D-035): lost rows reloaded, atomic swap, raw-root match, IDs checked before padding, atomic file writes, empty refresh fails, redirect/pagination/size limits, all chunks read, statement deadlines, unique test schemas |
 | 21 | Weak evidence | **Fixed** (D-035): full evaluation artifacts with checksums; smoke test requires a complete published run and a daily-job heartbeat. Genie is still smoke-tested as the maintainer (no way to sign in as the app) |
 | 22 | Portfolio: no demo video, no way to explore without Databricks, no fresh benchmark | **Done** (D-036): offline demo mode, README screenshots, a video script (Himani records it), and a fresh held-out benchmark asked once: 21 of 24 |
-| 23 | Genie gets "change between two years" wrong: it uses the latest year instead of the one named, and MIN/MAX turns a fall into a rise (3 of 3 benchmark failures, and the demo's kindergarten question 2 of 4 times) | **Open.** An instruction for both patterns, tuned and measured on the dev split (questions_v2 is now used) |
+| 23 | Genie gets "change between two years" wrong: it uses the latest year instead of the one named, and MIN/MAX turns a fall into a rise | **Fixed** (D-037): one narrowed instruction line, one example, and a clarified growth rule. Wrong answers on 12 new dev questions fell from 6 in 24 to 1 in 24; the original dev split held at 27 of 32. One residual: the end year was swapped once (Newport News) |
 
 Also left: nothing outside Databricks watches the daily job (the smoke test checks its heartbeat when a person runs it), and publishing is table by table, not one transaction.
 
@@ -145,3 +145,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-03 (later) | Outside review (about 8/10). Batch A (D-034): allow-list on Genie's SQL, plain-text rendering, redaction before Genie, a tightened scorer with all 371 stored answers re-scored (1 changed, final unchanged), group-level reporting, narrower claims, feasibility app pinned. Batch B listed as items 16-22. |
 | 2026-12-03 (later) | Batch B (D-035): gold staged and checked before publishing, sealed event files (secret-held private key), per-table app grants and Genie conversation expiry, per-table backup check and independent retention, loading gaps closed, full evaluation artifacts with checksums, and a stricter smoke test with a heartbeat. All live-tested; smoke test PASS on 64 objects. |
 | 2026-12-03 (later) | Batch C (D-036): offline demo mode with answers checked against gold, README screenshots, a video script, the bar-chart fix (it plotted the wrong measure), and a fresh held-out benchmark approved by Himani and asked once: 21 of 24, with all failures on "change between two years" (item 23). |
+| 2026-12-03 (later) | Item 23 (D-037): "change between two years" fixed on a new 12-question dev set (wrong answers 6 to 1 in 24), after two regressions were found and undone along the way. Original dev split unchanged at 27 of 32. |

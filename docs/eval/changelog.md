@@ -182,3 +182,17 @@ So run 1 is now 24 of 32 (was 25). No other stored answer changed: no stored ref
 ## Fresh held-out benchmark, asked once (D-036, 2026-12-03)
 
 `eval/questions_v2.csv` (24 questions, 12 groups) was written for the seven-table space, approved by the owner, and asked once (eval-20261203T191351Z, with a full artifact). Result: **21 of 24 (87.5%)**, 10 of 12 groups. The three failures are wrong answers on "change between two years" questions: the latest year used instead of the one named (q105, q106), and MIN/MAX turning a fall into a rise (q108). This set is now used; tune on dev only.
+
+## "Change between two years" fixed (D-037, 2026-12-03)
+
+Tuned on `eval/questions_change_dev.csv` (12 new dev questions); every run is recorded in `ops.genie_eval_runs` with its artifact.
+
+| Space | Tuning set (12) | Wrong answers | Original dev (32) | Notes |
+|---|---|---|---|---|
+| Before (baseline, 2 runs) | 5, 6 | 6 of 24 | 27 (earlier the same day) | 4 sign reversals, 2 end years swapped |
+| Broad line + example (2 runs) | 10, 10 | 1 of 24 | 26 | q010 and q011 failed 4 of 4: "exactly those two years" caught ranges |
+| Narrowed line + example | 11 | 0 of 12 | | q011 3 of 3, q010 0 of 3 |
+| Narrowed line, no example | 7 | 0 of 12 | | year-by-year layouts; q010 1 of 3 |
+| **Final:** narrowed line + example + growth rule clarified (2 runs) | **10, 12** | **1 of 24** | **27** | q010 2 of 3 in spot checks |
+
+Seen re-check (questions_v2 had already been used once, so this is not a held-out figure): the change questions q105 to q108 passed 4 of 4 (1 of 4 when held out). The demo's kindergarten change question was correct 3 of 3 (reversed 2 of 4 times before).

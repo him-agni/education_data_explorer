@@ -416,3 +416,22 @@ The portfolio half of the outside review (handoff item 22).
   - Every race-by-grade, ranking, trend, count, clarification and decline question passed.
   - This is the current release's held-out figure. The 17 of 19 from 2026-12-02 stays as the six-table space's figure, and its questions remain a regression set.
 - **Next (not done):** both failure modes call for an instruction: read each year's value from its own row, and never replace a named year with the latest one. Tune and measure it on the dev split. `questions_v2.csv` has now been used, so any later run on it is a seen number.
+
+## D-037: "Change between two years" fixed (handoff item 23, 2026-12-03)
+The fresh benchmark (D-036) failed only on "change between two years" questions. Genie made two mistakes: it used the latest year instead of the one named, and it took MIN and MAX of the two values as the start and end, which turns a fall into a rise. The fix was tuned on new dev questions only, never on a test set.
+- **Tuning set** `eval/questions_change_dev.csv`: 12 questions in 6 groups, split dev.
+  - The divisions and years appear in no benchmark, example or demo question.
+  - Four groups fall and two rise; four end on a year that is not the latest.
+  - The leak check guards this file too.
+- **Baseline**, two runs: 5 and 6 of 12. Classified by signed value: **6 of 24 answers were wrong** (4 with the sign reversed, 2 with the end year swapped). The rest of the failures were the right values in another layout (each year listed).
+- **What was tried, in order:**
+  1. **A broad line ("use exactly those two years") plus an example** (Fauquier County, 2016-17 to 2020-21, a fall, with each year's value read from its own row): 10 and 10 of 12, 1 wrong in 24. But the original dev questions q010 and q011 failed 4 of 4. "Exactly those two years" also caught "compare … from 2019 to the latest year", which wants every year.
+  2. **The line narrowed** to "how much something changed between two named school years", adding that "show or compare from one year to another" means every year: q011 3 of 3; tuning set 11 of 12, 0 wrong. q010 still 0 of 3.
+  3. **Without the example:** 0 wrong, but mostly year-by-year layouts; q010 1 of 3. Genie answered "growing the fastest" with the latest one-year change.
+  4. **Final:** the narrowed line, the example, and six words added to the existing growth rule ("not the latest one-year change").
+- **Result of the final space:**
+  - Tuning set 10 and 12 of 12, **1 wrong in 24** (Newport News, end year swapped once), against 6 in 24 before.
+  - Original dev split 27 of 32: the same as before this change, with the 4 known layout failures and q010 (borderline, 2 of 3 in spot checks).
+  - The demo's kindergarten question correct 3 of 3 (it was reversed 2 of 4 times).
+  - A **seen** re-check of the fresh benchmark's change questions, labelled as such because that set was already used: 4 of 4, against 1 of 4 when it was asked as a held-out set.
+- The published held-out figures stay as measured: 21 of 24 for the seven-table space before this fix, and 17 of 19 for the six-table space. A new held-out figure would need a new, unused question set.

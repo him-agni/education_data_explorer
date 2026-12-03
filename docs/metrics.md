@@ -149,6 +149,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Evaluation artifacts (D-035) | artifact SHA-256 and deployed-space SHA-256 both match on re-download | eval-20261203T172440Z |
 | Fresh held-out benchmark, seven-table space (D-036) | 21 of 24 (87.5%, 69% to 96%); 10 of 12 groups; 3 failures, all "change between two years" | eval-20261203T191351Z, artifact sha256 8f4f5c56a955... |
 | Demo recording checked against gold (D-036) | 6 of 6 numeric answers match independent SQL (plus the Henrico list and the Richmond clarification checked by hand); the kindergarten change question was reversed in 2 of 4 tries and was not used | `scripts/record_demo.py` |
+| "Change between two years" fix (D-037) | wrong answers on 12 dev change questions: 6 of 24 before, 1 of 24 after (2 runs each); original dev split 27 of 32, unchanged; seen re-check of the benchmark's change questions 4 of 4 (was 1 of 4) | `eval/questions_change_dev.csv`, `ops.genie_eval_runs` |
 | Known vulnerabilities in pinned dependencies | 63 before (Streamlit 1.50.0: 2, Pillow 11.3.0: 59, sqlfluff 3.5.0: 2); 0 after upgrading to 1.67.0, 13.0.0 and 4.5.0 | `pip-audit -r requirements-dev.txt -r app/requirements.txt` (D-032) |
 
 ## Tests

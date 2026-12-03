@@ -32,7 +32,11 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[1]
 GENIE_DIR = REPO / "genie"
 QUESTIONS_CSV = REPO / "eval" / "questions.csv"
-BENCHMARKS = [QUESTIONS_CSV, REPO / "eval" / "questions_v2.csv"]  # the leak check guards both (batch C)
+BENCHMARKS = [  # the leak check guards every question set: examples must teach, not copy (D-036, D-037)
+    QUESTIONS_CSV,
+    REPO / "eval" / "questions_v2.csv",
+    REPO / "eval" / "questions_change_dev.csv",
+]
 SECTIONS = ("tables", "instructions", "examples", "samples")
 BUNDLE_OVERRIDES = REPO / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
 QUESTION_MARK = re.compile(r"^--\s*question:\s*(.+?)\s*$", re.MULTILINE)
