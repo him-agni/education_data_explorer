@@ -137,6 +137,7 @@ Every number planned for the README or a resume goes here with how it was measur
 | Ops-maintenance job, full run | 5 of 5 tasks succeeded in 1.9 min: event files loaded, retention applied, 8 backup snapshots (first run), 7 of 7 monitor rules pass, grant drift check passes | job run 872550043836514 (D-032) |
 | Monitoring catches a real signal | the first run's `monitor.app_withheld_answers_24h` failed on the faked withheld answer from the D-031 live check (a test row, then deleted) | D-032 |
 | Smoke test after D-032 | PASS, including the catalog-level grant check | `scripts/smoke_test.py` |
+| Known vulnerabilities in pinned dependencies | 63 before (Streamlit 1.50.0: 2, Pillow 11.3.0: 59, sqlfluff 3.5.0: 2); 0 after upgrading to 1.67.0, 13.0.0 and 4.5.0 | `pip-audit -r requirements-dev.txt -r app/requirements.txt` (D-032) |
 
 ## Tests
 

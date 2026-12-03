@@ -282,3 +282,9 @@ The owner asked to fix the weaknesses left open by D-031.
   - The docs no longer carry the workspace or app URL, the profile name, or the job, space and warehouse IDs. They name the command that prints each value, and the values sit in the gitignored `docs/local_facts.md`.
   - Earlier commits still contain them. Rewriting published history was judged worse than the exposure, since none of them is a credential and sign-in is required.
   - The bundle's permissions name the `admins` group instead of a user, for the same reason.
+- **Vulnerable dependencies (found by CI, 2026-12-02).** The first `pip-audit` run (added in D-031) failed both commits, correctly. It found:
+  - Streamlit 1.50.0: 2 advisories, an SSRF on Windows hosts and a weak hash that needs local access
+  - Pillow 11.3.0, pulled in by Streamlit: 59 advisories
+  - sqlfluff 3.5.0, CI only: 2 advisories, which matter only when linting untrusted SQL
+
+  None was exploitable as deployed: the app runs on Linux and takes no image uploads, and CI lints only the repo's own SQL. All three were upgraded anyway to the newest releases at least two weeks old: Streamlit 1.67.0, Pillow 13.0.0 (pinned in `app/requirements.txt`) and sqlfluff 4.5.0. sqlfluff 4 found one missing subquery alias in `manual_checks.sql`. After the upgrade, `pip-audit` reports no known vulnerabilities, 319 unit tests and 5 of 5 live app tests pass, and the smoke test passes on the redeployed app.

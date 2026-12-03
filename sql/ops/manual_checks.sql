@@ -197,7 +197,7 @@ FROM (
   UNION ALL
   SELECT closed_school_year, 0, 1
   FROM gold.school_openings_closings WHERE closed_school_year IS NOT NULL
-)
+) AS events
 GROUP BY school_year
 ORDER BY school_year;
 
