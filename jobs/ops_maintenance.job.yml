@@ -1,0 +1,107 @@
+# The ops-maintenance job (D-032): daily housekeeping and monitoring for the running system.
+#
+#   load_events -> retention -> backup -> monitor        check_grants (runs on its own)
+#
+#   load_events   app event files (volume ops.app_event_files) into ops.app_events
+#   retention     app events older than 90 days deleted, then VACUUM
+#   backup        weekly dated DEEP CLONE snapshots of ops and bronze into ops_backup, 5 kept
+#   monitor       data-quality rules about the running system (failed answers, withheld answers, rate limits,
+#                 retention, backup age, pipeline health); runs even when an earlier task failed
+#   check_grants  the app's grants match sql/governance/grants.sql exactly
+# Any failed task sends the failure email. Runs as the pipeline service principal, like the pipeline.
+
+resources:
+  jobs:
+    ops_maintenance:
+      name: ops-maintenance
+      description: Daily app-event loading, 90-day retention, weekly backups, monitoring rules and a grant drift check.
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      run_as:
+        service_principal_name: ${var.pipeline_sp}
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: America/New_York
+        pause_status: UNPAUSED
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema_prefix
+          default: ""
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-sdk==0.100.0
+
+      tasks:
+        - task_key: load_events
+          max_retries: 1  # safe: COPY INTO skips loaded files and folder removal can repeat
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/ops_maintenance.py
+            parameters:
+              - "--task=events"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: retention
+          depends_on:
+            - task_key: load_events
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/ops_maintenance.py
+            parameters:
+              - "--task=retention"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: backup
+          depends_on:
+            - task_key: retention
+          run_if: ALL_DONE  # a backup is still worth taking when the event tasks failed
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/ops_maintenance.py
+            parameters:
+              - "--task=backup"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: monitor
+          depends_on:
+            - task_key: backup
+          run_if: ALL_DONE  # monitoring must run when something else broke
+          disable_auto_optimization: true  # a failed rule fails again; a retry would only duplicate rows
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/run_dq.py
+            parameters:
+              - "--layer=monitor"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"
+
+        - task_key: check_grants
+          disable_auto_optimization: true
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/check_grants.py
+            parameters:
+              - "--app=enrollment-explorer"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--skip-catalog"  # SHOW GRANTS on the catalog needs MANAGE on it; the smoke test checks that level

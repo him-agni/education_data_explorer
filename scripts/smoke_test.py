@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         args.catalog,
         "SELECT run_id, COUNT(*), COUNT_IF(status = 'fail') FROM ops.dq_results "
         "WHERE run_id = (SELECT max_by(run_id, checked_at) FROM ops.dq_results "
-        "WHERE run_id NOT LIKE 'manual-%') GROUP BY run_id",
+        "WHERE run_id NOT LIKE 'manual-%' AND layer <> 'monitor') GROUP BY run_id",
     )
     run_id, rules, failed = rows[0] if rows else ("none", 0, 0)
     report(
@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     for kind, name in (
         [("CATALOG", args.catalog)]
         + [("SCHEMA", f"{args.catalog}.{s}") for s in check_grants.SCHEMAS]
-        + [("TABLE", f"{args.catalog}.{t}") for t in ("ops.app_events",)]
+        + [("TABLE", f"{args.catalog}.ops.app_events"), ("VOLUME", f"{args.catalog}.ops.app_event_files")]
     ):
         actual |= check_grants.parse_show_grants(
             run_sql.query_rows(

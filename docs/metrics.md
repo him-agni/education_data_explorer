@@ -133,12 +133,16 @@ Every number planned for the README or a resume goes here with how it was measur
 | Gold-only SQL check, false positives | 0 of 195 SQL statements Genie wrote in the 8 evaluation runs | `guard.reads_outside_gold` over `eval/runs/*.json` (D-031) |
 | Answer cache, live | repeated first question 1.5 s (cached) vs 21.6 s (Genie), identical rows | real page in AppTest, 2026-12-02 (D-031) |
 | Rate limit and withholding, live | 3rd new question in a minute refused at an app limit of 2; a faked ops read shown as withheld with 0 rows | same check (D-031) |
+| Pipeline run as the service principal | 48 of 48 rules pass; bronze 2.4 min, silver 0.9 min, gold 1.7 min; all 37 tables and views owned by the principal afterwards | job run 1103516776881611, `information_schema.tables` (D-032) |
+| Ops-maintenance job, full run | 5 of 5 tasks succeeded in 1.9 min: event files loaded, retention applied, 8 backup snapshots (first run), 7 of 7 monitor rules pass, grant drift check passes | job run 872550043836514 (D-032) |
+| Monitoring catches a real signal | the first run's `monitor.app_withheld_answers_24h` failed on the faked withheld answer from the D-031 live check (a test row, then deleted) | D-032 |
+| Smoke test after D-032 | PASS, including the catalog-level grant check | `scripts/smoke_test.py` |
 
 ## Tests
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 292 passing, 16 skipped (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 319 passing, 16 skipped, on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

@@ -8,6 +8,8 @@ env:
     valueFrom: sql-warehouse
   - name: CATALOG
     value: workspace
+  - name: EVENTS_VOLUME # write-only for the app (D-032)
+    value: /Volumes/workspace/ops/app_event_files
   - name: MAX_QUESTIONS_PER_SESSION
     value: "20"
   - name: STREAMLIT_BROWSER_GATHER_USAGE_STATS

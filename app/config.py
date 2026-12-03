@@ -9,6 +9,8 @@ APP_TITLE = "Virginia School Enrollment Explorer"
 CATALOG = os.environ.get("CATALOG", "workspace")
 GENIE_SPACE_ID = os.environ.get("GENIE_SPACE_ID", "")
 WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID", "")
+# Event files go here (events.py); the ops-maintenance job loads them into ops.app_events.
+EVENTS_VOLUME = os.environ.get("EVENTS_VOLUME", f"/Volumes/{CATALOG}/ops/app_event_files")
 MAX_QUESTIONS_PER_SESSION = int(os.environ.get("MAX_QUESTIONS_PER_SESSION", "20"))
 MAX_QUESTION_CHARS = 400
 GENIE_TIMEOUT_SECONDS = 120

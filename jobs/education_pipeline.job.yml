@@ -16,6 +16,8 @@ resources:
       description: Urban Institute CCD data to bronze, silver and gold, with data-quality gates.
       max_concurrent_runs: 1
       timeout_seconds: 7200
+      run_as:  # a service principal with rights on the project's schemas only, not the owner's account (D-032)
+        service_principal_name: ${var.pipeline_sp}
       email_notifications:
         on_failure:
           - ${var.alert_email}

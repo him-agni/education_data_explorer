@@ -193,7 +193,7 @@ Results:
 - **The grant check detects drift.** On the new app identity it reported all 6 grants missing, then an exact match after `grants.sql` was run.
 - **The deleted identity's grants were already gone.** Unity Catalog drops them with the principal, so nothing needed revoking.
 - **One snag, fixed.** `databricks.yml` held the Genie space ID as a default, so step 3 of the old runbook failed on the app ("Space ... has been trashed"), and a real first deploy would fail the same way. The ID is no longer in `databricks.yml`: `genie_space.py deploy` writes it into the gitignored `.databricks/bundle/dev/variable-overrides.json`, and the runbook now creates the space before the app.
-- New IDs after the rebuild: job 138682994399812, Genie space 01f1ee909b9416fc83ca071f50150ae4. The app URL is unchanged, and its identity is new.
+- The job and the Genie space got new IDs in the rebuild (see `databricks bundle summary` and the overrides file). The app URL is unchanged, and its identity is new.
 
 ## D-029: Revised source files are detected and reloaded (2026-12-02)
 Closes the gap left open in D-007 and D-011, using the approach the owner chose: a load ledger with automatic reload.
@@ -243,3 +243,42 @@ The owner asked for a full security review. Its findings and the fixes made are 
 - **CI:** actions pinned to commit SHAs, checkout without stored credentials, `pip-audit` over the pinned dependencies, and Dependabot.
 - **Found on the way:** an answer whose SQL returned no rows was shown as a bare notice without its SQL. It now shows the text, a "no rows" note and the SQL.
 - **Tested:** 292 unit tests (71 new), 5 of 5 live app tests. A live check of the real page in four sessions: a faked ops read was withheld; a repeated question came from the cache in 1.5 s instead of 21.6 s, with identical rows; and the third new question in a minute hit the app-wide limit.
+
+## D-032: Security review follow-up: open items 8 to 15 closed (2026-12-02)
+The owner asked to fix the weaknesses left open by D-031.
+- **8. Privacy of questions.** Owner's choice, on the builder's suggestion: keep app events for **90 days**.
+  - The daily `retention` task deletes older rows and runs `VACUUM`, so they also leave the table's history after 7 days.
+  - Before an event is stored, `app/events.py` replaces email addresses, phone numbers and SSN-shaped numbers. Enrollment numbers, years, ranges and school IDs are kept (unit-tested).
+  - App events are not backed up, so no copy outlives the retention period.
+  - Rule `monitor.app_events_past_retention` fails if anything older survives.
+  - Genie keeps its own copy of each conversation, outside this project's control.
+- **9. The jobs no longer run as the owner.** A service principal `education-pipeline` runs both jobs (`run_as`, found by display name, so no ID is in git).
+  - It owns the five project schemas and their volumes and tables (`sql/governance/pipeline_grants.sql`, `scripts/transfer_ownership.py`). It has the warehouse ("Can use") and nothing else in the workspace.
+  - The owner keeps ALL PRIVILEGES and MANAGE on the same schemas, so laptop scripts, the evaluation and the Genie UI work as before.
+  - Found on the way:
+    - binding a job to a principal needs the "Service principal: User" role, which its creator does not get automatically
+    - the principal needs the `workspace-access` entitlement, or every task fails at once
+    - only an admin can give a view to a principal, so the four silver views were dropped and are recreated by the silver step
+- **10. Backups.** Every 7 days the `backup` task snapshots the tables that cannot be rebuilt, and bronze, into `ops_backup` with a dated `DEEP CLONE`, keeping 5.
+  - Covered: the ops run log, rule results, evaluation runs and load ledger.
+  - Rule `monitor.days_since_backup` fails after 8 days without one.
+  - Restore steps and an offsite copy of the raw files are in the runbook. The snapshots share the workspace, so the offsite copy is what protects against losing the account.
+- **11. Monitoring.** A daily job `ops-maintenance` (06:00 New York) runs the new `monitor` rule layer. Any failure sends the same email as the pipeline.
+  - `monitor.app_failed_answers_24h`: over 25% failed or timed out, with 5 or more questions asked.
+  - `monitor.app_withheld_answers_24h`: any withheld answer.
+  - `monitor.app_rate_limited_24h`: warns above 50.
+  - Retention and backup age (above).
+  - `monitor.failed_rules_7d` and `monitor.days_since_pipeline_success`: warnings.
+  - The grant drift check also runs daily, for schemas, tables and volumes. Reading the catalog's grants needs MANAGE on the catalog (`BROWSE` was tried and is not enough), which is too broad for the principal. So the catalog level stays with the smoke test, which runs as a person.
+  - The app's 24-hour stop on Free Edition is expected, so it is not alerted on.
+  - The first monitor run failed `monitor.app_withheld_answers_24h` on the faked answer from the D-031 live check, which shows the rule works. That test row was then deleted.
+- **12. Python 3.12.** CI, the local `.venv` (3.12.13) and ruff's target moved from 3.10, which is past end of life. 13 `timezone.utc` became `datetime.UTC`. The Databricks runtimes (serverless environment 4, Apps) are 3.11 or newer.
+- **13 and 14. The app can no longer read the event log, and logging no longer slows it.** The app writes each event as a JSON file to the volume `ops.app_event_files`, on a background thread.
+  - It has WRITE VOLUME only: no READ VOLUME, and its MODIFY and SELECT on `ops.app_events` were revoked. That removes the residual risk D-031 could only guard against.
+  - The `load_events` task copies the files into the table (`COPY INTO`, idempotent) and deletes the folders of days that are over.
+  - Trade-off: events reach `ops.app_events` the next morning, not at once.
+- **15. Identifiers out of git.**
+  - The workspace host left `databricks.yml` (the CLI profile supplies it).
+  - The docs no longer carry the workspace or app URL, the profile name, or the job, space and warehouse IDs. They name the command that prints each value, and the values sit in the gitignored `docs/local_facts.md`.
+  - Earlier commits still contain them. Rewriting published history was judged worse than the exposure, since none of them is a credential and sign-in is required.
+  - The bundle's permissions name the `admins` group instead of a user, for the same reason.

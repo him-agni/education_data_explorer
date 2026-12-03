@@ -3,7 +3,7 @@
 Run on Databricks Apps (see app.yaml and resources/explorer.app.yml). Free Edition stops the app 24 hours
 after it starts: restart it with `databricks bundle run explorer` from the repo folder.
 The app's service principal needs "Can run" on the Genie space, "Can use" on the SQL warehouse, SELECT on
-the gold tables, and MODIFY plus SELECT on ops.app_events (sql/governance/grants.sql).
+the gold tables, and WRITE VOLUME on ops.app_event_files (sql/governance/grants.sql).
 Locally: set GENIE_SPACE_ID, DATABRICKS_WAREHOUSE_ID and a Databricks CLI profile, then
 `streamlit run app/app.py`.
 """
@@ -11,6 +11,7 @@ Locally: set GENIE_SPACE_ID, DATABRICKS_WAREHOUSE_ID and a Databricks CLI profil
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import config
 import events
@@ -39,6 +40,7 @@ def shared() -> dict:
         "genie_limits": guard.RateLimiter(config.GENIE_LIMITS),
         "cache": guard.AnswerCache(config.ANSWER_CACHE_SECONDS, config.ANSWER_CACHE_ENTRIES),
         "genie_gate": threading.BoundedSemaphore(config.MAX_CONCURRENT_GENIE),
+        "event_writer": ThreadPoolExecutor(max_workers=2, thread_name_prefix="events"),
     }
 
 
@@ -64,11 +66,16 @@ def user() -> str:
     return guard.user_key(headers, st.session_state.session_id)
 
 
-def log(event_type: str, **fields) -> None:
-    event = events.build_event(st.session_state.session_id, event_type, **fields)
-    error = events.write_event(workspace(), config.WAREHOUSE_ID, config.CATALOG, event)
+def write_in_background(event: dict) -> None:
+    error = events.write_event(workspace(), config.EVENTS_VOLUME, event)
     if error:
         print(error)  # visible in the app logs; never shown to users
+
+
+def log(event_type: str, **fields) -> None:
+    """Record an event without making the user wait: the file is written on a background thread (D-032)."""
+    event = events.build_event(st.session_state.session_id, event_type, **fields)
+    shared()["event_writer"].submit(write_in_background, event)
 
 
 def init_state() -> None:

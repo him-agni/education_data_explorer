@@ -5,26 +5,28 @@ Written for: whoever operates the Education Data Explorer: running it, restartin
 Every command below runs from the repo folder, after this setup:
 
 ```bash
-export DATABRICKS_CONFIG_PROFILE=dbc-bc1b7c53-b562 MSYS_NO_PATHCONV=1   # MSYS_NO_PATHCONV only on Windows Git Bash
+export DATABRICKS_CONFIG_PROFILE=<profile> MSYS_NO_PATHCONV=1   # your CLI profile (databricks auth profiles); MSYS_NO_PATHCONV only on Windows Git Bash
 source .venv/Scripts/activate        # or .venv/bin/activate on macOS/Linux
 databricks auth profiles             # the profile must say Valid: YES
 ```
 
-If the profile says `Valid: NO`, or a command says the refresh token is invalid, run `databricks auth login --profile dbc-bc1b7c53-b562` in a terminal. Signing in on the Databricks website does not renew the CLI.
+If the profile says `Valid: NO`, or a command says the refresh token is invalid, run `databricks auth login --profile <profile>` in a terminal. Signing in on the Databricks website does not renew the CLI.
 
 ## What runs where
 
 | Piece | Where | Defined in |
 |---|---|---|
 | Raw files (40 JSON Lines files + `manifest.json`) | Volume `/Volumes/workspace/bronze/raw/urban` | `scripts/pull_urban.py` |
-| Pipeline: bronze, silver, gold, data-quality checks | Databricks job `education-pipeline` (serverless) | `databricks.yml`, `jobs/education_pipeline.job.yml`, `sql/`, `scripts/run_step.py`, `scripts/dq.py` |
+| Pipeline: bronze, silver, gold, data-quality checks | Databricks job `education-pipeline` (serverless, runs as the service principal `education-pipeline`) | `databricks.yml`, `jobs/education_pipeline.job.yml`, `sql/`, `scripts/run_step.py`, `scripts/dq.py` |
 | Pipeline records | `ops.run_log`, `ops.dq_results`, `ops.bronze_loads` (raw files loaded, with checksums) | `sql/ops/010_ops_tables.sql` |
 | Genie space "Virginia School Enrollment Explorer" | Databricks Genie, over the 6 gold tables | `genie/`, `scripts/genie_space.py` |
 | App `enrollment-explorer` | Databricks Apps (sign-in required) | `app/`, `resources/explorer.app.yml` |
-| App records | `ops.app_events` | written by the app |
+| App records | event files in the volume `ops.app_event_files`, loaded daily into `ops.app_events` (90-day retention) | `app/events.py`, `scripts/ops_maintenance.py` |
+| Housekeeping and monitoring | Databricks job `ops-maintenance`, daily at 06:00 New York time: load app events, retention, weekly backups into `ops_backup`, `monitor` rules, grant drift check | `jobs/ops_maintenance.job.yml`, `scripts/ops_maintenance.py`, `scripts/dq.py` (`monitor_rules`) |
+| Access for the pipeline | the service principal owns `bronze`, `silver`, `gold`, `ops`, `ops_backup` | `sql/governance/pipeline_grants.sql` |
 | Access for the app | Unity Catalog grants | `sql/governance/grants.sql`, checked by `scripts/check_grants.py` |
 | Evaluation history | `ops.genie_eval_runs` | `eval/run_eval.py` |
-| CI | GitHub Actions: ruff, sqlfluff, pytest, gitleaks | `.github/workflows/ci.yml` |
+| CI | GitHub Actions on Python 3.12: ruff, sqlfluff, pytest, pip-audit, gitleaks; Dependabot weekly | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 
 ## Everyday tasks
 
@@ -101,7 +103,7 @@ The held-out test split of the evaluation has been used once (D-025). Do not run
 
 ## When the failure email arrives
 
-The job emails the address in `.databricks/bundle/dev/variable-overrides.json` when any task fails. Find out which task failed:
+Both jobs email the address in `.databricks/bundle/dev/variable-overrides.json` when any task fails. Find out which task failed:
 
 ```sql
 SELECT step, status, message FROM ops.run_log WHERE run_id = '<run id from the email>';
@@ -120,12 +122,20 @@ WHERE run_id = '<run id>' AND status = 'fail';
 | A step fails with a path like `C:/Program Files/Git/Volumes/...` | Git Bash rewrote a `/Volumes/...` argument | `export MSYS_NO_PATHCONV=1` and rerun (D-022). |
 | A step failed, and its retry also failed | A real error, not a hiccup (build steps retry once; checks never retry) | Read the task output in the job run page. |
 | The app answers "Genie could not answer this time" | Genie's own FAILED status (about 1 in 80 questions in Phase 7) | The app has already retried once. Ask again. If it keeps failing, check the warehouse is running. |
-| The app's events stop appearing in `ops.app_events` | The app lost its grants (for example, a new app identity after deleting and recreating the app) | Run the grants with the app's current ID, then `check_grants.py`. INSERT needs MODIFY and SELECT (D-026). |
+| The app's events stop appearing in `ops.app_events` | The app lost WRITE VOLUME on `ops.app_event_files` (for example, a new app identity), or the ops-maintenance job has not run | Run the grants with the app's current ID, then `check_grants.py`. Look for "event not recorded" in the app logs. Run `databricks bundle run ops_maintenance`. |
+| ops-maintenance: `monitor.app_failed_answers_24h` fails | More than 25% of the last day's questions failed or timed out (5 or more asked) | Genie or the warehouse is struggling: run `python scripts/smoke_test.py`, and read `error` in `ops.app_events`. |
+| ops-maintenance: `monitor.app_withheld_answers_24h` fails | Genie wrote SQL that reached outside gold, and the app withheld it | Treat as a security event: `SELECT question, genie_sql FROM ops.app_events WHERE outcome = 'withheld'`. Check the app's grants. |
+| ops-maintenance: `monitor.days_since_backup` fails | The backup task failed for 8 days or more | Read the `backup` task output; `SELECT * FROM ops.run_log WHERE step = 'ops_backup' ORDER BY started_at DESC`. |
+| ops-maintenance: `monitor.app_events_past_retention` fails | The retention task stopped deleting | Read the `retention` task output and rerun the job. |
+| ops-maintenance: `check_grants` fails | The app's grants drifted (missing or extra) | Rerun `sql/governance/grants.sql`; an extra grant means someone widened access, so find out who. |
+| A task fails with "does not have access to Databricks Workspace" | The pipeline service principal lost its `workspace-access` entitlement | Add it back (runbook step 1b). |
 | The app shows no "data as of" line | `gold.dataset_info` is missing or the app cannot read gold | Rerun the job; run `check_grants.py`. |
 
 ## Access and security
 
-- **The app's identity** may read the gold schema and add rows to `ops.app_events`. Nothing else (D-026). Its application ID: `databricks apps get enrollment-explorer` (field `service_principal_client_id`). A recreated app gets a new identity, so run the grants again.
+- **The app's identity** may read the gold schema and write (not read) event files in `ops.app_event_files`. Nothing else: it has no access to `ops.app_events`, so nothing it runs can read other people's questions (D-032). Its application ID: `databricks apps get enrollment-explorer` (field `service_principal_client_id`). A recreated app gets a new identity, so run the grants again.
+- **The jobs** run as the service principal `education-pipeline`, which owns the project's five schemas and nothing else (D-032). Its application ID: `databricks service-principals list`. The maintainer keeps ALL PRIVILEGES and MANAGE on the same schemas.
+- **Privacy:** questions are stored for 90 days. Email addresses, phone numbers and SSN-shaped numbers are removed before they are stored. Genie keeps its own copy of each conversation in the space's monitoring, which this project does not control.
 - **The Genie space** is attached to the app with "Can run" (not "Can edit"), and the warehouse with "Can use", in `resources/explorer.app.yml`.
 - **No secrets in git.** The alert email lives only in `.databricks/bundle/dev/variable-overrides.json` (gitignored). The CLI login is stored by the CLI, not in the repo. CI runs gitleaks over the whole history on every push. GitHub holds no Databricks credentials, so the warehouse and live-app tests run from a laptop only.
 - **Who can use the app:** people with access to this Databricks workspace. An unsigned request is redirected to login. Today only the owner and workspace admins hold a permission on it.
@@ -147,6 +157,11 @@ Rehearsed on 2026-12-02 (D-028): the job, Genie space, app, and silver and gold 
 
 1. **Workspace objects:** schemas `bronze`, `silver`, `gold` and `ops` in catalog `workspace`, and the Volume `bronze.raw`:
    `CREATE SCHEMA IF NOT EXISTS workspace.<name>` (four times), then `CREATE VOLUME IF NOT EXISTS workspace.bronze.raw`.
+1b. **Pipeline identity (D-032):** both jobs run as the service principal `education-pipeline`, not as a person.
+   - `databricks service-principals create --display-name education-pipeline --active`, then give it the `workspace-access` and `databricks-sql-access` entitlements (`databricks service-principals patch`). Without `workspace-access` every task fails at once with "does not have access to Databricks Workspace".
+   - Give yourself the "Service principal: User" role on it (Settings, Identity and access, Service principals, education-pipeline, Permissions). Without it the deploy fails with "must have 'servicePrincipal.user' role".
+   - Warehouse: `databricks warehouses update-permissions <warehouse id> --json '{"access_control_list":[{"service_principal_name":"<application id>","permission_level":"CAN_USE"}]}'`.
+   - `python scripts/run_sql.py sql/governance/pipeline_grants.sql --set pipeline_sp=<application id> --set maintainer=<your user name>`: it creates `ops_backup` and the event volume, keeps your full rights, and makes the principal the owner of the schemas and volumes.
 2. **Local settings:** create `.databricks/bundle/dev/variable-overrides.json` with `{"alert_email": "<address>"}`. Step 5 adds `genie_space_id` to the same file.
 3. **Job:** `databricks bundle deploy`. On a first deploy this creates the job, then stops at the app with "no value for genie_space_id". That is expected: the Genie space does not exist yet.
 4. **Data:** `databricks bundle run education_pipeline --params pull=true` (about 9 minutes, plus the pull). It pulls from the Urban Institute, then builds and checks every layer. Leave out `pull=true` if the raw files are still in the Volume.
@@ -160,5 +175,19 @@ What changes in a rebuild:
 - A deleted app identity's grants disappear with it (checked in the rehearsal), so nothing needs revoking.
 - A trashed Genie space stays in the workspace trash. It is not reused.
 - `ops` history (evaluation runs, app events) survives as long as the `ops` schema is kept. It refers to the old space and app by ID.
+- Tables that existed before the pipeline principal took over are handed to it with `python scripts/transfer_ownership.py --to <application id>`. Views are not handed over: drop them, and the next silver run recreates them.
+
+## Backups and restoring (D-032)
+
+The ops-maintenance job takes a dated `DEEP CLONE` snapshot of every table that cannot be rebuilt from the raw files, every 7 days, into `ops_backup`, and keeps the 5 newest of each. That covers `ops.run_log`, `ops.dq_results`, `ops.genie_eval_runs` and `ops.bronze_loads`, plus bronze, the raw rows as delivered. App events are left out on purpose, so a backup never outlives their 90-day retention. Silver and gold are rebuilt from bronze by the pipeline.
+
+```sql
+SHOW TABLES IN ops_backup;                                                    -- snapshots: <schema>__<table>__<YYYYMMDD>
+CREATE OR REPLACE TABLE ops.dq_results DEEP CLONE ops_backup.ops__dq_results__20261202;  -- restore one table
+```
+For a mistake made within the last 7 days, Delta time travel is quicker: `RESTORE TABLE ops.dq_results TO TIMESTAMP AS OF '<time>'`.
+
+The snapshots live in the same workspace, so they do not protect against losing the account (Free Edition accounts can be deleted after long inactivity). For that, keep an offsite copy of the raw files from time to time:
+`databricks fs cp -r dbfs:/Volumes/workspace/bronze/raw/urban ./raw-backup/urban`. Together with the repo and `manifests/urban_manifest.json`, that rebuilds everything except the ops history.
 
 A rebuild from the same raw files gives identical silver and gold tables (proved twice with `scripts/compare_tables.py`, D-021 and D-028). A rebuild with a fresh pull matches as long as Urban has not revised the data.

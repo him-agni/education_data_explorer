@@ -28,7 +28,7 @@ import re
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 EVAL_DIR = pathlib.Path(__file__).resolve().parent
 REPO = EVAL_DIR.parent
@@ -263,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no Genie space titled {SPACE_TITLE!r}; deploy it first", file=sys.stderr)
         return 1
 
-    eval_run_id = "eval-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    eval_run_id = "eval-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     commit = git_commit()
     print(f"{eval_run_id}: {len(rows)} questions, split {args.split}, label {args.label!r}, commit {commit}")
     gold_cache: dict[str, tuple] = {}
@@ -280,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
         if wait > 0:
             time.sleep(wait)
         last_start = time.time()
-        asked_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        asked_at = datetime.now(UTC).replace(tzinfo=None)
         reply = ask_genie(client, space.space_id, row["question"])
         outcome, tag, detail = score(row["expected"], reply, gold_rows, gold_columns, required_sets)
         print(

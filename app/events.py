@@ -1,13 +1,22 @@
-"""Record what happens in the app in ops.app_events: questions, feedback, blocked questions.
+"""Record what happens in the app: questions, feedback, blocked questions.
 
-Values go to the warehouse as named statement parameters, never pasted into the SQL text, because the
-question is typed by a user. Logging must never break the app: a failed write is swallowed and returned.
+Each event is one small JSON file in a Volume (EVENTS_VOLUME/<YYYY-MM-DD>/<event_id>.json). The app may write
+files there but not read them, and it has no access to the ops.app_events table, so nothing it runs (Genie's
+SQL included) can read other people's questions (D-032). The daily ops-maintenance job loads the files into
+ops.app_events and removes them.
+
+Email addresses and phone numbers are removed from the question before it is stored: people sometimes type
+them, and the log is kept for 90 days. Logging must never break the app: a failed write is returned, not
+raised.
 """
 
 from __future__ import annotations
 
+import io
+import json
+import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 COLUMNS = {  # column -> SQL type, in table order
     "event_id": "STRING",
@@ -25,10 +34,24 @@ COLUMNS = {  # column -> SQL type, in table order
     "error": "STRING",
 }
 MAX_TEXT = 4000
+REDACTIONS = [  # (pattern, replacement), applied in order
+    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[email]"),
+    (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[id number]"),
+    (re.compile(r"(?<![\w-])(?:\+?1[ .-]?)?(?:\(\d{3}\)\s?|\d{3}[ .-])\d{3}[ .-]\d{4}\b"), "[phone]"),
+]
 
 
 def new_session_id() -> str:
     return uuid.uuid4().hex
+
+
+def redact(text):
+    """Text with email addresses, phone numbers and SSN-shaped numbers replaced. Non-text comes back as is."""
+    if not isinstance(text, str):
+        return text
+    for pattern, replacement in REDACTIONS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 def build_event(session_id: str, event_type: str, **fields) -> dict:
@@ -41,41 +64,26 @@ def build_event(session_id: str, event_type: str, **fields) -> dict:
     event["event_id"] = uuid.uuid4().hex
     event["session_id"] = session_id
     event["event_type"] = event_type
-    event["created_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    event["created_at"] = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
     for key in ("question", "genie_sql", "error"):
         if isinstance(event[key], str):
-            event[key] = event[key][:MAX_TEXT]
+            event[key] = redact(event[key])[:MAX_TEXT]
     return event
 
 
-def insert_sql(catalog: str) -> str:
-    """INSERT with one named parameter per column; NULL-safe casts keep the types right."""
-    values = ", ".join(f"CAST(:{name} AS {sql_type})" for name, sql_type in COLUMNS.items())
-    return f"INSERT INTO {catalog}.ops.app_events ({', '.join(COLUMNS)}) VALUES ({values})"
+def event_path(volume: str, event: dict) -> str:
+    """Where one event's file goes: a folder per UTC day, so the loader can tell finished days apart."""
+    return f"{volume.rstrip('/')}/{event['created_at'][:10]}/{event['event_id']}.json"
 
 
-def parameters(event: dict) -> list[dict]:
-    """Statement parameters: every value as a string (or None), cast in the SQL."""
-    return [{"name": name, "value": None if event[name] is None else str(event[name])} for name in COLUMNS]
+def event_json(event: dict) -> bytes:
+    return (json.dumps({name: event[name] for name in COLUMNS}, sort_keys=True) + chr(10)).encode("utf-8")
 
 
-def write_event(client, warehouse_id: str, catalog: str, event: dict) -> str:
-    """Insert one event. Returns '' on success, or the error text (never raises)."""
+def write_event(client, volume: str, event: dict) -> str:
+    """Write one event file. Returns '' on success, or the error text (never raises)."""
     try:
-        from databricks.sdk.service.sql import StatementParameterListItem
-
-        response = client.statement_execution.execute_statement(
-            warehouse_id=warehouse_id,
-            statement=insert_sql(catalog),
-            parameters=[
-                StatementParameterListItem(name=p["name"], value=p["value"]) for p in parameters(event)
-            ],
-            wait_timeout="30s",
-        )
-        state = response.status.state.value if response.status and response.status.state else "UNKNOWN"
-        if state != "SUCCEEDED":
-            error = response.status.error.message if response.status and response.status.error else state
-            return f"event not recorded: {error}"
+        client.files.upload(event_path(volume, event), io.BytesIO(event_json(event)), overwrite=False)
         return ""
     except Exception as exc:  # noqa: BLE001 - logging must never break the app
         return f"event not recorded: {type(exc).__name__}: {exc}"

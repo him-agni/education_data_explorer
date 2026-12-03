@@ -48,7 +48,12 @@ CREATE TABLE IF NOT EXISTS ops.app_events (
   message_id STRING COMMENT 'Genie message ID; joins feedback to its question',
   error STRING COMMENT 'Error text when Genie failed or timed out'
 )
-COMMENT 'What people asked the app and how it went: one row per question, feedback click or blocked question. Written by the app service principal.';
+COMMENT 'What people asked the app and how it went: one row per question, feedback click or blocked question. The app writes event files to the volume ops.app_event_files; the daily ops-maintenance job loads them here. Rows older than 90 days are deleted; emails and phone numbers are removed before logging (D-032).';
+
+-- The app's write-only inbox: one JSON file per event, in a folder per UTC day. The app has WRITE VOLUME only
+-- (no READ VOLUME, no access to ops.app_events), so it cannot read other people's questions (D-032).
+CREATE VOLUME IF NOT EXISTS ops.app_event_files
+COMMENT 'App event files waiting to be loaded into ops.app_events by the ops-maintenance job (D-032).';
 
 CREATE TABLE IF NOT EXISTS ops.bronze_loads (
   file STRING COMMENT 'Raw file, relative to the raw root, for example ccd/enrollment/fips=51/year=2022/part.jsonl',

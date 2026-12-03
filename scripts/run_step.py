@@ -21,7 +21,7 @@ import os
 import pathlib
 import sys
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 try:  # a Databricks spark_python_task may not define __file__
     SCRIPTS = pathlib.Path(__file__).resolve().parent
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     repo_root = pathlib.Path(args.repo_root)
     prefix = args.schema_prefix
-    run_id = args.run_id or "manual-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run_id = args.run_id or "manual-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     raw_root = (args.raw_root or f"/Volumes/{args.catalog}/bronze/raw/urban").rstrip("/")
 
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
@@ -133,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         return found
 
     ops_log.ensure_ops_tables(client, warehouse_id, args.catalog, repo_root, prefix)
-    started = datetime.now(timezone.utc).replace(tzinfo=None)
+    started = datetime.now(UTC).replace(tzinfo=None)
     row = {
         "run_id": run_id,
         "step": args.step,
@@ -174,9 +174,7 @@ def main(argv: list[str] | None = None) -> int:
                 for statement in bronze_ledger.reload_statements(table, raw_root, path):
                     execute(statement)
                 print(f"reloaded revised file {path} into {table}")
-            entries = bronze_ledger.ledger_rows(
-                plan, files, run_id, datetime.now(timezone.utc).replace(tzinfo=None)
-            )
+            entries = bronze_ledger.ledger_rows(plan, files, run_id, datetime.now(UTC).replace(tzinfo=None))
             if entries:
                 execute(
                     ops_log.insert_statement(
@@ -207,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         row["status"] = "failed"
         row["message"] = f"{type(exc).__name__}: {exc}"
 
-    row["ended_at"] = datetime.now(timezone.utc).replace(tzinfo=None)
+    row["ended_at"] = datetime.now(UTC).replace(tzinfo=None)
     execute(ops_log.run_log_statement(row, prefix))
     print(
         f"{row['status'].upper()}: rows in {row.get('rows_in')}, quarantined {row.get('rows_quarantined')}, "

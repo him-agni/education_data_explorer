@@ -263,36 +263,54 @@ def test_long_text_is_cut():
     assert len(event["question"]) == events.MAX_TEXT
 
 
-def test_insert_uses_parameters_not_pasted_values():
-    sql = events.insert_sql("workspace")
-    assert sql.startswith("INSERT INTO workspace.ops.app_events (event_id,")
-    assert sql.count(":") == len(events.COLUMNS) and "CAST(:question AS STRING)" in sql
+def test_event_file_path_and_content():
     event = events.build_event("s1", "question", question="'); DROP TABLE x; --", latency_seconds=14.2)
-    params = {p["name"]: p["value"] for p in events.parameters(event)}
-    assert params["question"] == "'); DROP TABLE x; --" and params["latency_seconds"] == "14.2"
-    assert params["rating"] is None
+    path = events.event_path("/Volumes/workspace/ops/app_event_files/", event)
+    assert (
+        path == f"/Volumes/workspace/ops/app_event_files/{event['created_at'][:10]}/{event['event_id']}.json"
+    )
+    data = json.loads(events.event_json(event))
+    assert list(data) == sorted(events.COLUMNS) and data["question"] == "'); DROP TABLE x; --"
+    assert data["latency_seconds"] == 14.2 and data["rating"] is None
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("email me at Jane.Doe+x@school.k12.va.us please", "email me at [email] please"),
+        ("call (804) 555-0142 or 804.555.0142 or +1 804-555-0142", "call [phone] or [phone] or [phone]"),
+        ("my SSN is 123-45-6789", "my SSN is [id number]"),
+        # enrollment questions keep their numbers, years, IDs and ranges
+        ("Did Fairfax have 188,887 students in 2019-20?", "Did Fairfax have 188,887 students in 2019-20?"),
+        ("Show school 510126000476 from 2015-2024", "Show school 510126000476 from 2015-2024"),
+        ("Grades 9-12 in 2020-21 and 2021-22", "Grades 9-12 in 2020-21 and 2021-22"),
+    ],
+)
+def test_personal_details_are_redacted_before_logging(text, expected):
+    assert events.redact(text) == expected
+    assert events.build_event("s", "question", question=text)["question"] == expected
 
 
 def test_write_event_never_raises():
     class Broken:
-        def execute_statement(self, **kwargs):
-            raise ConnectionError("warehouse down")
+        def upload(self, *args, **kwargs):
+            raise PermissionError("no WRITE VOLUME")
 
-    error = events.write_event(
-        NS(statement_execution=Broken()), "w", "workspace", events.build_event("s", "x")
-    )
-    assert "warehouse down" in error
+    error = events.write_event(NS(files=Broken()), "/Volumes/w/ops/v", events.build_event("s", "x"))
+    assert "no WRITE VOLUME" in error
 
 
 def test_write_event_success_returns_empty():
-    class Ok:
-        def execute_statement(self, **kwargs):
-            assert kwargs["warehouse_id"] == "w" and len(kwargs["parameters"]) == len(events.COLUMNS)
-            return NS(status=NS(state=NS(value="SUCCEEDED"), error=None))
+    calls = []
 
-    assert (
-        events.write_event(NS(statement_execution=Ok()), "w", "workspace", events.build_event("s", "x")) == ""
-    )
+    class Ok:
+        def upload(self, path, contents, overwrite):
+            calls.append((path, json.loads(contents.read()), overwrite))
+
+    event = events.build_event("s", "x")
+    assert events.write_event(NS(files=Ok()), "/Volumes/w/ops/v", event) == ""
+    assert calls[0][0].endswith(f"/{event['event_id']}.json") and calls[0][1]["event_type"] == "x"
+    assert calls[0][2] is False  # never overwrite another event
 
 
 def test_data_as_of_line():

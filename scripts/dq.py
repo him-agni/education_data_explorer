@@ -398,7 +398,99 @@ def gold_rules(prefix: str, years: list[int]) -> list[Rule]:
     return rules
 
 
+# ---------------------------------------------------------------- monitor (daily ops-maintenance job, D-032)
+
+EVENT_RETENTION_DAYS = 90  # questions in ops.app_events are deleted after this (D-032)
+BACKUP_EVERY_DAYS = 7
+MIN_QUESTIONS_FOR_FAILURE_SHARE = 5  # below this a single failure says little
+
+
+def monitor_rules(prefix: str = "") -> list[Rule]:
+    """Rules about the running system rather than the data: the app's answers in the last 24 hours, the
+    retention promise, backups, and the pipeline's health. They run daily; a fail sends the failure email."""
+    q = lambda name: qualify(name, prefix)  # noqa: E731
+    events, run_log, dq_results = q("ops.app_events"), q("ops.run_log"), q("ops.dq_results")
+    last_day = "created_at >= current_timestamp() - INTERVAL 24 HOURS"
+
+    def failure_share(query: Query):
+        rows = query(
+            f"SELECT COUNT(*), COUNT_IF(outcome IN ('error', 'timeout')) FROM {events} "
+            f"WHERE event_type = 'question' AND {last_day}"
+        )
+        asked, failed = (int(rows[0][0] or 0), int(rows[0][1] or 0)) if rows else (0, 0)
+        if asked < MIN_QUESTIONS_FOR_FAILURE_SHARE:
+            return 0.0, f"{failed} of {asked} questions failed (too few to judge)"
+        return round(100.0 * failed / asked, 1), f"{failed} of {asked} questions failed"
+
+    return [
+        Rule(
+            "monitor.app_failed_answers_24h",
+            "monitor",
+            events,
+            "Share of app questions in the last 24 hours that Genie failed or timed out on, in percent",
+            failure_share,
+            fail_above=25.0,
+            warn_above=10.0,
+        ),
+        count_rule(
+            "monitor.app_withheld_answers_24h",
+            "monitor",
+            events,
+            "Answers withheld in the last 24 hours because Genie's SQL read outside gold (a security signal)",
+            f"SELECT COUNT(*) FROM {events} WHERE outcome = 'withheld' AND {last_day}",
+        ),
+        count_rule(
+            "monitor.app_rate_limited_24h",
+            "monitor",
+            events,
+            "Questions refused by a rate limit in the last 24 hours (unusual load or abuse)",
+            f"SELECT COUNT(*) FROM {events} WHERE outcome = 'rate_limited' AND {last_day}",
+            fail_above=None,
+            warn_above=50,
+        ),
+        count_rule(
+            "monitor.app_events_past_retention",
+            "monitor",
+            events,
+            f"Events older than the {EVENT_RETENTION_DAYS}-day retention period (should be deleted daily)",
+            f"SELECT COUNT(*) FROM {events} "
+            f"WHERE created_at < current_timestamp() - INTERVAL {EVENT_RETENTION_DAYS + 1} DAYS",
+        ),
+        count_rule(
+            "monitor.days_since_backup",
+            "monitor",
+            q("ops_backup"),
+            f"Days since the newest backup snapshot (one is taken every {BACKUP_EVERY_DAYS} days)",
+            "SELECT DATEDIFF(current_date(), MAX(created)) FROM information_schema.tables "
+            f"WHERE table_schema = '{q('ops_backup')}'",
+            fail_above=BACKUP_EVERY_DAYS + 1,
+        ),
+        count_rule(
+            "monitor.failed_rules_7d",
+            "monitor",
+            dq_results,
+            "Data-quality rules that failed in the last 7 days (each failure already sent an email)",
+            f"SELECT COUNT(*) FROM {dq_results} WHERE status = 'fail' AND layer <> 'monitor' "
+            "AND checked_at >= current_timestamp() - INTERVAL 7 DAYS",
+            fail_above=None,
+            warn_above=0,
+        ),
+        count_rule(
+            "monitor.days_since_pipeline_success",
+            "monitor",
+            run_log,
+            "Days since the pipeline last built gold successfully (the source changes about once a year)",
+            f"SELECT DATEDIFF(current_date(), MAX(ended_at)) FROM {run_log} "
+            "WHERE step = 'gold' AND status = 'succeeded'",
+            fail_above=None,
+            warn_above=400,
+        ),
+    ]
+
+
 def build_rules(layer: str, prefix: str = "", manifest: dict | None = None, years: list[int] | None = None):
+    if layer == "monitor":
+        return monitor_rules(prefix)
     if layer == "bronze":
         if manifest is None:
             raise ValueError("bronze rules need the pull manifest")

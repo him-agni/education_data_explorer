@@ -179,9 +179,8 @@ def user_key(headers, fallback: str) -> str:
 
 # ---------------------------------------------------------------- what Genie ran
 
-# The app's service principal can also read ops.app_events (INSERT needs SELECT, D-026), which holds other
-# users' questions. Genie's space only holds gold, but its SQL is generated text, so check it before showing
-# any rows.
+# Genie's space only holds gold, and the app's identity can read nothing else (D-032), but Genie's SQL is
+# generated text, so check it before showing any rows: a second line of defence if a grant ever widens.
 OUTSIDE_GOLD = re.compile(
     r"`?\b(bronze|silver|ops|information_schema|system|test_[a-z_]+)`?\s*\.\s*`?[a-z_]"
     r"|\b(app_events|dq_results|run_log|bronze_loads|genie_eval_runs|quarantine)\b"

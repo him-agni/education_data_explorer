@@ -1,8 +1,9 @@
 """Check that the app's service principal holds exactly the grants in sql/governance/grants.sql: none missing,
 none extra. Extra privileges are how least privilege erodes, so they fail too.
 
-It looks at the catalog, every schema (bronze, silver, gold, ops) and every table in gold and ops, and
-compares what SHOW GRANTS reports for the app's identity with EXPECTED below (keep the two files in step).
+It looks at the catalog, every schema (bronze, silver, gold, ops), every table in gold and ops and every
+volume in bronze and ops, and compares what SHOW GRANTS reports for the app's identity with EXPECTED below
+(keep the two files in step).
 
 Usage:
     python scripts/check_grants.py --app enrollment-explorer
@@ -25,9 +26,17 @@ def expected_grants(catalog: str) -> set[tuple[str, str, str]]:
         ("SCHEMA", f"{catalog}.gold", "USE SCHEMA"),
         ("SCHEMA", f"{catalog}.gold", "SELECT"),
         ("SCHEMA", f"{catalog}.ops", "USE SCHEMA"),
-        ("TABLE", f"{catalog}.ops.app_events", "MODIFY"),
-        ("TABLE", f"{catalog}.ops.app_events", "SELECT"),
+        ("VOLUME", f"{catalog}.ops.app_event_files", "WRITE VOLUME"),
     }
+
+
+def without_catalog(grants: set) -> set:
+    """The grants below catalog level: what the pipeline service principal can read.
+
+    It owns the schemas, not the catalog, and SHOW GRANTS on the catalog needs MANAGE on it. The smoke test,
+    run by a person, checks every level.
+    """
+    return {g for g in grants if g[0] != "CATALOG"}
 
 
 def compare(expected: set, actual: set) -> tuple[list, list]:
@@ -49,6 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--app", default="enrollment-explorer")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
+    parser.add_argument(
+        "--skip-catalog",
+        action="store_true",
+        help="schemas, tables and volumes only (the daily job's identity)",
+    )
     args = parser.parse_args(argv)
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse_id = run_sql.find_warehouse(client)
@@ -58,8 +72,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_sql.query_rows(client, warehouse_id, args.catalog, sql)
 
     actual: set[tuple[str, str, str]] = set()
-    actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON CATALOG {args.catalog}"), principal)
-    checked = 1
+    checked = 0
+    if not args.skip_catalog:
+        actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON CATALOG {args.catalog}"), principal)
+        checked += 1
     for schema in SCHEMAS:
         actual |= parse_show_grants(
             rows(f"SHOW GRANTS `{principal}` ON SCHEMA {args.catalog}.{schema}"), principal
@@ -72,8 +88,16 @@ def main(argv: list[str] | None = None) -> int:
             name = f"{args.catalog}.{schema}.{table}"
             actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON TABLE {name}"), principal)
             checked += 1
+    for schema, volume in rows(
+        f"SELECT volume_schema, volume_name FROM {args.catalog}.information_schema.volumes "
+        "WHERE volume_schema IN ('bronze', 'ops')"
+    ):
+        name = f"{args.catalog}.{schema}.{volume}"
+        actual |= parse_show_grants(rows(f"SHOW GRANTS `{principal}` ON VOLUME {name}"), principal)
+        checked += 1
 
-    missing, extra = compare(expected_grants(args.catalog), actual)
+    expected = expected_grants(args.catalog)
+    missing, extra = compare(without_catalog(expected) if args.skip_catalog else expected, actual)
     print(f"app {args.app}: {len(actual)} grants found on {checked} objects")
     for grant in sorted(actual):
         print(f"   {'OK   ' if grant not in extra else 'EXTRA'} {grant[2]} on {grant[0].lower()} {grant[1]}")

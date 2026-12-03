@@ -29,7 +29,7 @@ import pathlib
 import sys
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import requests
 
@@ -227,7 +227,7 @@ def pull_one(
         "dataset": dataset,
         "fips": fips,
         "year": year,
-        "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "rows": len(all_rows),
         "requests": requests_made,
         "file": None,

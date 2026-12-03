@@ -1,10 +1,10 @@
 """Integration test: drive the real Streamlit page headlessly (streamlit.testing AppTest) against the real
-Genie space and warehouse, then check that the events reached ops.app_events.
+Genie space and warehouse, then check that the event files reached the volume ops.app_event_files.
 
 Needs a workspace, so it is skipped unless RUN_APP_TESTS=1. Run:
     RUN_APP_TESTS=1 DATABRICKS_CONFIG_PROFILE=<profile> GENIE_SPACE_ID=<id> DATABRICKS_WAREHOUSE_ID=<id> \
         python -m pytest tests/integration/test_app_live.py -q
-It asks Genie one question (about 15 s) and writes a few rows to ops.app_events (session ID printed).
+It asks Genie one question (about 15 s) and writes a few event files to ops.app_event_files.
 """
 
 import os
@@ -65,20 +65,28 @@ def test_out_of_scope_is_answered_at_once(app):
 
 
 def test_events_were_recorded(app):
-    sys.path.insert(0, str(REPO / "scripts"))
-    from databricks.sdk import WorkspaceClient
+    """Events are files in ops.app_event_files (D-032), written in the background, so wait for them."""
+    import json
+    import time
 
-    import run_sql
+    sys.path.insert(0, str(APP))
+    import config
+    from databricks.sdk import WorkspaceClient
 
     client = WorkspaceClient()
     session = app.session_state["session_id"]
     print(f"session {session}")
-    rows = run_sql.query_rows(
-        client,
-        os.environ["DATABRICKS_WAREHOUSE_ID"],
-        "workspace",
-        f"SELECT event_type, outcome FROM ops.app_events WHERE session_id = '{session}' ORDER BY created_at",
-    )
-    assert ["question", "answer"] in rows, rows
-    assert ["feedback", None] in rows, rows
-    assert ["blocked", "out_of_scope"] in rows, rows
+    found = []
+    for _ in range(20):
+        found = []
+        for day in client.files.list_directory_contents(config.EVENTS_VOLUME):
+            for entry in client.files.list_directory_contents(day.path):
+                event = json.loads(client.files.download(entry.path).contents.read())
+                if event["session_id"] == session:
+                    found.append([event["event_type"], event["outcome"]])
+        if len(found) >= 3:
+            break
+        time.sleep(1)
+    assert ["question", "answer"] in found, found
+    assert ["feedback", None] in found, found
+    assert ["blocked", "out_of_scope"] in found, found

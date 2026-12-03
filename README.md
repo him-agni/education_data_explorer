@@ -39,6 +39,8 @@ flowchart LR
     S -. check .-> DQ
     G -. check .-> DQ
     DQ --> OPS[(ops: run log,<br/>rule results,<br/>app events)]
+    APP -. event files .-> OPS
+    MAINT[Daily ops-maintenance:<br/>retention, backups,<br/>monitor rules] --> OPS
 ```
 
 1. **Pull.** `scripts/pull_urban.py` downloads Virginia's school directory, district directory and enrollment (by grade and by race) for 2015-2024: 40 files, 323,523 rows. A manifest records every file's checksum.
@@ -58,10 +60,11 @@ There are no test scores, staff, spending, attendance or forecasts, and the app 
 - **Everything is code.** Pipeline, job, app, Genie space and grants all live in the repo. A teardown-and-rebuild from the runbook alone gave identical tables (D-028).
 - **Honest evaluation.** The benchmark and its gold SQL were written before Genie existed. The test split was held out and asked once. A check blocks benchmark text from the space. A scorer bug was found, fixed and every stored run was re-scored, all in the open ([changelog](docs/eval/changelog.md)).
 - **Abuse limits.** Rate limits per user and for the whole app, a cap on Genie calls in flight, and a shared one-hour cache for repeated questions. The SQL Genie writes is checked before any rows are shown (D-031).
-- **Least privilege.** The app's identity can read gold and add event rows, nothing else, and a drift check fails on any missing **or extra** grant. A browser test caught that `INSERT` also needs `SELECT` in Unity Catalog (D-026).
+- **Least privilege.** The app's identity can read gold and write (not read) event files, nothing else, and a daily drift check fails on any missing **or extra** grant. The jobs run as a service principal that owns only the project's schemas, not as a person (D-026, D-032).
+- **Privacy and operations.** Questions are kept 90 days, with emails and phone numbers removed first. A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions: ruff, sqlfluff, 292 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
-- **Decisions are written down:** 31 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 319 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **Decisions are written down:** 32 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
 
@@ -79,12 +82,12 @@ databricks.yml  bundle settings
 
 ## Run it yourself
 
-You need a Databricks workspace (Free Edition works), the Databricks CLI, and Python 3.10.
+You need a Databricks workspace (Free Edition works), the Databricks CLI, and Python 3.12.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 292 unit tests, no workspace needed
+pytest                                                   # 319 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 
@@ -96,7 +99,7 @@ Then follow **"Rebuilding from nothing"** in the [runbook](docs/runbook.md). In 
 5. deploy the app and apply its grants
 6. check everything with `python scripts/smoke_test.py`
 
-Before running it on your own workspace, change the workspace host and profile in `databricks.yml` and the runbook. Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
+The workspace comes from your CLI profile (`export DATABRICKS_CONFIG_PROFILE=<profile>`); no host is stored in the repo. Create the `education-pipeline` service principal first (runbook step 1b). Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
 
 ## Documentation
 
@@ -105,7 +108,7 @@ Before running it on your own workspace, change the workspace host and profile i
 | [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
 | [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
 | [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
-| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-031) |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-032) |
 | [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
 | [Release notes](docs/release_notes.md) | What each version contains |
 

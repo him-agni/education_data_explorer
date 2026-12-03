@@ -3,6 +3,7 @@
 #   databricks bundle deploy          upload scripts, SQL and codebook; create or update the job
 #   databricks bundle run education_pipeline
 #   databricks bundle run explorer            deploy the app code and start the app
+#   databricks bundle run ops_maintenance     daily housekeeping and monitoring (also runs on its schedule)
 # The failure-alert address is a variable with no default, kept out of git. Set it once per machine in
 # .databricks/bundle/dev/variable-overrides.json (gitignored): {"alert_email": "you@example.com"}
 
@@ -28,6 +29,12 @@ variables:
     description: SQL warehouse used by the app.
     lookup:
       warehouse: Serverless Starter Warehouse
+  pipeline_sp:
+    description: >-
+      Application ID of the service principal both jobs run as (D-032). Found by its display name, so no ID is
+      kept in git. Create it once: see "Rebuilding from nothing" in docs/runbook.md.
+    lookup:
+      service_principal: education-pipeline
 
 sync:
   exclude:
@@ -38,9 +45,17 @@ sync:
     - docs/*.md
     - "**/__pycache__/**"
 
+# Bundle-wide: the pipeline service principal may read the deployed files (its jobs run them) and use the app
+# (the grant drift check reads the app's identity).
+# Workspace admins (the owner is one) manage everything; naming the group keeps personal emails out of git.
+permissions:
+  - level: CAN_MANAGE
+    group_name: admins
+  - level: CAN_VIEW
+    service_principal_name: ${var.pipeline_sp}
+
 targets:
   dev:
     default: true
     mode: development
-    workspace:
-      host: https://dbc-bc1b7c53-b562.cloud.databricks.com
+    # No workspace host here (D-032): it comes from the CLI profile, DATABRICKS_CONFIG_PROFILE.

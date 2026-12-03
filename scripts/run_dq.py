@@ -17,7 +17,7 @@ import json
 import os
 import pathlib
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 try:  # a Databricks spark_python_task may not define __file__
     SCRIPTS = pathlib.Path(__file__).resolve().parent
@@ -29,7 +29,7 @@ import dq  # noqa: E402
 import ops_log  # noqa: E402
 import run_sql  # noqa: E402
 
-LAYERS = ("bronze", "silver", "gold")
+LAYERS = ("bronze", "silver", "gold", "monitor")
 
 
 def evaluate(rule: dq.Rule, query: dq.Query) -> tuple[float | None, str, str]:
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     import pull_urban
 
     args = build_parser().parse_args(argv)
-    run_id = args.run_id or "manual-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run_id = args.run_id or "manual-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     manifest = None
     if args.layer == "bronze":
         manifest = json.loads(pathlib.Path(args.manifest).read_text(encoding="utf-8"))
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         records.append(
             {
                 "run_id": run_id,
-                "checked_at": datetime.now(timezone.utc).replace(tzinfo=None),
+                "checked_at": datetime.now(UTC).replace(tzinfo=None),
                 "layer": rule.layer,
                 "rule_id": rule.rule_id,
                 "table_name": rule.table,

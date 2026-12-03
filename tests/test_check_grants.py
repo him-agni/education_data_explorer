@@ -24,19 +24,32 @@ def test_exact_match_has_nothing_missing_or_extra():
 
 def test_missing_and_extra_are_both_reported():
     expected = cg.expected_grants("workspace")
-    actual = set(expected) - {("TABLE", "workspace.ops.app_events", "SELECT")}
-    actual |= {("SCHEMA", "workspace.silver", "SELECT")}
+    actual = set(expected) - {("VOLUME", "workspace.ops.app_event_files", "WRITE VOLUME")}
+    actual |= {("TABLE", "workspace.ops.app_events", "SELECT")}  # the pre-D-032 grant, now an extra
     missing, extra = cg.compare(expected, actual)
-    assert missing == [("TABLE", "workspace.ops.app_events", "SELECT")]
-    assert extra == [("SCHEMA", "workspace.silver", "SELECT")]
+    assert missing == [("VOLUME", "workspace.ops.app_event_files", "WRITE VOLUME")]
+    assert extra == [("TABLE", "workspace.ops.app_events", "SELECT")]
 
 
 def test_expected_grants_match_the_grants_file():
     """Every GRANT in sql/governance/grants.sql is in EXPECTED, and nothing more."""
     text = (REPO / "sql" / "governance" / "grants.sql").read_text(encoding="utf-8")
-    statements = re.findall(r"^GRANT (.+?) ON (CATALOG|SCHEMA|TABLE) (\S+) TO", text, re.MULTILINE)
+    statements = re.findall(r"^GRANT (.+?) ON (CATALOG|SCHEMA|TABLE|VOLUME) (\S+) TO", text, re.MULTILINE)
     from_file = {(kind, name.replace("${catalog}", "workspace"), priv) for priv, kind, name in statements}
     assert from_file == cg.expected_grants("workspace")
+
+
+def test_without_catalog_keeps_everything_below_it():
+    expected = cg.expected_grants("workspace")
+    below = cg.without_catalog(expected)
+    assert ("CATALOG", "workspace", "USE CATALOG") not in below and len(below) == len(expected) - 1
+
+
+def test_the_app_can_never_read_its_own_event_log():
+    """D-032: no read privilege on the event table or the event files, and no read of ops at all."""
+    expected = cg.expected_grants("workspace")
+    assert not {g for g in expected if "app_event" in g[1] and g[2] in ("SELECT", "MODIFY", "READ VOLUME")}
+    assert not {g for g in expected if g[1].startswith("workspace.ops") and g[2] in ("SELECT", "READ VOLUME")}
 
 
 def test_smoke_reply_check():
