@@ -102,6 +102,7 @@ So every dev answer had the right content, and the two test failures come from o
 - **The builder wrote the benchmark.** The owner's review and the leak checks reduce, but do not remove, the risk that the questions favour the system's design.
 - **Narrow domain.** These are questions about one state's enrollment tables. The result says nothing about open-ended analytics.
 - **Measured on 2026-12-02.** Genie is a managed service, and model or platform updates can change its behaviour. The gold column comments were reworded after this measurement (D-030). The reported numbers are from the space as it was then.
+- **The space changed after this measurement (D-033, 2026-12-03):** a seventh table (race by grade), two instruction lines and one example. Dev only: 27 of 32 on the new space, against 26 of 32 for the old space measured the same day. The test split was not asked again, so the test figure above belongs to the six-table space. See the changelog.
 
 ## Reproducing it
 

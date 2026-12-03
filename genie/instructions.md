@@ -1,6 +1,6 @@
 # What this space covers
 * Virginia public school enrollment (fall membership headcounts) for school years 2015-16 to 2024-25, from the federal Common Core of Data (NCES), delivered by the Urban Institute Education Data Portal.
-* Statewide totals, school divisions, schools, grades, race and ethnicity groups, school openings and closings, charter status, locale and Title I eligibility (2015-16 to 2021-22 only).
+* Statewide totals, school divisions, schools, grades, race and ethnicity groups (also by grade), school openings and closings, charter status, locale and Title I eligibility (2015-16 to 2021-22 only).
 
 # Years
 * school_year is the year the school year begins: 2023 means the 2023-24 school year. Show school_year_label (for example 2023-24) in answers.
@@ -23,6 +23,8 @@
 * Count schools within one school year. school_year_profile has one row per school per year, so counting rows across several years counts the same school many times. When a count question gives no year, use the latest year with data and say which year.
 * Count openings with opened_school_year and permanent closings with closed_school_year in school_openings_closings. These columns already leave out moves between divisions, so do not filter on changed_agency: a school that moved can still close later, and that closing counts. Count openings and closings separately, each by its own year (for example two grouped counts joined on the year, or a UNION ALL). Never put a school's closing under the year it opened.
 * Race shares come from pct_of_division_enrollment. The Unknown group exists for only some schools.
+* Race for one grade or a grade band (elementary K-5, middle 6-8, high 9-12) comes from division_year_grade_demographics. Say which grades you counted.
+* A group's share of a grade band is the group's enrollment summed over the band divided by all groups' enrollment summed over the band. Filter the numerator by race, never the denominator, and do not average pct_of_grade_enrollment.
 
 # Limits of the data
 * Title I eligibility exists only for school years 2015-16 to 2021-22. For 2022-23 or later, say the source has no Title I data for that year instead of answering. When no year is given, use 2021 and say so.

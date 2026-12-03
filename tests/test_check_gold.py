@@ -28,5 +28,5 @@ def test_division_total_above_state_total_is_reported():
 
 
 def test_every_gold_table_has_a_key():
-    assert len(cg.KEYS) == 6
+    assert len(cg.KEYS) == 7
     assert all(cols for cols in cg.KEYS.values())

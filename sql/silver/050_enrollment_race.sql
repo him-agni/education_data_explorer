@@ -5,7 +5,8 @@
 -- Extra rule: when a school's race total is missing (null), Urban delivers 0 for every race group. Those zeros are
 -- not real, so they become NULL with status "missing". Otherwise a division's demographic mix would count
 -- schools that did not report as schools with no students.
--- Only the all-grades rows (grade 99) are pulled today; grade_code is kept so by-grade rows could be added later.
+-- Every grade is pulled since D-033 (before that only the all-grades rows, grade 99). The race total and the
+-- missing-total rule work per school, year and grade.
 -- Requires: sql/silver/005_quarantine.sql and 010_dimensions.sql.
 
 CREATE OR REPLACE VIEW silver.v_enrollment_race_checked AS

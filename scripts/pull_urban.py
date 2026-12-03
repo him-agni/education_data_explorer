@@ -54,7 +54,7 @@ DATASETS = {
     },
     "enrollment_race": {
         "path": "schools/ccd/enrollment/{year}/grade-{grade}/race/",
-        "grades": ["99"],
+        "grades": ALL_GRADES,  # every grade and the total (D-033); before D-033 the total (99) only
     },
 }
 DEFAULT_DATASETS = ["directory", "district_directory", "enrollment"]

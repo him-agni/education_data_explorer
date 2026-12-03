@@ -20,7 +20,7 @@ This repo holds a complete data product built on Databricks Free Edition:
 | Accuracy on dev questions (used for tuning) | 28 of 32 (87.5%), up from 65.6% with table comments only |
 | Questions outside the data, declined instead of guessed | 9 of 9 |
 | Median answer time | about 15 seconds |
-| Data-quality rules passing | 48 of 48 |
+| Data-quality rules passing | 53 of 53 (plus 7 daily monitoring rules) |
 | Rebuild from raw files | identical tables (row-hash check); a teardown-and-rebuild rehearsal took 12 minutes |
 
 How these were measured, and their limits (the test set is small): [evaluation report](docs/evaluation_report.md) and [metrics](docs/metrics.md).
@@ -32,10 +32,10 @@ flowchart LR
     API["Urban Institute<br/>Education Data API"] -->|pull_urban.py| RAW["Raw JSON files<br/>+ manifest<br/>(Volume)"]
     RAW -->|COPY INTO| B[Bronze<br/>as delivered]
     B -->|clean, type, quarantine| S[Silver]
-    S -->|model| G[Gold<br/>6 tables]
+    S -->|model| G[Gold<br/>7 tables]
     G --> GE[Genie space]
     GE --> APP[Streamlit app]
-    B -. check .-> DQ{{48 data-quality<br/>rules}}
+    B -. check .-> DQ{{53 data-quality<br/>rules}}
     S -. check .-> DQ
     G -. check .-> DQ
     DQ --> OPS[(ops: run log,<br/>rule results,<br/>app events)]
@@ -43,15 +43,15 @@ flowchart LR
     MAINT[Daily ops-maintenance:<br/>retention, backups,<br/>monitor rules] --> OPS
 ```
 
-1. **Pull.** `scripts/pull_urban.py` downloads Virginia's school directory, district directory and enrollment (by grade and by race) for 2015-2024: 40 files, 323,523 rows. A manifest records every file's checksum.
-2. **Bronze → silver → gold.** A Databricks job (defined as an Asset Bundle) loads the raw files as delivered, then cleans them. Bad rows go to a quarantine table with a reason, never silently dropped. The result is six gold tables with one grain each and a comment on every column.
+1. **Pull.** `scripts/pull_urban.py` downloads Virginia's school directory, district directory and enrollment (by grade, and by race for every grade) for 2015-2024: 40 files, 1,271,837 rows. A manifest records every file's checksum.
+2. **Bronze → silver → gold.** A Databricks job (defined as an Asset Bundle) loads the raw files as delivered, then cleans them. Bad rows go to a quarantine table with a reason, never silently dropped. The result is seven gold tables with one grain each and a comment on every column.
 3. **Quality gates.** After each layer, data-quality rules check reconciliation, keys, IDs, coverage and plausibility. A failed rule stops the job before the next layer and sends an email. A load ledger catches source files that change after publication.
 4. **Genie.** The space is defined in the repo ([`genie/`](genie/)): the gold tables, instructions and example SQL. It was tuned one change at a time against a benchmark it never sees.
 5. **App.** A Streamlit app on Databricks Apps shows the answer, a chart, a table and the SQL. It asks back when a name is ambiguous, blocks out-of-scope topics instantly, and logs questions and feedback. It runs with read-only access to gold.
 
 ## What is in the data
 
-Virginia public schools, school years **2015-16 to 2024-25**: total enrollment for the state, its 132 school divisions and about 2,150 schools, by grade and by race and ethnicity. Also school openings and closings, charter status, locale, and Title I eligibility (to 2021-22).
+Virginia public schools, school years **2015-16 to 2024-25**: total enrollment for the state, its 132 school divisions and about 2,150 schools, by grade and by race and ethnicity, including race by grade (so questions about elementary, middle or high school grades work). Also school openings and closings, charter status, locale, and Title I eligibility (to 2021-22).
 
 There are no test scores, staff, spending, attendance or forecasts, and the app says so rather than guessing. Statewide totals agree with the Virginia Department of Education's own fall-membership counts to within 0.6% in every year checked (2019-2024).
 
@@ -64,7 +64,7 @@ There are no test scores, staff, spending, attendance or forecasts, and the app 
 - **Privacy and operations.** Questions are kept 90 days, with emails and phone numbers removed first. A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
 - **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 319 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
-- **Decisions are written down:** 32 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+- **Decisions are written down:** 33 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
 
@@ -108,7 +108,7 @@ The workspace comes from your CLI profile (`export DATABRICKS_CONFIG_PROFILE=<pr
 | [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
 | [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
 | [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
-| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-032) |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-033) |
 | [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
 | [Release notes](docs/release_notes.md) | What each version contains |
 

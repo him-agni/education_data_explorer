@@ -41,6 +41,16 @@ FROM gold.division_year_demographics
 WHERE division_name LIKE '%Henrico%' AND race = 'Asian'
 ORDER BY school_year;
 
+-- question: What percent of Stafford County's elementary students were Hispanic in 2022-23?
+SELECT
+  school_year_label,
+  SUM(CASE WHEN race = 'Hispanic' THEN enrollment END) AS hispanic_students,
+  SUM(enrollment) AS elementary_students,
+  ROUND(100.0 * SUM(CASE WHEN race = 'Hispanic' THEN enrollment END) / SUM(enrollment), 2) AS pct_hispanic
+FROM gold.division_year_grade_demographics
+WHERE division_name LIKE '%Stafford%' AND grade_band = 'Elementary (K-5)' AND school_year = 2022
+GROUP BY school_year_label;
+
 -- question: How many operating schools does each division have in the latest school year?
 SELECT division_name, COUNT(*) AS operating_schools
 FROM gold.school_year_profile

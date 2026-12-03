@@ -100,6 +100,20 @@ COMMENT ON COLUMN gold.division_year_demographics.enrollment IS 'Students in tha
 COMMENT ON COLUMN gold.division_year_demographics.schools_reporting IS 'Number of the division''s schools that reported students for this group.';
 COMMENT ON COLUMN gold.division_year_demographics.pct_of_division_enrollment IS 'This group''s share of the division''s students that year, as a percent from 0 to 100 (for example 12.5 means 12.5 percent). Also called demographic mix, share, composition. The shares of one division and year add up to 100.';
 
+-- ===== gold.division_year_grade_demographics (D-033) =====
+COMMENT ON COLUMN gold.division_year_grade_demographics.leaid IS 'Federal 7-digit identifier of the school division. Join key.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.division_name IS 'Official name of the school division (latest name). Also called district or school system.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.school_year IS 'Year the school year begins as a number: 2023 means the 2023-24 school year. Also called year.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.school_year_label IS 'The school year as text, for example 2023-24.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.grade_code IS 'Grade as a number: -1 pre-kindergarten, 0 kindergarten, 1 to 12, 13 grade 13, 14 adult education, 15 ungraded, 999 not specified.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.grade IS 'Grade in words, for example Kindergarten or Grade 3.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.grade_band IS 'School level as a grade range: Pre-K; Elementary (K-5) for kindergarten to grade 5; Middle (6-8); High (9-12); Other for grade 13, adult education, ungraded and not specified. Also called school level, elementary, middle school, high school. A grade range, not the students of schools called elementary.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.race_code IS 'Race group as a number: 1 White, 2 Black, 3 Hispanic, 4 Asian, 5 American Indian or Alaska Native, 6 Native Hawaiian or other Pacific Islander, 7 Two or more races, 9 Unknown.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.race IS 'Race and ethnicity group in words. Also called race, ethnicity, demographic group. Unknown exists for only some schools.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.enrollment IS 'Students in that grade and race group in the division that school year (fall membership headcount). Sum over grades for a grade band; sum over race groups for the grade total.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.schools_reporting IS 'Number of the division''s schools that reported students for this grade and group.';
+COMMENT ON COLUMN gold.division_year_grade_demographics.pct_of_grade_enrollment IS 'This group''s share of the division''s students in this one grade that year, as a percent from 0 to 100. For a band (for example elementary), do not average these: sum enrollment by race over the band''s grades and divide by the band''s total.';
+
 -- ===== informational primary keys (columns must be NOT NULL first) =====
 ALTER TABLE gold.state_year_enrollment ALTER COLUMN state_fips SET NOT NULL;
 ALTER TABLE gold.state_year_enrollment ALTER COLUMN school_year SET NOT NULL;
@@ -127,10 +141,18 @@ ALTER TABLE gold.division_year_demographics ALTER COLUMN school_year SET NOT NUL
 ALTER TABLE gold.division_year_demographics ALTER COLUMN race_code SET NOT NULL;
 ALTER TABLE gold.division_year_demographics ADD CONSTRAINT pk_division_year_demographics PRIMARY KEY (leaid, school_year, race_code);
 
+ALTER TABLE gold.division_year_grade_demographics ALTER COLUMN leaid SET NOT NULL;
+ALTER TABLE gold.division_year_grade_demographics ALTER COLUMN school_year SET NOT NULL;
+ALTER TABLE gold.division_year_grade_demographics ALTER COLUMN grade_code SET NOT NULL;
+ALTER TABLE gold.division_year_grade_demographics ALTER COLUMN race_code SET NOT NULL;
+ALTER TABLE gold.division_year_grade_demographics ADD CONSTRAINT pk_division_year_grade_demographics PRIMARY KEY (leaid, school_year, grade_code, race_code);
+
 -- ===== informational foreign keys =====
 ALTER TABLE gold.division_year_enrollment ADD CONSTRAINT fk_division_year_state
   FOREIGN KEY (state_fips, school_year) REFERENCES gold.state_year_enrollment (state_fips, school_year);
 ALTER TABLE gold.division_year_grade ADD CONSTRAINT fk_division_year_grade_division
   FOREIGN KEY (leaid, school_year) REFERENCES gold.division_year_enrollment (leaid, school_year);
 ALTER TABLE gold.division_year_demographics ADD CONSTRAINT fk_division_year_demographics_division
+  FOREIGN KEY (leaid, school_year) REFERENCES gold.division_year_enrollment (leaid, school_year);
+ALTER TABLE gold.division_year_grade_demographics ADD CONSTRAINT fk_division_year_grade_demographics_division
   FOREIGN KEY (leaid, school_year) REFERENCES gold.division_year_enrollment (leaid, school_year);

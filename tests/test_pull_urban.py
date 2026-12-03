@@ -90,9 +90,12 @@ def test_request_plan_district_directory_is_one_request():
     assert [s["url"] for s in plan] == [f"{pu.BASE_URL}/school-districts/ccd/directory/2024/"]
 
 
-def test_request_plan_race_pulls_total_grade_only():
+def test_request_plan_race_pulls_every_grade_and_the_total():
     plan = pu.request_plan("enrollment_race", 2023, 51)
-    assert [s["url"] for s in plan] == [f"{pu.BASE_URL}/schools/ccd/enrollment/2023/grade-99/race/"]
+    urls = [s["url"] for s in plan]
+    assert len(urls) == len(pu.ALL_GRADES) == 19
+    assert urls[0] == f"{pu.BASE_URL}/schools/ccd/enrollment/2023/grade-pk/race/"
+    assert f"{pu.BASE_URL}/schools/ccd/enrollment/2023/grade-99/race/" in urls
 
 
 def test_output_path_layout(tmp_path):

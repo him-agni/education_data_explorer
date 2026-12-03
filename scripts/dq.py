@@ -224,11 +224,11 @@ def silver_rules(prefix: str) -> list[Rule]:
             "silver.races_sum_to_total",
             "silver",
             q("silver.enrollment_race"),
-            "Race groups add up to the race total, school by school (school-years that differ)",
-            f"""WITH r AS (SELECT ncessch, year, SUM(enrollment) AS s FROM {q("silver.enrollment_race")}
-                           GROUP BY ncessch, year)
+            "Race groups add up to the race total, school by school and grade by grade (rows that differ)",
+            f"""WITH r AS (SELECT ncessch, year, grade_code, SUM(enrollment) AS s
+                           FROM {q("silver.enrollment_race")} GROUP BY ncessch, year, grade_code)
                 SELECT COUNT(*) FROM {q("silver.enrollment_race_total")} AS t
-                LEFT JOIN r ON r.ncessch = t.ncessch AND r.year = t.year
+                LEFT JOIN r ON r.ncessch = t.ncessch AND r.year = t.year AND r.grade_code = t.grade_code
                 WHERE NOT (r.s <=> t.total_enrollment)""",
         )
     )
@@ -238,9 +238,23 @@ def silver_rules(prefix: str) -> list[Rule]:
             "silver",
             q("silver.enrollment_race_total"),
             "Race-endpoint total equals grade-endpoint total, school by school (school-years that differ)",
-            f"""SELECT COUNT(*) FROM {q("silver.enrollment_race_total")} AS r
+            f"""SELECT COUNT(*)
+                FROM (SELECT * FROM {q("silver.enrollment_race_total")} WHERE grade_code = 99) AS r
                 FULL JOIN {q("silver.enrollment_total")} AS t ON r.ncessch = t.ncessch AND r.year = t.year
                 WHERE NOT (r.total_enrollment <=> t.total_enrollment)""",
+        )
+    )
+    rules.append(
+        count_rule(
+            "silver.race_grade_totals_match_grades",
+            "silver",
+            q("silver.enrollment_race_total"),
+            "Each grade's race-endpoint total equals that grade's enrollment, per school (rows that differ)",
+            f"""SELECT COUNT(*)
+                FROM (SELECT * FROM {q("silver.enrollment_race_total")} WHERE grade_code <> 99) AS r
+                FULL JOIN {q("silver.enrollment")} AS e
+                  ON r.ncessch = e.ncessch AND r.year = e.year AND r.grade_code = e.grade_code
+                WHERE NOT (r.total_enrollment <=> e.enrollment)""",
         )
     )
     rules.append(
@@ -270,6 +284,14 @@ STATE_CHANGE_FAIL_PCT = 10.0
 # Division-years with a 15% or larger one-year swing. 11 are known and explained as source issues (D-015,
 # data dictionary). A new one is worth a look but is not an error, so this rule only warns.
 KNOWN_LARGE_SWINGS = 11
+
+
+# Race by grade matched exactly in silver on the first load (0 of 106,548 school-grades differ, D-033), so the
+# gold sums must match exactly too.
+GRADE_RACE_MISMATCH_FAIL = 0.0
+GRADE_RACE_MISMATCH_WARN = None
+RACE_TOTAL_MISMATCH_FAIL = 0.0
+RACE_TOTAL_MISMATCH_WARN = None
 
 
 def gold_rules(prefix: str, years: list[int]) -> list[Rule]:
@@ -320,6 +342,42 @@ def gold_rules(prefix: str, years: list[int]) -> list[Rule]:
                     WHERE NOT (p.total <=> d.total_enrollment)""",
             )
         )
+
+    # Race by grade (D-033) against the two tables it splits: each grade's race rows against the grade total,
+    # and each race group over all grades against its all-grades count. Limits set from the first load.
+    grade_race = q("gold.division_year_grade_demographics")
+    rules.append(
+        count_rule(
+            "gold.grade_race_rows_sum_to_grade",
+            "gold",
+            grade_race,
+            "Race rows of one grade add up to that grade's enrollment (division-year-grades that differ)",
+            f"""WITH parts AS (SELECT leaid, school_year, grade_code, SUM(enrollment) AS total
+                               FROM {grade_race} GROUP BY leaid, school_year, grade_code)
+                SELECT COUNT(*) FROM {q("gold.division_year_grade")} AS g
+                FULL OUTER JOIN parts AS p
+                  ON p.leaid = g.leaid AND p.school_year = g.school_year AND p.grade_code = g.grade_code
+                WHERE NOT (p.total <=> g.enrollment)""",
+            fail_above=GRADE_RACE_MISMATCH_FAIL,
+            warn_above=GRADE_RACE_MISMATCH_WARN,
+        )
+    )
+    rules.append(
+        count_rule(
+            "gold.grade_race_rows_sum_to_race_total",
+            "gold",
+            grade_race,
+            "A race group summed over grades equals its all-grades count (division-year-races that differ)",
+            f"""WITH parts AS (SELECT leaid, school_year, race_code, SUM(enrollment) AS total
+                               FROM {grade_race} GROUP BY leaid, school_year, race_code)
+                SELECT COUNT(*) FROM {q("gold.division_year_demographics")} AS d
+                FULL OUTER JOIN parts AS p
+                  ON p.leaid = d.leaid AND p.school_year = d.school_year AND p.race_code = d.race_code
+                WHERE NOT (p.total <=> d.enrollment)""",
+            fail_above=RACE_TOTAL_MISMATCH_FAIL,
+            warn_above=RACE_TOTAL_MISMATCH_WARN,
+        )
+    )
 
     state = q("gold.state_year_enrollment")
 

@@ -19,7 +19,7 @@ If the profile says `Valid: NO`, or a command says the refresh token is invalid,
 | Raw files (40 JSON Lines files + `manifest.json`) | Volume `/Volumes/workspace/bronze/raw/urban` | `scripts/pull_urban.py` |
 | Pipeline: bronze, silver, gold, data-quality checks | Databricks job `education-pipeline` (serverless, runs as the service principal `education-pipeline`) | `databricks.yml`, `jobs/education_pipeline.job.yml`, `sql/`, `scripts/run_step.py`, `scripts/dq.py` |
 | Pipeline records | `ops.run_log`, `ops.dq_results`, `ops.bronze_loads` (raw files loaded, with checksums) | `sql/ops/010_ops_tables.sql` |
-| Genie space "Virginia School Enrollment Explorer" | Databricks Genie, over the 6 gold tables | `genie/`, `scripts/genie_space.py` |
+| Genie space "Virginia School Enrollment Explorer" | Databricks Genie, over the 7 gold tables | `genie/`, `scripts/genie_space.py` |
 | App `enrollment-explorer` | Databricks Apps (sign-in required) | `app/`, `resources/explorer.app.yml` |
 | App records | event files in the volume `ops.app_event_files`, loaded daily into `ops.app_events` (90-day retention) | `app/events.py`, `scripts/ops_maintenance.py` |
 | Housekeeping and monitoring | Databricks job `ops-maintenance`, daily at 06:00 New York time: load app events, retention, weekly backups into `ops_backup`, `monitor` rules, grant drift check | `jobs/ops_maintenance.job.yml`, `scripts/ops_maintenance.py`, `scripts/dq.py` (`monitor_rules`) |
@@ -94,7 +94,7 @@ Then redeploy the space (`python scripts/genie_space.py deploy`) and rerun the d
 
 | What changed | Deploy | Then check |
 |---|---|---|
-| SQL in `sql/`, scripts, or the job | `databricks bundle deploy`, then `databricks bundle run education_pipeline` | the job passes all 48 rules |
+| SQL in `sql/`, scripts, or the job | `databricks bundle deploy`, then `databricks bundle run education_pipeline` | the job passes all 53 rules |
 | The Genie space (`genie/`) | `python scripts/genie_space.py check --live`, then `python scripts/genie_space.py deploy` (it also records the space ID for the bundle) | dev evaluation: `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (about 10 minutes); log the result in `docs/eval/changelog.md` |
 | The app (`app/`) | `databricks bundle deploy`, then `databricks bundle run explorer` | `pytest`, then the smoke test, then a short browser check |
 | Grants (`sql/governance/grants.sql`) | `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>` | `python scripts/check_grants.py --app enrollment-explorer` |

@@ -292,3 +292,36 @@ The owner asked to fix the weaknesses left open by D-031.
   - sqlfluff 3.5.0, CI only: 2 advisories, which matter only when linting untrusted SQL
 
   None was exploitable as deployed: the app runs on Linux and takes no image uploads, and CI lints only the repo's own SQL. All three were upgraded anyway to the newest releases at least two weeks old: Streamlit 1.67.0, Pillow 13.0.0 (pinned in `app/requirements.txt`) and sqlfluff 4.5.0. sqlfluff 4 found one missing subquery alias in `manual_checks.sql`. After the upgrade, `pip-audit` reports no known vulnerabilities, 319 unit tests and 5 of 5 live app tests pass, and the smoke test passes on the redeployed app.
+
+## D-033: Race and ethnicity by grade (2026-12-03)
+The owner asked the app "what percentage of Fairfax County elementary students are Asian?". Genie answered for all grades and said so, because only the all-grades race counts (grade 99) had been pulled. The owner chose to add race by grade, the larger of the two options offered.
+- **Pull.** `enrollment_race` now requests every grade, like `enrollment`: 19 requests a year instead of 1. Race data grew from 173,805 to 1,122,119 rows (174 MB), and raw data from 323,523 to 1,271,837 rows. The same 10 files were rewritten, and the load ledger reloaded them as revised files (D-029).
+- **Silver** needed no change: it was built with a grade column for this. Two silver rules assumed one row per school and year, and failed by about 100,000 on the first load:
+  - `silver.races_sum_to_total` now compares within each grade
+  - `silver.race_total_matches_grade_total` now uses the all-grades row
+  - new rule `silver.race_grade_totals_match_grades` compares each grade's race total with that grade's enrollment from the grade endpoint
+
+  The data itself matched exactly: 0 of 106,548 school-grades differ, and 0 of 19,518 school-years.
+- **Gold: new table `gold.division_year_grade_demographics`** (146,269 rows: a division, grade, race group and year).
+  - `grade_band` groups grades into Pre-K, Elementary (K-5), Middle (6-8), High (9-12) and Other. A band is a grade range, not the students of schools called elementary.
+  - `pct_of_grade_enrollment` is a share within one grade.
+  - Rules: comments, primary key, race rows add up to `division_year_grade`, and each race group summed over grades equals `division_year_demographics`. Both sums matched exactly, so both rules fail above 0.
+  - The rule count went from 48 to 53: 5 bronze, 25 silver, 23 gold.
+  - `.sqlfluff` raised its file-size limit, because the comments file passed 20 KB and was being skipped silently.
+- **Genie:**
+  - The space gained the table (7 tables).
+  - Two instruction lines: where race by grade lives and its bands, and how to compute a share over a band ("filter the numerator by race, never the denominator").
+  - One example, "What percent of Stafford County's elementary students were Hispanic in 2022-23?". Stafford is not in the benchmark, and the leak check passes.
+- **Tuning, on the dev split only** (`docs/eval/changelog.md`):
+  - The first version (three instruction lines and a "latest year" example) dropped dev from 28 to 26.
+  - Isolation runs showed the drop came from the change, not noise. With yesterday's space redeployed, q010 passed 2 of 2; with the new one it failed 3 of 3.
+  - A fixed-year example fixed q010.
+  - One instruction line was too little: Loudoun came back as 100% Black (race filtered in the denominator), and Richmond City got a needless "City or County?".
+  - The example that computed a share over all rows was copied with a race filter added, which gave the same 100%.
+  - The final version (two lines, and an example of one group's share) answered 8 of 8 race-by-grade spot checks correctly. q010 passed 3 of 3 spot checks.
+- **Result.**
+  - Final dev run: **27 of 32 (84.4%)**. The failures are the 4 known layout ones and q010, which is borderline (3 of 4 across its runs today).
+  - Same-day baseline with yesterday's space: 26 of 32, with 2 Genie platform errors.
+  - So the new table costs nothing measurable on the existing questions, and race-by-grade questions now work.
+  - The held-out test split was **not** rerun. The published 17 of 19 (89.5%) describes the space as it was on 2026-12-02 (six tables).
+  - Fairfax County elementary (K-5), 2024-25: 12,971 Asian students of 75,312, which is 17.22% (all grades: 18.48%).

@@ -24,6 +24,7 @@ KEYS = {
     "gold.division_year_grade": ["leaid", "school_year", "grade_code"],
     "gold.school_openings_closings": ["ncessch"],
     "gold.division_year_demographics": ["leaid", "school_year", "race_code"],
+    "gold.division_year_grade_demographics": ["leaid", "school_year", "grade_code", "race_code"],
 }
 
 # Divisions leave out regional, specialized and state-operated agencies. In Virginia 2015-2024 that is at most

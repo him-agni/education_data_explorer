@@ -1,6 +1,8 @@
 # SQL lint for CI (Phase 9). Matches the repo's house style: 2-space indents, upper-case keywords.
 # Rules that only express taste are off; parsing, references and consistency rules stay on.
 [sqlfluff]
+# 900_comments_and_keys.sql passed 20 KB in D-033; lint it instead of skipping it
+large_file_skip_byte_limit = 60000
 dialect = databricks
 templater = placeholder
 max_line_length = 120

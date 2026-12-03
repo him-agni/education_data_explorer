@@ -147,3 +147,20 @@ Reading the numbers:
 - The test score (89.5%) is close to dev (87.5%), so the tuning did not overfit the dev questions.
 - Dev measured 29 of 32 in run 5 and 28 of 32 here with nearly the same space, which is consistent with run-to-run noise of about one or two questions.
 - Baseline to final on dev: 65.6% to 87.5%.
+
+## After the final run: race by grade added (D-033, 2026-12-03)
+
+The space gained `gold.division_year_grade_demographics`, two instruction lines and one example, because the app was asked about Asian students in elementary grades. Dev split only; the test split was not asked again.
+
+| Run | Space | Dev passed | Notes |
+|---|---|---|---|
+| eval-20261203T134134Z | first version: 3 instruction lines, "latest year" example | 26 of 32 | q010 and q011 newly failed; isolation runs tied q010 to the change |
+| eval-20261203T135541Z | example with a fixed year | 24 of 32 | q010, q011, q019 failed; q030 was a Genie platform error |
+| eval-20261203T140613Z | **same-day baseline:** the committed 2026-12-02 space, redeployed | 26 of 32 | only the 4 layout failures, plus 2 Genie platform errors (q030, q031) |
+| eval-20261203T142654Z | **final:** 2 instruction lines, one-group-share example | **27 of 32 (84.4%)** | the 4 layout failures and q010 (3 of 4 across today's runs) |
+
+Spot checks between full runs (not recorded in `ops.genie_eval_runs`):
+- One instruction line brought q010, q011 and q019 back, but broke race shares: Loudoun high school showed 100% Black (race filtered in the denominator).
+- The final version passed q010 3 of 3 and 8 of 8 race-by-grade questions.
+
+Reading the numbers: Genie varied more today than yesterday, and platform errors appeared even with the old space. The final space scores in line with the same-day baseline. The published test figure (17 of 19) describes the six-table space of 2026-12-02.

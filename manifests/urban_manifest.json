@@ -1621,183 +1621,1263 @@
       "year": 2024
     },
     "enrollment_race/fips=51/year=2015": {
-      "bytes": 2319472,
+      "bytes": 15469055,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:15:10+00:00",
+      "fetched_at": "2026-12-03T13:08:20+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2015/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 8704,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 1,
+          "rows": 9072,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 1,
+          "rows": 9080,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 1,
+          "rows": 9088,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 1,
+          "rows": 9072,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 1,
+          "rows": 9048,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 1,
+          "rows": 8912,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4272,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3328,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3224,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 2792,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 2784,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 2784,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 2776,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 8,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 14856,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2015/grade-999/race/"
         }
       ],
-      "rows": 14856,
-      "sha256": "5d4e3cab4c3b6b3f9816832289f4fd52def71b19a63316099da6d0b50da79aa2",
+      "rows": 99800,
+      "sha256": "3f1c1fad376e58df0b78d435de2878d688f384d218744f3dec2cf71aada488ed",
       "year": 2015
     },
     "enrollment_race/fips=51/year=2016": {
-      "bytes": 2633950,
+      "bytes": 17432126,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:15:21+00:00",
+      "fetched_at": "2026-12-03T13:09:39+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2016/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9792,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10215,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10224,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10224,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10053,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4815,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3744,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3627,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3150,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3141,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3141,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 16884,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2016/grade-999/race/"
         }
       ],
-      "rows": 16884,
-      "sha256": "42e03b9b91a3f2c293d81678d57eef49191c474aa0985d308d3fc0da36084c64",
+      "rows": 112518,
+      "sha256": "b8ccaf7dbf086b8adae1b76130ccb7ff8c3c86613c37bac37d8c3eca663bc3e6",
       "year": 2016
     },
     "enrollment_race/fips=51/year=2017": {
-      "bytes": 2629806,
+      "bytes": 17393459,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:15:32+00:00",
+      "fetched_at": "2026-12-03T13:10:57+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2017/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9666,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10170,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10179,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10197,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10170,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10071,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4842,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3762,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3627,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3141,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 16857,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2017/grade-999/race/"
         }
       ],
-      "rows": 16857,
-      "sha256": "3ea73fb801ea590fcd98d06a2b9c71d9abd63bb10d797a759beddd18d820921b",
+      "rows": 112266,
+      "sha256": "1b016c778eb61009972b8917f5fc607ed97c3914e17a7d8eca830dff4d77f063",
       "year": 2017
     },
     "enrollment_race/fips=51/year=2018": {
-      "bytes": 2963499,
+      "bytes": 18012382,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:15:43+00:00",
+      "fetched_at": "2026-12-03T13:12:20+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2018/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9648,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10134,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10143,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10152,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10161,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10134,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10017,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4833,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3771,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3627,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3114,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3114,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3114,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3114,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 2169,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 19008,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2018/grade-999/race/"
         }
       ],
-      "rows": 19008,
-      "sha256": "96224c5be0018e82f3b430e0630bad22a0e8ed89aea5e97efa13198a2633a286",
+      "rows": 116253,
+      "sha256": "b3d4e9ad6f3a6a245c168712aec6f7c8f0f7179b7f7105613cd40a8f39c03ab3",
       "year": 2018
     },
     "enrollment_race/fips=51/year=2019": {
-      "bytes": 2973383,
+      "bytes": 17843725,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:15:55+00:00",
+      "fetched_at": "2026-12-03T13:13:37+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2019/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9657,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10161,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10170,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10179,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10161,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10044,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4842,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3771,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3645,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3123,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3123,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3123,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3114,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 792,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 19071,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2019/grade-999/race/"
         }
       ],
-      "rows": 19071,
-      "sha256": "dea5d6661780471c77695c698383cdc0dac49852d2b1cc7a04205dfd79d5b80e",
+      "rows": 115164,
+      "sha256": "ab448e4ec02eb890a99d057e27d5d3f8866fb70c8cc583ab14354f25f85a1f87",
       "year": 2019
     },
     "enrollment_race/fips=51/year=2020": {
-      "bytes": 2976109,
+      "bytes": 18084120,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:16:07+00:00",
+      "fetched_at": "2026-12-03T13:14:55+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2020/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9738,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10161,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10179,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10008,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4851,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3789,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3645,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3123,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 2178,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 19089,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2020/grade-999/race/"
         }
       ],
-      "rows": 19089,
-      "sha256": "4967806117062f3c00b47f9f0dc2ce3a4385ef749797156ccfc6ca9b97e15ba6",
+      "rows": 116721,
+      "sha256": "9a743d8a2c0167b8b54eb621d21218b07d28a4c8d3ad1d8b9ea0b369a460b865",
       "year": 2020
     },
     "enrollment_race/fips=51/year=2021": {
-      "bytes": 2734630,
+      "bytes": 17531539,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:16:18+00:00",
+      "fetched_at": "2026-12-03T13:16:11+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2021/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9756,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10170,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10197,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10206,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10197,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10017,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4860,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3798,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3654,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3150,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3150,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3150,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3132,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 17532,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2021/grade-999/race/"
         }
       ],
-      "rows": 17532,
-      "sha256": "d9547df23faca4a2698b4b1f75074e93f4f32d7c21270a027125b72381190baa",
+      "rows": 113157,
+      "sha256": "2ebda345303ecfcab44741e24ac335a664c11368ac634e009da9acdc8b073a27",
       "year": 2021
     },
     "enrollment_race/fips=51/year=2022": {
-      "bytes": 2645536,
+      "bytes": 17538318,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:16:29+00:00",
+      "fetched_at": "2026-12-03T13:17:27+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2022/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9783,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10242,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10251,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10260,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10269,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10260,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10125,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4878,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3807,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3672,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3177,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3177,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3168,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3168,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 16956,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2022/grade-999/race/"
         }
       ],
-      "rows": 16956,
-      "sha256": "859878e50fec8da62f454b30be02099e5ca0b5fc504a9ce11994a54b14143a52",
+      "rows": 113193,
+      "sha256": "9442b9baf688a70f3c761dd14443198dc2f3b79481b81bbad84e00ba09b7b383",
       "year": 2022
     },
     "enrollment_race/fips=51/year=2023": {
-      "bytes": 2623180,
+      "bytes": 17293233,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:16:40+00:00",
+      "fetched_at": "2026-12-03T13:18:43+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2023/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9558,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10152,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10170,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10179,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10188,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10179,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10044,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4761,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3699,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3564,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3078,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3078,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3078,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3069,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 16812,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2023/grade-999/race/"
         }
       ],
-      "rows": 16812,
-      "sha256": "0f68245f898a522a97e4e4113aed1f3196855b3b6a56fb16f858ae6e188e56ba",
+      "rows": 111609,
+      "sha256": "be4051779f3d8daef5d8ec952dc7ee9d1607e7b0e2ff05e64f7a67017ddd2cd6",
       "year": 2023
     },
     "enrollment_race/fips=51/year=2024": {
-      "bytes": 2612031,
+      "bytes": 17267039,
       "dataset": "enrollment_race",
-      "fetched_at": "2026-11-25T15:16:51+00:00",
+      "fetched_at": "2026-12-03T13:20:01+00:00",
       "file": "ccd/enrollment_race/fips=51/year=2024/part.jsonl",
       "fips": 51,
       "requests": [
+        {
+          "grade": "pk",
+          "pages": 1,
+          "rows": 9612,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-pk/race/"
+        },
+        {
+          "grade": "0",
+          "pages": 2,
+          "rows": 10125,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-0/race/"
+        },
+        {
+          "grade": "1",
+          "pages": 2,
+          "rows": 10134,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-1/race/"
+        },
+        {
+          "grade": "2",
+          "pages": 2,
+          "rows": 10143,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-2/race/"
+        },
+        {
+          "grade": "3",
+          "pages": 2,
+          "rows": 10152,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-3/race/"
+        },
+        {
+          "grade": "4",
+          "pages": 2,
+          "rows": 10143,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-4/race/"
+        },
+        {
+          "grade": "5",
+          "pages": 2,
+          "rows": 10008,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-5/race/"
+        },
+        {
+          "grade": "6",
+          "pages": 1,
+          "rows": 4779,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-6/race/"
+        },
+        {
+          "grade": "7",
+          "pages": 1,
+          "rows": 3717,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-7/race/"
+        },
+        {
+          "grade": "8",
+          "pages": 1,
+          "rows": 3582,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-8/race/"
+        },
+        {
+          "grade": "9",
+          "pages": 1,
+          "rows": 3078,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-9/race/"
+        },
+        {
+          "grade": "10",
+          "pages": 1,
+          "rows": 3078,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-10/race/"
+        },
+        {
+          "grade": "11",
+          "pages": 1,
+          "rows": 3078,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-11/race/"
+        },
+        {
+          "grade": "12",
+          "pages": 1,
+          "rows": 3069,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-12/race/"
+        },
+        {
+          "grade": "13",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-13/race/"
+        },
+        {
+          "grade": "14",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-14/race/"
+        },
+        {
+          "grade": "15",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-15/race/"
+        },
         {
           "grade": "99",
           "pages": 2,
           "rows": 16740,
           "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-99/race/"
+        },
+        {
+          "grade": "999",
+          "pages": 1,
+          "rows": 0,
+          "url": "https://educationdata.urban.org/api/v1/schools/ccd/enrollment/2024/grade-999/race/"
         }
       ],
-      "rows": 16740,
-      "sha256": "f57709ad7ed8543647b85548ce0a491d2f128c0241a1da11a8deb59fa1b4d5db",
+      "rows": 111438,
+      "sha256": "a9f5c870b975747f7aa89740f591b6a226d2eb2c5edb74a91dd161f913f65b8a",
       "year": 2024
     }
   },

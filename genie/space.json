@@ -6,6 +6,7 @@
     "gold.division_year_enrollment",
     "gold.division_year_grade",
     "gold.division_year_demographics",
+    "gold.division_year_grade_demographics",
     "gold.school_year_profile",
     "gold.school_openings_closings"
   ],

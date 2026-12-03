@@ -8,7 +8,7 @@ Source: Urban Institute Education Data Portal API (`https://educationdata.urban.
 |---|---|---|---|
 | School directory | `/schools/ccd/directory/{year}/` | a school in a year | 1986-2024 |
 | Enrollment by grade | `/schools/ccd/enrollment/{year}/grade-{n}/` | a school and grade in a year | 1986-2024 |
-| Enrollment by grade and race | `/schools/ccd/enrollment/{year}/grade-{n}/race/` | a school, grade and race in a year | 1986-2024 |
+| Enrollment by grade and race | `/schools/ccd/enrollment/{year}/grade-{n}/race/` | a school, grade and race in a year | 1986-2024. Every grade pulled since D-033 (2026-12-03); before that grade 99 (the total) only |
 | District directory (not in v1) | `/school-districts/ccd/directory/{year}/` | a district in a year | 1986-2024 |
 
 State filter: `?fips=51` (Virginia). Each response holds up to 10,000 records, with a `next` link.
@@ -93,7 +93,7 @@ Notes:
 
 ## Gold tables (built by `sql/gold/*.sql`)
 
-Designed around the benchmark questions in `eval/questions.csv`. One grain per table, plain column names, every column commented (see `sql/gold/900_comments_and_keys.sql`), informational primary keys on all six, foreign keys from the child tables to `division_year_enrollment`. `school_year` is the year the school year begins (2023 = 2023-24); `school_year_label` shows it as text.
+Designed around the benchmark questions in `eval/questions.csv`. One grain per table, plain column names, every column commented (see `sql/gold/900_comments_and_keys.sql`), informational primary keys on all seven, foreign keys from the child tables to `division_year_enrollment`. `school_year` is the year the school year begins (2023 = 2023-24); `school_year_label` shows it as text.
 
 | Table | One row is | Rows | Answers |
 |---|---|---|---|
@@ -103,6 +103,7 @@ Designed around the benchmark questions in `eval/questions.csv`. One grain per t
 | `gold.division_year_grade` | a division, grade and year | 18,514 | kindergarten and grade-level shifts |
 | `gold.school_openings_closings` | a school ID | 2,270 | schools opened and closed per year |
 | `gold.division_year_demographics` | a division, race group and year | 10,404 | demographic mix and share |
+| `gold.division_year_grade_demographics` | a division, grade, race group and year | 146,269 | race and ethnicity for one grade or a grade band (elementary, middle, high). Added 2026-12-03 (D-033) |
 | `gold.dataset_info` | the whole dataset (1 row) | 1 | the app's "data as of" line: school years covered, pull date, source. Not in the Genie space. Added 2026-12-02 |
 
 Rules built into gold:
@@ -112,6 +113,7 @@ Rules built into gold:
 - **Covington High also shows the limit of the `changed_agency` flag:** it moved in 2022 and then really closed in 2023, so it is both an agency changer and a permanent closing (D-025).
 - **Openings and closings** come from the directory status, not from first and last appearance. A school's ID starts with its agency's ID, so a school that changes agency gets a new ID (Covington High: `510099000367` until 2021, `510015200367` from 2022, status "Changed agency"). `opened_school_year` is the first year with status New; `closed_school_year` is the last listed year only when the last status is Closed (121 permanent closings); `had_temporary_closed_status` marks 10 schools that show Closed and return; `changed_agency` marks 2 schools that moved. 72 schools first appear as "Future", which is why the first listed year is not the opening year.
 - **Race shares** are percent of the students whose race was reported (0 to 100), summing to 100 per division and year. The Unknown group exists for only some schools.
+- **Race by grade (D-033).** `grade_band` groups grades as Pre-K, Elementary (K-5), Middle (6-8), High (9-12) and Other (grade 13, adult education, ungraded, not specified). A band is a grade range, not the students of schools called elementary: divisions organise schools differently. `pct_of_grade_enrollment` is a share within one grade; for a band, sum the enrollment and divide (never average the shares). Race by grade matched the other sources exactly on the first load: every school-grade's race groups add up to its race total, and every grade's race total equals that grade's enrollment from the grade endpoint (0 of 106,548 school-grades differ).
 - **Title I** is empty for 2022-2024. `is_title_i_eligible` is true for status codes 1 to 5 (eligible for targeted assistance or schoolwide) and false for code 6 (not eligible).
 - **Benchmark caveat.** The gold SQL for "fastest-growing" uses percent change from 2015 to the latest year. Its top answer is Radford City at +99.94% (1,661 to 3,321), driven by the unexplained 2020 jump listed under known data issues. The gold SQL encodes the documented definition, not a claim about true growth.
 

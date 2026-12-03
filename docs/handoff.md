@@ -12,13 +12,13 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 
 **Headline result:** Genie answers **17 of 19 held-out test questions (89.5%)** and 28 of 32 dev questions (87.5%) correctly, at a median of about 15 s per question. It declined all 9 out-of-scope questions and asked which Richmond was meant 2 of 2 times. Dev accuracy rose from 65.6% (table comments only) to 87.5% over 5 logged changes. See [`eval/changelog.md`](eval/changelog.md).
 
-- **Pipeline:** a Databricks job (`education-pipeline`; its ID is in `databricks bundle summary`; development mode adds a `[dev <user>]` prefix to the name in the UI), run as the service principal `education-pipeline` (D-032). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (48 rules since D-029). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
-- **Genie space:** "Virginia School Enrollment Explorer" (its ID is `genie_space_id` in the gitignored overrides file). It is defined in `genie/` and deployed with `python scripts/genie_space.py deploy`. That finds the space by title, and writes its ID into the gitignored `.databricks/bundle/dev/variable-overrides.json` for the app's bundle resource. On a new machine, run it before the first `databricks bundle deploy`. It holds the 6 gold tables, the instructions, 10 example SQL pairs and 4 sample questions. Smoke test 3 of 3: a correct lookup, a clarifying question for "Richmond", and a decline for an out-of-scope question.
+- **Pipeline:** a Databricks job (`education-pipeline`; its ID is in `databricks bundle summary`; development mode adds a `[dev <user>]` prefix to the name in the UI), run as the service principal `education-pipeline` (D-032). It is defined as an Asset Bundle in `databricks.yml` and `jobs/`. It builds bronze, silver and gold and checks each layer before building the next (53 rules since D-033). Failures email the owner. The last real run took 7.9 minutes and all rules passed.
+- **Genie space:** "Virginia School Enrollment Explorer" (its ID is `genie_space_id` in the gitignored overrides file). It is defined in `genie/` and deployed with `python scripts/genie_space.py deploy`. That finds the space by title, and writes its ID into the gitignored `.databricks/bundle/dev/variable-overrides.json` for the app's bundle resource. On a new machine, run it before the first `databricks bundle deploy`. It holds the 7 gold tables (race by grade added in D-033), the instructions, 11 example SQL pairs and 4 sample questions. Smoke test 3 of 3: a correct lookup, a clarifying question for "Richmond", and a decline for an out-of-scope question.
 
 | Layer | What exists | Proof |
 |---|---|---|
 | Raw | 40 JSON Lines files in `/Volumes/workspace/bronze/raw/urban`, plus `manifest.json` | 40 of 40 checksums |
-| Bronze, silver, gold | 4, 6 (plus 10 dimension tables and the quarantine) and 6 tables | 4, 24 and 19 data-quality rules |
+| Bronze, silver, gold | 4, 6 (plus 10 dimension tables and the quarantine) and 7 tables; 1,271,837 raw rows since race by grade (D-033) | 5, 25 and 23 data-quality rules |
 | Ops | `ops.run_log`, `ops.dq_results`, `ops.bronze_loads`, `ops.app_events` (loaded daily from the volume `ops.app_event_files`, 90-day retention), snapshots in `ops_backup` | Written by every job run; the daily `ops-maintenance` job runs 7 `monitor` rules |
 | Genie | One space over gold, final configuration deployed | `scripts/genie_space.py check --live` (10 of 10 examples run) |
 | Evaluation | `eval/run_eval.py`, `ops.genie_eval_runs` (7 runs recorded) | Test 17 of 19, dev 28 of 32 |
@@ -26,7 +26,7 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | `.github/workflows/ci.yml` (Python 3.12; ruff, sqlfluff, pytest, pip-audit, gitleaks; actions pinned to SHAs), `.github/dependabot.yml` | See the latest commit's checks on GitHub |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-032).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-033).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -126,3 +126,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-02 (later) | D-031 committed (`ca2fd58`) and deployed. D-032 closed items 8-15: 90-day retention and redaction, the `education-pipeline` service principal (both jobs; full pipeline run 48 of 48), weekly backups, the daily `ops-maintenance` job with 7 monitor rules (5 of 5 tasks green), Python 3.12, a write-only event volume with background writes, identifiers out of git. Smoke test PASS. 319 unit tests, 5 of 5 live app tests. |
 | 2026-12-02 (later) | CI's first `pip-audit` run failed on 63 known vulnerabilities (Streamlit, Pillow, sqlfluff). Upgraded to Streamlit 1.67.0, Pillow 13.0.0 and sqlfluff 4.5.0: 0 vulnerabilities, all tests and the live app checks pass, and the app was redeployed. |
 | 2026-12-02 (later) | Himani's question on the deployed app was answered correctly (Fairfax has 0 charter schools in 223) but not logged: Unity Catalog needs READ VOLUME to write a file (confirmed with a throwaway principal, then removed). Himani chose to grant READ VOLUME over encrypting events (D-032 correction). Grants match (6). |
+| 2026-12-03 | Event logging verified on the deployed app. D-033: race by grade, from the pull through a new gold table to Genie. 53 rules pass. Dev 27 of 32, against 26 for the old space the same day. Fairfax elementary: 17.22% Asian. |

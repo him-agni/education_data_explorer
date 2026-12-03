@@ -92,7 +92,7 @@ Every number planned for the README or a resume goes here with how it was measur
 
 | Metric | Value | How measured |
 |---|---|---|
-| Space contents | 6 gold tables, 1 instruction block, 10 example SQL pairs, 4 sample questions | `genie/`, `scripts/genie_space.py check` |
+| Space contents | 6 gold tables, 1 instruction block, 10 example SQL pairs, 4 sample questions (7 tables and 11 examples since D-033) | `genie/`, `scripts/genie_space.py check` |
 | Example SQL that runs and returns rows | 10 of 10 | `scripts/genie_space.py check --live` |
 | Benchmark questions or gold SQL repeated in the space | 0 | `scripts/genie_space.py check`, `tests/test_genie_space.py` |
 | Smoke test (3 questions outside the test split) | 3 of 3 behaved as expected (correct lookup, clarifying question, decline) in 8 to 13 s each | Genie API, 2026-12-02. Not an accuracy claim: accuracy is measured in Phase 7 |
@@ -137,6 +137,8 @@ Every number planned for the README or a resume goes here with how it was measur
 | Ops-maintenance job, full run | 5 of 5 tasks succeeded in 1.9 min: event files loaded, retention applied, 8 backup snapshots (first run), 7 of 7 monitor rules pass, grant drift check passes | job run 872550043836514 (D-032) |
 | Monitoring catches a real signal | the first run's `monitor.app_withheld_answers_24h` failed on the faked withheld answer from the D-031 live check (a test row, then deleted) | D-032 |
 | Smoke test after D-032 | PASS, including the catalog-level grant check | `scripts/smoke_test.py` |
+| Race by grade (D-033) | race data 173,805 → 1,122,119 rows; raw 1,271,837 rows; new gold table 146,269 rows; 53 of 53 rules pass; race by grade matches the grade endpoint exactly (0 of 106,548 school-grades differ) | job run 681711419875519, `scripts/dq.py` |
+| Dev benchmark after race by grade | 27 of 32 (84.4%) on the final space; 26 of 32 for the old space on the same day (2 platform errors) | `ops.genie_eval_runs`, `docs/eval/changelog.md` |
 | Known vulnerabilities in pinned dependencies | 63 before (Streamlit 1.50.0: 2, Pillow 11.3.0: 59, sqlfluff 3.5.0: 2); 0 after upgrading to 1.67.0, 13.0.0 and 4.5.0 | `pip-audit -r requirements-dev.txt -r app/requirements.txt` (D-032) |
 
 ## Tests

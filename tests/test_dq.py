@@ -79,8 +79,8 @@ def test_rule_ids_are_unique_and_named_by_layer():
 
 def test_rule_counts_per_layer():
     assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 5
-    assert len(dq.build_rules("silver")) == 24
-    assert len(dq.build_rules("gold", years=[2015])) == 19
+    assert len(dq.build_rules("silver")) == 25
+    assert len(dq.build_rules("gold", years=[2015])) == 23
 
 
 def test_every_rule_can_fail_or_warn():
