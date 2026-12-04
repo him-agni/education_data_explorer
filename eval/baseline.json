@@ -1,0 +1,29 @@
+{
+  "_about": "Regression baseline for the Genie space (D-038). eval/check_regression.py compares a run with this file and fails when accuracy falls below the floor or a must-pass question fails. Floors allow for Genie's run-to-run noise (one or two questions on 32). Must-pass questions never failed in any recorded full run, across every space version tested. Update this file deliberately, with a decision-log entry, when the space changes on purpose.",
+  "recorded_on": "2026-12-03",
+  "space_version": "D-037: race by grade, change-between-years instruction and example, growth rule clarified",
+  "sets": {
+    "dev": {
+      "questions": "eval/questions.csv",
+      "split": "dev",
+      "size": 32,
+      "baseline_passed": 27,
+      "floor": 25,
+      "floor_reason": "Recent runs on the current and nearby versions scored 24 to 27; 24 came from a version that was rolled back. Known failures: four layout differences (q006, q009, q020, q021) and the borderline q010 and q011.",
+      "must_pass": ["q001", "q002", "q003", "q004", "q015", "q016", "q017", "q024", "q025", "q026", "q027", "q038", "q041", "q042", "q044", "q045", "q047", "q048"],
+      "must_pass_reason": "Never failed in 13 full runs of the dev split (2026-12-02 to 2026-12-03).",
+      "evidence_runs": ["eval-20261202T184137Z", "eval-20261203T142654Z", "eval-20261203T202937Z"]
+    },
+    "change_dev": {
+      "questions": "eval/questions_change_dev.csv",
+      "split": "dev",
+      "size": 12,
+      "baseline_passed": 11,
+      "floor": 9,
+      "floor_reason": "The final version scored 10 and 12 of 12; the version before the fix scored 5 and 6. A floor of 9 catches the regression this set was built for.",
+      "must_pass": [],
+      "must_pass_reason": "Only two runs on the final version: too few to call any question stable. Add must-pass questions after more runs.",
+      "evidence_runs": ["eval-20261203T202303Z", "eval-20261203T202613Z"]
+    }
+  }
+}

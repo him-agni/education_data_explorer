@@ -35,6 +35,7 @@ The recorded answers are in `app/demo_answers.json`, each checked against the go
 | Questions outside the data, declined instead of guessed | 9 of 9 |
 | Median answer time | about 15 seconds |
 | Data-quality rules passing | 53 of 53 (plus 7 daily monitoring rules) |
+| Cost per Genie answer, at Databricks list price | about $0.008 (439 answers on 2026-12-03; Free Edition charges nothing) |
 | Rebuild from raw files | identical tables (row-hash check); a teardown-and-rebuild rehearsal took 12 minutes |
 
 How these were measured, and their limits (the test set is small): [evaluation report](docs/evaluation_report.md) and [metrics](docs/metrics.md).
@@ -75,10 +76,10 @@ There are no test scores, staff, spending, attendance or forecasts, and the app 
 - **Honest evaluation.** The benchmark and its gold SQL were written before Genie existed. The test split was held out and asked once. A check blocks benchmark text from the space. Two rounds of scorer fixes (one found by an outside review) were applied to every stored run, all in the open ([changelog](docs/eval/changelog.md)).
 - **Abuse limits.** Rate limits per user and for the whole app, a cap on Genie calls in flight, and a shared one-hour cache for repeated questions. Rows are shown only when the SQL Genie wrote reads the published tables (an allow-list). That check runs after Genie has run the query, so the real boundary is the app's Unity Catalog grants (D-031, D-034).
 - **Least privilege.** The app's identity can read the seven published tables (granted one by one) and write sealed event files it cannot open, with no access to the event table, and a daily drift check fails on any missing **or extra** grant on the schemas, tables and volumes it inspects (not on other catalogs, functions or group memberships). The jobs run as a service principal that owns only the project's schemas, not as a person (D-026, D-032).
-- **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations (the app deletes its own older ones). A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032).
+- **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations (the app deletes its own older ones). A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032). Per-question MLflow tracing is built and tested, but switched off: Free Edition apps cannot reach the storage MLflow uploads traces to (D-038). On the 1st of each month the job checks the Urban Institute for a new or revised school year (D-039).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose: a truncated file and a file of bad values. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 390 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
-- **Decisions are written down:** 37 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
+- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 409 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **Decisions are written down:** 39 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
 
@@ -115,6 +116,24 @@ Then follow **"Rebuilding from nothing"** in the [runbook](docs/runbook.md). In 
 
 The workspace comes from your CLI profile (`export DATABRICKS_CONFIG_PROFILE=<profile>`); no host is stored in the repo. Create the `education-pipeline` service principal first (runbook step 1b). Free Edition stops apps 24 hours after they start; restart with `databricks bundle run explorer`.
 
+## Known limits and deliberate choices
+
+**What this is:** production practices shown on a free platform, not a production service. Databricks Free Edition is meant for learning and non-commercial use. It has no uptime guarantee or support, it stops the app 24 hours after each start, and it can delete accounts that sit unused for a long time. Everything is code, so the whole system can be rebuilt in about 12 minutes (D-028).
+
+Choices made on purpose, and what was given up:
+- **No fine-tuning.** Genie offers none, and Free Edition has no GPU serving. Genie is improved through its instructions, example SQL and the design of the gold tables, each change measured on the dev split. Fine-tuning would only make sense with a custom text-to-SQL layer, and only once prompt changes stopped improving the scores.
+- **Custom data-quality rules, not Lakeflow expectations.** The 53 rules in `scripts/dq.py` reconcile across layers (bronze rows = silver rows + quarantined), compare with the manifest and check plausibility. They record pass, warn or fail in a table, and stop the job between layers. Expectations check rows within one table. With a team, or with incremental loads, I would move the row-level checks to Lakeflow expectations.
+- **Plain SQL files and a small Python runner, not dbt.** Fewer tools on a free tier. Tests, column documentation and lineage are covered without it.
+- **One development target, no production target.** A real production setup needs a paid workspace: a `prod` target deployed by a service principal. The jobs already run as a service principal.
+- **The answers vary between runs, so accuracy is a range.** 21 of 24 held out means roughly 69% to 96%. A regression baseline (`eval/baseline.json`) catches drops beyond normal variation.
+- **Known gaps:**
+  - Gold is published table by table, not in one transaction.
+  - Nothing outside Databricks watches the daily job.
+  - Rate limits and the answer cache live in one app process.
+  - MLflow tracing is off in the app: on Free Edition the app cannot reach the cloud storage MLflow uploads trace contents to. The app's event log records each question's SQL, outcome and timing instead.
+
+Goals with current measurements: [targets](docs/targets.md). What went wrong and what changed because of it: [postmortems](docs/postmortems/).
+
 ## Documentation
 
 | Document | For |
@@ -122,9 +141,11 @@ The workspace comes from your CLI profile (`export DATABRICKS_CONFIG_PROFILE=<pr
 | [Evaluation report](docs/evaluation_report.md) | How accuracy was measured, every failure, the limits of the evidence |
 | [Runbook](docs/runbook.md) | Operating it: restart, refresh data, deploy changes, what to do when the job fails |
 | [Metrics](docs/metrics.md) | Every number in this project and how it was measured |
-| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-037) |
+| [Decision log](docs/decision_log.md) | Why things are the way they are (D-001 to D-039) |
 | [Data dictionary](docs/data_dictionary.md) | Source fields, codes, cleaning rules, gold tables, known data issues |
 | [Release notes](docs/release_notes.md) | What each version contains |
+| [Targets](docs/targets.md) | Goals for accuracy, speed, data and operations, each with its current measurement |
+| [Postmortems](docs/postmortems/) | Real incidents, their causes, and what changed |
 
 ## Licence
 

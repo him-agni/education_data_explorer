@@ -22,10 +22,11 @@ If the profile says `Valid: NO`, or a command says the refresh token is invalid,
 | Genie space "Virginia School Enrollment Explorer" | Databricks Genie, over the 7 gold tables | `genie/`, `scripts/genie_space.py` |
 | App `enrollment-explorer` | Databricks Apps (sign-in required) | `app/`, `resources/explorer.app.yml` |
 | App records | event files in the volume `ops.app_event_files`, loaded daily into `ops.app_events` (90-day retention) | `app/events.py`, `scripts/ops_maintenance.py` |
-| Housekeeping and monitoring | Databricks job `ops-maintenance`, daily at 06:00 New York time: load app events, retention, weekly backups into `ops_backup`, `monitor` rules, grant drift check | `jobs/ops_maintenance.job.yml`, `scripts/ops_maintenance.py`, `scripts/dq.py` (`monitor_rules`) |
+| Housekeeping and monitoring | Databricks job `ops-maintenance`, daily at 06:00 New York time: load app events, retention (events, and traces if any), weekly backups into `ops_backup`, `monitor` rules, grant drift check, and on the 1st of each month the Urban source check (D-039) | `jobs/ops_maintenance.job.yml`, `scripts/ops_maintenance.py`, `scripts/dq.py` (`monitor_rules`) |
 | Access for the pipeline | the service principal owns `bronze`, `silver`, `gold`, `ops`, `ops_backup` | `sql/governance/pipeline_grants.sql` |
 | Access for the app | Unity Catalog grants | `sql/governance/grants.sql`, checked by `scripts/check_grants.py` |
-| Evaluation history | `ops.genie_eval_runs` | `eval/run_eval.py` |
+| Question traces: **off on Free Edition** (the app cannot reach MLflow's trace storage) | MLflow experiment `/Shared/enrollment-explorer-traces`, 90-day expiry | `app/tracing.py`, `scripts/setup_tracing.py` (D-038) |
+| Evaluation history | `ops.genie_eval_runs`; regression floors in `eval/baseline.json` | `eval/run_eval.py`, `eval/check_regression.py` |
 | CI | GitHub Actions on Python 3.12: ruff, sqlfluff, pytest, pip-audit, gitleaks; Dependabot weekly | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 
 ## Everyday tasks
@@ -71,6 +72,20 @@ SELECT date(created_at) AS day, event_type, outcome, COUNT(*) AS n
 FROM ops.app_events GROUP BY ALL ORDER BY day DESC, n DESC;
 ```
 
+### See one question step by step (D-038)
+
+**Off on Free Edition:** `TRACE_EXPERIMENT` is empty in `app/app.yaml`, because the app cannot reach the cloud storage MLflow uploads trace contents to. Use `ops.app_events` (above) instead. On a workspace where the app can reach it: set `TRACE_EXPERIMENT` to `/Shared/enrollment-explorer-traces`, add `mlflow-skinny==3.18.0` to `app/requirements.txt` (not `mlflow-tracing`: the Apps image ships `mlflow-skinny`, and the two clash), run `python scripts/setup_tracing.py`, and redeploy.
+
+Once on, in the workspace: **Experiments**, `/Shared/enrollment-explorer-traces`, the **Traces** tab. Each trace is one question: `answer_question` (the redacted question and the outcome: answered, cached, blocked, withheld) and inside it `genie` (the SQL Genie wrote, the row count, how long it took, any error). Traces hold no result rows. Tracing is off in demo mode, and a tracing failure never stops an answer.
+
+### Monthly (D-039)
+
+| Task | Command | What to do with it |
+|---|---|---|
+| Review thumbs-down answers | `python scripts/feedback_review.py --days 31` | It writes `eval/candidates/feedback-<date>.csv` (gitignored: what people typed). For each real miss, rewrite the question in your own words, write the correct SQL against gold by hand, and add it to a **dev** split. Never to a held-out set: you have seen it. |
+| Cost at list price | `python scripts/cost_report.py --days 31` | Genie cost per day and per answer. Compare with the target in [targets.md](targets.md). |
+| Urban source check | automatic: the `source` task of `ops-maintenance` on the 1st; by hand: `python scripts/ops_maintenance.py --task source --force` | When it fails, see the failure table below. |
+
 ## Rebuilding and refreshing data
 
 | Goal | Command |
@@ -95,7 +110,7 @@ Then redeploy the space (`python scripts/genie_space.py deploy`) and rerun the d
 | What changed | Deploy | Then check |
 |---|---|---|
 | SQL in `sql/`, scripts, or the job | `databricks bundle deploy`, then `databricks bundle run education_pipeline` | the job passes all 53 rules |
-| The Genie space (`genie/`) | `python scripts/genie_space.py check --live`, then `python scripts/genie_space.py deploy` (it also records the space ID for the bundle) | dev evaluation: `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (about 10 minutes); log the result in `docs/eval/changelog.md` |
+| The Genie space (`genie/`) | `python scripts/genie_space.py check --live`, then `python scripts/genie_space.py deploy` (it also records the space ID for the bundle) | dev evaluation: `python eval/run_eval.py --label <what changed> --sections tables,instructions,examples,samples` (about 10 minutes), then `python eval/check_regression.py --set dev` (fails below the floor or on a must-pass question, D-038); log the result in `docs/eval/changelog.md` |
 | The app (`app/`) | `databricks bundle deploy`, then `databricks bundle run explorer` | `pytest`, then the smoke test, then a short browser check |
 | Grants (`sql/governance/grants.sql`) | `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>` | `python scripts/check_grants.py --app enrollment-explorer` |
 
@@ -129,6 +144,9 @@ WHERE run_id = '<run id>' AND status = 'fail';
 | ops-maintenance: `monitor.app_events_past_retention` fails | The retention task stopped deleting | Read the `retention` task output and rerun the job. |
 | ops-maintenance: `check_grants` fails | The app's grants drifted (missing or extra) | Rerun `sql/governance/grants.sql`; an extra grant means someone widened access, so find out who. |
 | A task fails with "does not have access to Databricks Workspace" | The pipeline service principal lost its `workspace-access` entitlement | Add it back (runbook step 1b). |
+| ops-maintenance: `source` fails with "is new at Urban" (1st of the month) | Urban has published a school year we have not loaded | `databricks bundle run education_pipeline --params pull=true,years=2015-<new year>`, then change the `years` default in `jobs/education_pipeline.job.yml` so later runs and checks include it, and refresh any year mentioned in the Genie space's instructions. |
+| ops-maintenance: `source` fails with "revised at Urban" | Urban changed a year we already loaded | Re-pull that year (`pull=true,years=<year>`): the load ledger reloads the revised files (D-029). Note the change in the data dictionary. |
+| No traces appear in the experiment (tracing switched on) | The app lost CAN_EDIT on it (for example, a new app identity); or "Failed to send trace" in the app logs: the app cannot reach MLflow's storage (as on Free Edition) | `python scripts/setup_tracing.py`. A "tracing off" log line names the MLflow packages installed; more than one means they clash. |
 | The app shows no "data as of" line | `gold.dataset_info` is missing or the app cannot read gold | Rerun the job; run `check_grants.py`. |
 
 ## Access and security
@@ -168,6 +186,7 @@ Rehearsed on 2026-12-02 (D-028): the job, Genie space, app, and silver and gold 
 5. **Genie space:** `python scripts/genie_space.py deploy`. It needs the gold tables from step 4. It creates the space and records its ID for the bundle.
 6. **App:** `databricks bundle deploy` (now creates the app), then `databricks bundle run explorer`. The app keeps the same URL, but gets a **new identity**.
 7. **Grants:** `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<new application id>` (from `databricks apps get enrollment-explorer`). Until this step, `check_grants.py` reports all 6 grants missing, which is a useful check that it detects drift.
+7b. **Traces (only if tracing is switched on):** `python scripts/setup_tracing.py`: creates the trace experiment and gives the app CAN_EDIT and the pipeline principal CAN_MANAGE (to delete old traces). Rerun it after any new app identity.
 8. **Check:** `python scripts/check_grants.py --app enrollment-explorer`, then `python scripts/smoke_test.py --app enrollment-explorer`.
 
 What changes in a rebuild:

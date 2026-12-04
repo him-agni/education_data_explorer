@@ -19,6 +19,11 @@ __pycache__/
 
 # Genie evaluation run details (the record is ops.genie_eval_runs)
 eval/runs/
+# thumbs-down questions for review: what people typed, so never committed (D-039)
+eval/candidates/
 
 # Workspace identifiers (profile, URLs, job, space and warehouse IDs) kept out of git (D-032)
 docs/local_facts.md
+
+# personal interview prep, kept local
+docs/interview_qa.md

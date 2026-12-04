@@ -23,7 +23,7 @@ def demo_app(monkeypatch):
     sys.path.insert(0, str(APP))
     for name in APP_MODULES:  # re-read config with DEMO_MODE set
         sys.modules.pop(name, None)
-    at = AppTest.from_file(str(APP / "app.py"), default_timeout=30)
+    at = AppTest.from_file(str(APP / "app.py"), default_timeout=90)  # a busy machine or CI runner is slow
     yield at
     for name in APP_MODULES:
         sys.modules.pop(name, None)

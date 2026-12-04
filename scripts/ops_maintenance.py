@@ -4,11 +4,15 @@
                secret), insert them into ops.app_events (skipping any already there), and delete exactly the
                files that were loaded. A file still unloaded after 2 days fails the task (D-035)
     retention  delete app events older than 90 days (people can type personal details into a question),
-               and VACUUM so the deleted rows also leave the table's history after 7 days
+               and VACUUM so the deleted rows also leave the table's history after 7 days. Also deletes the
+               app's MLflow traces older than 90 days, which hold the same questions (D-038)
     backup     every 7 days, a dated DEEP CLONE of every table that cannot be rebuilt from the raw files
                (ops run log, rule results, evaluation runs, load ledger) and of bronze (the raw rows as
                delivered), into the schema ops_backup. The 5 newest snapshots of each table are kept. App
                events are left out on purpose: a backup would outlive the retention period.
+    source     on the 1st of each month, compare Virginia's enrollment total per year in Urban's API with
+               gold.state_year_enrollment. Fails when Urban has a year we have not loaded, or has revised a
+               year we have (D-039). One request and one query; other days it only records that it is not due
 
 Every task writes one row to ops.run_log. The decisions are pure functions, unit-tested in
 tests/test_ops_maintenance.py. Monitoring rules (run_dq.py --layer monitor) check that all three keep working.
@@ -16,6 +20,7 @@ tests/test_ops_maintenance.py. Monitoring rules (run_dq.py --layer monitor) chec
 Usage:
     python scripts/ops_maintenance.py --task events
     python scripts/ops_maintenance.py --task backup --schema-prefix test_
+    python scripts/ops_maintenance.py --task source --force      check Urban now, whatever the date
 Restore a table from a snapshot (see docs/runbook.md):
     CREATE OR REPLACE TABLE ops.run_log DEEP CLONE ops_backup.ops__run_log__20261202
 """
@@ -43,7 +48,11 @@ import ops_log  # noqa: E402
 import run_sql  # noqa: E402
 import sealed  # noqa: E402
 
-TASKS = ("events", "retention", "backup")
+TASKS = ("events", "retention", "backup", "source")
+TRACE_EXPERIMENT = "/Shared/enrollment-explorer-traces"  # the app's traces, as in app/app.yaml (D-038)
+TRACE_DELETE_BATCH = 1000
+SOURCE_CHECK_DAY = 1  # day of the month the Urban check runs (D-039)
+SOURCE_STATE = 51  # Virginia
 EVENT_COLUMNS = {  # column -> SQL type, as in ops.app_events (app/events.py writes the same names)
     "event_id": "STRING",
     "session_id": "STRING",
@@ -124,6 +133,26 @@ def day_folders_to_remove(names: list[str], today: date) -> list[str]:
 # ---------------------------------------------------------------- retention
 
 
+def trace_cutoff_millis(today: date, days: int) -> int:
+    """Traces started before midnight UTC `days` days ago are deleted."""
+    cutoff = today - timedelta(days=days)
+    return int(datetime(cutoff.year, cutoff.month, cutoff.day, tzinfo=UTC).timestamp() * 1000)
+
+
+def expire_traces(delete_batch, cutoff_millis: int, max_rounds: int = 100) -> int:
+    """Delete traces older than the cutoff, a batch at a time, until a batch comes back short.
+
+    delete_batch(cutoff_millis, max_traces) deletes up to max_traces and returns how many it deleted.
+    """
+    total = 0
+    for _ in range(max_rounds):
+        deleted = int(delete_batch(cutoff_millis, TRACE_DELETE_BATCH))
+        total += deleted
+        if deleted < TRACE_DELETE_BATCH:
+            return total
+    raise RuntimeError(f"{total} traces deleted and more remain after {max_rounds} batches")
+
+
 def retention_sql(table: str, days: int) -> list[str]:
     if days < 1:
         raise ValueError("retention must be at least one day")
@@ -167,13 +196,54 @@ def snapshot_plan(
     return create, sorted(drop)
 
 
+# ---------------------------------------------------------------- source check
+
+
+def year_label(year: int) -> str:
+    return f"{year}-{(year + 1) % 100:02d}"
+
+
+def source_differences(ours: dict[int, int], theirs: dict[int, int]) -> list[str]:
+    """What differs between our statewide totals and Urban's, per school year. Pure: unit-tested.
+
+    Years before our first loaded year are ignored: the project starts in 2015 on purpose.
+    """
+    if not ours:
+        return ["no years in gold.state_year_enrollment"]
+    first, last = min(ours), max(ours)
+    problems = []
+    for year in sorted(theirs):
+        if year > last:
+            problems.append(f"{year_label(year)} is new at Urban ({theirs[year]:,} students): load it")
+        elif year >= first and year in ours and theirs[year] != ours[year]:
+            problems.append(
+                f"{year_label(year)} revised at Urban: {theirs[year]:,} students, we have {ours[year]:,}"
+            )
+    problems += [f"{year_label(y)} is no longer at Urban" for y in sorted(ours) if y not in theirs]
+    return problems
+
+
 # ---------------------------------------------------------------- running a task
 
 
 def run_task(
-    task: str, execute, query, files, catalog: str, prefix: str, today: date, read_private_key=lambda: b""
+    task: str,
+    execute,
+    query,
+    files,
+    catalog: str,
+    prefix: str,
+    today: date,
+    read_private_key=lambda: b"",
+    delete_traces=None,
+    fetch_source=None,
+    force: bool = False,
 ) -> tuple[int, int, str]:
-    """Do one task. Returns (rows or files in, rows or files out, message for ops.run_log)."""
+    """Do one task. Returns (rows or files in, rows or files out, message for ops.run_log).
+
+    delete_traces(cutoff_millis, max_traces) deletes old MLflow traces; None leaves traces alone (test runs).
+    fetch_source() returns Urban's {year: statewide enrollment}.
+    """
     events_table, backup_schema = f"{prefix}ops.app_events", f"{prefix}ops_backup"
     if task == "events":
         volume = f"/Volumes/{catalog}/{prefix}ops/app_event_files"
@@ -213,7 +283,11 @@ def run_task(
         for statement in retention_sql(events_table, dq.EVENT_RETENTION_DAYS):
             execute(statement)
         after = int(query(f"SELECT COUNT(*) FROM {events_table}")[0][0])
-        return before, after, f"{before - after} events older than {dq.EVENT_RETENTION_DAYS} days deleted"
+        message = f"{before - after} events older than {dq.EVENT_RETENTION_DAYS} days deleted"
+        if delete_traces is not None:
+            cutoff = trace_cutoff_millis(today, dq.EVENT_RETENTION_DAYS)
+            message += f", {expire_traces(delete_traces, cutoff)} traces"
+        return before, after, message
     if task == "backup":
         existing = [row[1] for row in query(f"SHOW TABLES IN {backup_schema}")]
         sources = [f"{prefix}{name}" for name in BACKED_UP]
@@ -227,6 +301,19 @@ def run_task(
             len(existing) + len(create) - len(drop),
             (f"{len(create)} snapshots taken, {len(drop)} old snapshots dropped"),
         )
+    if task == "source":
+        if today.day != SOURCE_CHECK_DAY and not force:
+            return 0, 0, f"not due: Urban is checked on day {SOURCE_CHECK_DAY} of each month"
+        rows = query(f"SELECT school_year, total_enrollment FROM {prefix}gold.state_year_enrollment")
+        ours = {int(year): int(total) for year, total in rows}
+        theirs = fetch_source()
+        problems = source_differences(ours, theirs)
+        if problems:
+            raise RuntimeError(
+                f"{len(problems)} differences with Urban: " + "; ".join(problems)
+                + " (to load: run the pipeline job with pull=true and the years; see docs/runbook.md)"
+            )  # fmt: skip
+        return len(theirs), len(ours), f"{len(ours)} years match Urban, no new year"
     raise ValueError(f"unknown task: {task}")
 
 
@@ -239,6 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--warehouse-id", default=None, help="default: the only warehouse")
     parser.add_argument("--schema-prefix", type=run_sql.schema_prefix, default="", help="e.g. test_")
     parser.add_argument("--repo-root", default=str(SCRIPTS.parent))
+    parser.add_argument("--force", action="store_true", help="source: check Urban whatever the date")
     return parser
 
 
@@ -266,6 +354,46 @@ def main(argv: list[str] | None = None) -> int:
         def read_private_key() -> bytes:
             return base64.b64decode(client.secrets.get_secret(SECRET_SCOPE, SECRET_KEY).value)
 
+        def delete_traces(cutoff_millis: int, max_traces: int) -> int:
+            from databricks.sdk.errors import NotFound
+
+            try:
+                experiment = client.experiments.get_by_name(TRACE_EXPERIMENT).experiment
+            except NotFound:
+                return 0  # tracing not set up (scripts/setup_tracing.py)
+            reply = client.api_client.do(
+                "POST",
+                "/api/2.0/mlflow/traces/delete-traces",
+                body={
+                    "experiment_id": experiment.experiment_id,
+                    "max_timestamp_millis": cutoff_millis,
+                    "max_traces": max_traces,
+                },
+            )
+            return int((reply or {}).get("traces_deleted", 0))
+
+        def fetch_source() -> dict[int, int]:
+            import time
+
+            import requests
+
+            import pull_urban
+
+            with requests.Session() as session:  # pull_urban's fetch: retries, same-site redirects only
+                reply = pull_urban._get_json(
+                    session,
+                    f"{pull_urban.BASE_URL}/schools/ccd/enrollment/summaries",
+                    {"var": "enrollment", "stat": "sum", "by": "fips", "fips": SOURCE_STATE},
+                    retries=3,
+                    backoff=5,
+                    sleep=time.sleep,
+                )
+            return {
+                int(r["year"]): int(r["enrollment"])
+                for r in reply["results"]
+                if r.get("enrollment") is not None
+            }
+
         rows_in, rows_out, message = run_task(
             args.task,
             execute,
@@ -275,6 +403,9 @@ def main(argv: list[str] | None = None) -> int:
             args.schema_prefix,
             started.date(),
             read_private_key,
+            None if args.schema_prefix else delete_traces,  # one experiment: test runs leave it alone
+            fetch_source,
+            args.force,
         )
         row.update(status="succeeded", rows_in=rows_in, rows_out=rows_out, message=message)
         print(f"{args.task}: {message}")

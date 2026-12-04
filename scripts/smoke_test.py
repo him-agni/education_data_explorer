@@ -52,7 +52,7 @@ def http_status(url: str, token: str | None) -> int:
 
 
 PIPELINE_STEPS = ("bronze", "silver", "gold", "publish")
-MAINTENANCE_STEPS = ("ops_events", "ops_retention", "ops_backup", "monitor")
+MAINTENANCE_STEPS = ("ops_events", "ops_retention", "ops_backup", "ops_source", "monitor")
 HEARTBEAT_HOURS = 26  # the job runs daily; a little slack for a slow run
 
 

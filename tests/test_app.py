@@ -432,3 +432,102 @@ def test_a_ranking_bar_chart_shows_the_change_not_the_start_value():
     assert results.choose_chart(["locale", "title_i_schools"], [["City", 5], ["Rural", 9]])["y"] == [
         "title_i_schools"
     ]
+
+
+# ---------------------------------------------------------------- tracing (D-038)
+
+import tracing  # noqa: E402
+
+
+class FakeSpan:
+    def __init__(self, fail=False):
+        self.inputs, self.outputs, self.fail, self.closed = None, None, fail, False
+
+    def set_inputs(self, inputs):
+        self.inputs = inputs
+
+    def set_outputs(self, outputs):
+        if self.fail:
+            raise RuntimeError("tracking server down")
+        self.outputs = outputs
+
+    def set_attribute(self, key, value):
+        raise RuntimeError("tracking server down")
+
+
+class FakeMlflow:
+    def __init__(self, span=None, fail_start=False):
+        self.span, self.fail_start, self.names = span or FakeSpan(), fail_start, []
+
+    def start_span(self, name, span_type):
+        if self.fail_start:
+            raise RuntimeError("no experiment")
+        self.names.append((name, span_type))
+        outer = self
+
+        class Manager:
+            def __enter__(self):
+                return outer.span
+
+            def __exit__(self, *exc):
+                outer.span.closed, outer.span.error = True, exc[1]
+
+        return Manager()
+
+
+@pytest.fixture
+def traced(monkeypatch):
+    monkeypatch.setattr(config, "TRACE_EXPERIMENT", "/Shared/test-traces")
+    monkeypatch.setattr(config, "DEMO_MODE", False)
+    monkeypatch.setattr(tracing, "_state", {})
+    return monkeypatch
+
+
+def test_tracing_is_off_without_an_experiment_or_in_demo_mode(monkeypatch):
+    monkeypatch.setattr(config, "TRACE_EXPERIMENT", "")
+    assert not tracing.enabled()
+    with tracing.span("answer_question", "AGENT", {"question": "q"}) as step:
+        step.set_outputs({"kind": "answer"})  # a no-op, no error
+    monkeypatch.setattr(config, "TRACE_EXPERIMENT", "/Shared/x")
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    assert not tracing.enabled()
+
+
+def test_span_records_inputs_and_outputs_and_closes(traced):
+    fake = FakeMlflow()
+    traced.setattr(tracing, "_state", {"mlflow": fake})
+    with tracing.span("genie", "TOOL", {"question": "q"}) as step:
+        step.set_outputs({"kind": "answer"})
+        step.set_attribute("x", 1)  # fails inside MLflow, swallowed
+    assert fake.names == [("genie", "TOOL")]
+    assert fake.span.inputs == {"question": "q"} and fake.span.outputs == {"kind": "answer"}
+    assert fake.span.closed
+
+
+def test_tracing_failures_never_reach_the_answer(traced):
+    traced.setattr(tracing, "_state", {"mlflow": FakeMlflow(fail_start=True)})
+    with tracing.span("genie") as step:
+        step.set_outputs({"kind": "answer"})
+    failing = FakeMlflow(span=FakeSpan(fail=True))
+    traced.setattr(tracing, "_state", {"mlflow": failing})
+    with tracing.span("genie") as step:
+        step.set_outputs({"kind": "answer"})
+    assert failing.span.closed
+
+
+def test_an_error_in_the_traced_code_still_closes_the_span_and_propagates(traced):
+    fake = FakeMlflow()
+    traced.setattr(tracing, "_state", {"mlflow": fake})
+    with pytest.raises(ValueError), tracing.span("genie"):
+        raise ValueError("Genie failed")
+    assert fake.span.closed and isinstance(fake.span.error, ValueError)
+
+
+def test_trace_keeps_sql_and_counts_never_rows():
+    result = gc.GenieResult(
+        kind="answer", sql="SELECT 1" * 1000, rows=[["Fairfax", 180000]] * 3, latency_seconds=12.5
+    )
+    out = tracing.genie_outputs(result)
+    assert out["row_count"] == 3 and out["latency_seconds"] == 12.5 and out["kind"] == "answer"
+    assert len(out["sql"]) == tracing.MAX_TEXT
+    assert "Fairfax" not in json.dumps(out)

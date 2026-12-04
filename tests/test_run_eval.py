@@ -308,3 +308,48 @@ def test_the_held_out_set_is_disjoint_from_the_first_benchmark_and_the_demo():
     demo = json.loads((REPO / "app" / "demo_answers.json").read_text(encoding="utf-8"))
     asked = {ev.normalize_value(r["question"]) for r in second}
     assert not asked & {ev.normalize_value(a["question"]) for a in demo["answers"]}
+
+
+# ---------------------------------------------------------------- regression baseline (D-038)
+
+
+def _records(passing: int, total: int, fail_ids=(), error_ids=()):
+    out = []
+    for n in range(total):
+        qid = f"q{n:03d}"
+        failed = n >= passing or qid in fail_ids or qid in error_ids
+        out.append(
+            {
+                "question_id": qid,
+                "outcome": "fail" if failed else "pass",
+                "failure_tag": "error" if qid in error_ids else ("values" if failed else None),
+            }
+        )
+    return out
+
+
+def test_baseline_check_passes_holds_and_catches_regressions():
+    import check_regression as cr
+
+    base = {"size": 10, "floor": 8, "baseline_passed": 9, "must_pass": ["q000", "q001"]}
+    assert cr.check(base, _records(9, 10)) == []
+    assert "below the floor" in cr.check(base, _records(7, 10))[0]
+    assert "must-pass questions failed: q001" in cr.check(base, _records(10, 10, fail_ids=("q001",)))[0]
+    assert cr.check(base, _records(10, 10, error_ids=("q001",))) == []  # a platform error is not a regression
+    unstable = cr.check(base, _records(10, 10, error_ids=("q002", "q003", "q004")))
+    assert any("platform errors" in p for p in unstable)  # also below the floor: both are reported
+    assert "asked 9 questions" in cr.check(base, _records(9, 9))[0]
+
+
+def test_the_baseline_file_is_consistent_with_the_question_sets():
+    import csv
+
+    baseline = json.loads((REPO / "eval" / "baseline.json").read_text(encoding="utf-8"))
+    for name, chosen in baseline["sets"].items():
+        rows = list(csv.DictReader((REPO / chosen["questions"]).open(encoding="utf-8")))
+        ids = {r["id"] for r in rows if r["split"] == chosen["split"]}
+        assert len(ids) == chosen["size"], name
+        assert set(chosen["must_pass"]) <= ids, name
+        assert 0 < chosen["floor"] <= chosen["baseline_passed"] <= chosen["size"], name
+        held_out = {r["id"] for r in rows if r["split"] == "test"}
+        assert not set(chosen["must_pass"]) & held_out, name  # the baseline never uses held-out questions

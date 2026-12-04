@@ -435,3 +435,48 @@ The fresh benchmark (D-036) failed only on "change between two years" questions.
   - The demo's kindergarten question correct 3 of 3 (it was reversed 2 of 4 times).
   - A **seen** re-check of the fresh benchmark's change questions, labelled as such because that set was already used: 4 of 4, against 1 of 4 when it was asked as a held-out set.
 - The published held-out figures stay as measured: 21 of 24 for the seven-table space before this fix, and 17 of 19 for the six-table space. A new held-out figure would need a new, unused question set.
+
+## D-038: Regression baseline, targets, postmortems, tracing (off on Free Edition) and cost (2026-12-04)
+From a review of LLMOps practices: the quick wins first.
+- **Regression baseline** (`eval/baseline.json`, `eval/check_regression.py`). A run fails when accuracy falls below a floor, when a must-pass question fails, or when Genie's own platform errors hit more than 2 questions. Platform errors are reported apart, because a flaky service is not a worse space.
+  - **Original dev split:** floor 25 of 32, against a baseline of 27. Today's runs scored 24 to 27, and the 24 came from a version that was rolled back. 18 must-pass questions never failed in 13 full runs.
+  - **Change set:** floor 9 of 12, and no must-pass questions yet: only two runs exist on the final version.
+  - Replayed on stored runs, it flags both regressions seen on 2026-12-03 (24 of 32, and 5 of 12) and passes the current version.
+  - Held-out questions are never in the baseline (a test checks this).
+- **Targets** (`docs/targets.md`): goals for answer quality, speed, data and operations, each with its current measurement and source. Labelled as targets, not results. There is no availability target, because Free Edition stops the app daily.
+- **Postmortems** (`docs/postmortems/`): a blameless template and two real incidents.
+  - The app silently stopped logging questions (WRITE VOLUME alone cannot write a file). Its one open follow-up is an alert when the app is used but no events arrive.
+  - Genie reported falls as rises (D-037).
+- **README:** a "Known limits and deliberate choices" section:
+  - Free Edition is a learning platform, so this shows production practices, not a production service
+  - no fine-tuning, and why
+  - custom rules rather than Lakeflow expectations, and why
+  - no production target
+  - accuracy is a range
+  - the known gaps
+- **Tracing** (added the same day). One MLflow trace per question (`app/tracing.py`), in the experiment `/Shared/enrollment-explorer-traces`: a root span `answer_question` (redacted question in; outcome, cached or not, row count, error out) and a child span `genie` (Genie's SQL, row count, latency, truncation, error).
+  - **Why MLflow:** it runs on Free Edition (probed: a trace was written, read back and deleted), and it is Databricks' own tool. The app pins `mlflow-skinny`, not the slimmer `mlflow-tracing`: the Apps image already ships `mlflow-skinny` 2.16.2, and `mlflow-tracing` installed beside it wrote a second version into the same `mlflow` folder, so the first live question logged "tracing off: ImportError" (the answer itself was fine). Pinning `mlflow-skinny==3.18.0` makes pip replace the old one. The "tracing off" log line now lists the MLflow packages installed.
+  - **What a trace never holds:** result rows. The SQL and counts are enough to see what went wrong.
+  - **It cannot break an answer:** every MLflow call is wrapped, so a tracing failure is logged and the answer goes on. Off in demo mode and in tests.
+  - **Retention:** the daily `retention` task deletes traces older than 90 days through the REST endpoint `traces/delete-traces`, in batches. Test runs (`schema_prefix`) leave the shared experiment alone.
+  - **Access:** `scripts/setup_tracing.py` gives the app CAN_EDIT and the pipeline principal CAN_MANAGE.
+  - **Result: switched off in the app on Free Edition.** With the packages fixed, the second live question created a trace, but its contents never arrived: MLflow uploads them to cloud storage (`*.storage.cloud.databricks.com`), and the app's network refuses that connection. The app reaches only the workspace itself. From a laptop the same upload works.
+    - **Options considered:** Unity Catalog trace tables (MLflow writes spans through the workspace) would need the app to write to tables, which it deliberately cannot do today (it only drops sealed files into a volume, D-035). Removing the code would lose a working, tested design.
+    - **Chosen (Himani):** keep the code and its tests, set `TRACE_EXPERIMENT` empty in `app.yaml`, and remove the MLflow pin from the app, so the image's own packages are left alone. Turning it on elsewhere is one setting, one requirement line and `setup_tracing.py`.
+    - **What covers the gap:** `ops.app_events` already records each question's outcome, Genie's SQL, the row count and the latency. Traces would have added the per-step timing.
+    - The two stub traces from the live tests were deleted. The retention task's trace expiry stays, and costs nothing while the experiment is empty.
+- **Cost** (`scripts/cost_report.py`). Genie cost per day and per answer at list price, from `system.billing.usage`, `system.billing.list_prices` and `system.query.history`. 2026-12-03: 439 answers, $3.49, about $0.008 each. The warehouse share is split by statement time, so it is an estimate: an idle warehouse also bills, and the pipeline shares it.
+
+## D-039: Monthly Urban source check and thumbs-down review (2026-12-04)
+The rest of the LLMOps quick wins: noticing when the source moves on, and learning from bad answers.
+- **Source check** (`source` task in `ops-maintenance`). On the 1st of each month: one request to Urban's summaries endpoint (Virginia's enrollment total per year) and one read of `gold.state_year_enrollment`.
+  - It fails, and so emails, when Urban has a year we have not loaded, has changed a year we have, or no longer has one. The message says what to run.
+  - Years before 2015 are ignored, because the project starts there on purpose.
+  - On 2026-12-04 all 10 years matched Urban exactly.
+  - **Why monthly, not daily:** Urban publishes a year about once a year. A daily check would email every day until someone acts. On other days the task only records "not due", so the heartbeat still sees it run.
+  - Uses the pull script's own fetch (retries, same-site redirects only, a size limit), so `requests` was added to the job's environment.
+- **Thumbs-down review** (`scripts/feedback_review.py`). Monthly, by hand: every answer rated down, joined to the SQL Genie wrote, merged by question and ranked by how often it was rated down.
+  - Written to `eval/candidates/` (gitignored), because the questions are what people typed.
+  - A candidate becomes a benchmark question only after it is rewritten, has hand-written gold SQL, and goes into a **dev** split. Never into a held-out set: it has been seen.
+  - 2026-12-04: 8 ratings in 31 days, none down.
+- **Not done:** an alert when the app is used but no events arrive (the open follow-up from the event-loss postmortem). It would need the pipeline principal to read `system.query.history`, a wider grant than it has, so it stays open.

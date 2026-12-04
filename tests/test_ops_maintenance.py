@@ -3,7 +3,8 @@
 import argparse
 import io
 import json
-from datetime import date
+import pathlib
+from datetime import UTC, date, datetime
 from types import SimpleNamespace as NS
 
 import pytest
@@ -13,6 +14,7 @@ import ops_maintenance as om
 import sealed
 
 TODAY = date(2026, 12, 2)
+REPO = pathlib.Path(__file__).resolve().parents[1]
 
 
 # ---------------------------------------------------------------- events
@@ -54,6 +56,31 @@ def test_retention_deletes_old_rows_then_vacuums():
     assert vacuum == "VACUUM ops.app_events"
     with pytest.raises(ValueError):
         om.retention_sql("ops.app_events", 0)
+
+
+def test_trace_cutoff_is_midnight_utc_90_days_back():
+    assert om.trace_cutoff_millis(TODAY, 90) == int(datetime(2026, 9, 3, tzinfo=UTC).timestamp() * 1000)
+
+
+def test_expire_traces_deletes_in_batches_until_a_short_one():
+    calls = []
+
+    def delete_batch(cutoff, n):
+        calls.append((cutoff, n))
+        return [n, n, 7][len(calls) - 1]
+
+    assert om.expire_traces(delete_batch, 123) == 2 * om.TRACE_DELETE_BATCH + 7
+    assert calls == [(123, om.TRACE_DELETE_BATCH)] * 3
+
+
+def test_expire_traces_stops_rather_than_loop_forever():
+    with pytest.raises(RuntimeError, match="more remain"):
+        om.expire_traces(lambda cutoff, n: n, 0, max_rounds=3)
+
+
+def test_trace_experiment_matches_the_app():
+    app_yaml = (REPO / "app" / "app.yaml").read_text(encoding="utf-8")
+    assert om.TRACE_EXPERIMENT in app_yaml  # named there for when tracing is switched on
 
 
 # ---------------------------------------------------------------- backup
@@ -235,3 +262,112 @@ def test_publish_drops_foreign_keys_before_primary_keys():
         "ALTER TABLE gold.c DROP CONSTRAINT IF EXISTS c_pk",
     ]
     assert run_step.PUBLISHED[-1] == "gold.dataset_info" and len(run_step.PUBLISHED) == 8
+
+
+# ---------------------------------------------------------------- cost report (D-038)
+
+
+def test_cost_per_answer_uses_inference_plus_the_genie_share_of_the_warehouse():
+    import cost_report
+
+    usage = [
+        ["2026-12-03", "SQL", "PREMIUM_SERVERLESS_SQL_COMPUTE", "10", "0.70"],  # $7.00 of warehouse
+        ["2026-12-03", "GENIE", "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE", "2", "0.07"],  # $0.14 of inference
+        ["2026-12-03", "GENIE", "GENIE_FREE_USAGE", "300", None],  # free allowance: usage only
+        ["2026-12-03", "APPS", "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE", "1", "0.75"],
+    ]
+    statements = [["2026-12-03", "1000", "250", "100"]]  # Genie used a quarter of warehouse time, 100 answers
+    (day,) = cost_report.daily_cost(usage, statements)
+    assert day["list_dollars"] == 7.89  # 7.00 + 0.14 + 0.75
+    assert day["genie_dollars"] == 1.89  # 7.00 * 0.25 + 0.14
+    assert day["per_answer"] == 0.0189
+    assert day["by_product"]["GENIE"] == 302.0
+
+
+def test_a_day_without_genie_answers_has_no_per_answer_cost():
+    import cost_report
+
+    (day,) = cost_report.daily_cost([["2026-12-04", "JOBS", "PREMIUM_JOBS", "1", "0.35"]], [])
+    assert day["per_answer"] is None and day["genie_answers"] == 0 and day["list_dollars"] == 0.35
+
+
+def test_retention_task_deletes_old_traces_too():
+    counts = iter([["10"], ["7"]])
+    executed, deleted = [], []
+
+    def delete_traces(cutoff, n):
+        deleted.append(cutoff)
+        return 4
+
+    rows = om.run_task(
+        "retention", executed.append, lambda s: [next(counts)], None, "workspace", "", TODAY,
+        delete_traces=delete_traces,
+    )  # fmt: skip
+    assert rows == (10, 7, "3 events older than 90 days deleted, 4 traces")
+    assert deleted == [om.trace_cutoff_millis(TODAY, 90)] and len(executed) == 2
+
+
+def test_retention_task_without_traces_leaves_them_alone():
+    counts = iter([["5"], ["5"]])
+    query = lambda s: [next(counts)]  # noqa: E731
+    rows = om.run_task("retention", lambda s: None, query, None, "workspace", "test_", TODAY)
+    assert rows[2] == "0 events older than 90 days deleted"
+
+
+# ---------------------------------------------------------------- source check (D-039)
+
+OURS = {2015: 1283548, 2023: 1258852, 2024: 1257315}
+
+
+def test_source_matches_when_urban_agrees_and_older_years_are_ignored():
+    assert om.source_differences(OURS, {2010: 1, **OURS}) == []
+
+
+def test_source_reports_a_new_year_a_revision_and_a_missing_year():
+    theirs = {2015: 1283548, 2023: 1258900, 2025: 1250000}
+    assert om.source_differences(OURS, theirs) == [
+        "2023-24 revised at Urban: 1,258,900 students, we have 1,258,852",
+        "2025-26 is new at Urban (1,250,000 students): load it",
+        "2024-25 is no longer at Urban",
+    ]
+    assert om.source_differences({}, theirs) == ["no years in gold.state_year_enrollment"]
+
+
+def test_source_task_runs_on_the_first_or_when_forced():
+    def rows(sql):
+        return [["2024", "1257315"]]
+
+    def urban():
+        return {2024: 1257315}
+
+    not_due = om.run_task("source", None, rows, None, "workspace", "", TODAY, fetch_source=urban)
+    assert not_due[2].startswith("not due")
+    first = date(2027, 1, 1)
+    due = om.run_task("source", None, rows, None, "workspace", "", first, fetch_source=urban)
+    assert due == (1, 1, "1 years match Urban, no new year")
+    with pytest.raises(RuntimeError, match="2025-26 is new"):
+        om.run_task(
+            "source", None, rows, None, "workspace", "", TODAY,
+            fetch_source=lambda: {2024: 1257315, 2025: 1},
+            force=True,
+        )  # fmt: skip
+
+
+# ---------------------------------------------------------------- feedback review (D-039)
+
+import feedback_review as fr  # noqa: E402
+
+
+def test_feedback_candidates_merge_repeats_and_rank_by_count():
+    rows = [
+        ["2026-12-01 10:00", "Which division grew fastest?", "answer", "SELECT 1"],
+        ["2026-12-02 10:00", "How many schools in Fairfax?", None, None],
+        ["2026-12-03 10:00", "which division  grew fastest", "answer", "SELECT 2"],
+        ["2026-12-03 11:00", "   ", "answer", None],
+    ]
+    found = fr.candidates(rows)
+    assert [e["question"] for e in found] == ["Which division grew fastest?", "How many schools in Fairfax?"]
+    assert found[0]["times_rated_down"] == 2 and found[0]["genie_sql"] == "SELECT 2"
+    assert found[0]["last_rated"] == "2026-12-03 10:00"
+    assert found[1]["genie_outcome"] == "shared answer (cached)"
+    assert all(e["split"] == "candidate" and e["gold_sql"] == "" for e in found)

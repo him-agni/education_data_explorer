@@ -1,6 +1,6 @@
 # The ops-maintenance job (D-032): daily housekeeping and monitoring for the running system.
 #
-#   load_events -> retention -> backup -> monitor        check_grants (runs on its own)
+#   load_events -> retention -> backup -> monitor        check_grants, source (each runs on its own)
 #
 #   load_events   app event files (volume ops.app_event_files) into ops.app_events
 #   retention     app events older than 90 days deleted, then VACUUM
@@ -8,6 +8,8 @@
 #   monitor       data-quality rules about the running system (failed answers, withheld answers, rate limits,
 #                 retention, backup age, pipeline health); runs even when an earlier task failed
 #   check_grants  the app's grants match sql/governance/grants.sql exactly
+#   source        on the 1st of each month: Urban's Virginia totals per year match gold, and no new year is out
+#                 (D-039). Other days it only records that it is not due
 # Any failed task sends the failure email. Runs as the pipeline service principal, like the pipeline.
 
 resources:
@@ -39,6 +41,7 @@ resources:
             dependencies:
               - databricks-sdk==0.100.0
               - cryptography==50.0.2  # opens the sealed event files (D-035)
+              - requests==2.34.2  # the monthly Urban source check (D-039)
 
       tasks:
         - task_key: load_events
@@ -107,3 +110,15 @@ resources:
               - "--app=enrollment-explorer"
               - "--catalog={{job.parameters.catalog}}"
               - "--skip-catalog"  # SHOW GRANTS on the catalog needs MANAGE on it; the smoke test checks that level
+
+        - task_key: source
+          max_retries: 1  # one request and one read: safe to repeat; a retry covers a slow API
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/ops_maintenance.py
+            parameters:
+              - "--task=source"
+              - "--run-id={{job.run_id}}"
+              - "--catalog={{job.parameters.catalog}}"
+              - "--schema-prefix={{job.parameters.schema_prefix}}"
+              - "--repo-root=${workspace.file_path}"

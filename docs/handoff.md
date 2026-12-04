@@ -26,7 +26,7 @@ Phases 0 to 9 are done and pushed (2026-12-02). The open items are cleared (D-02
 | Benchmark | `eval/questions.csv`: 51 questions, 32 dev and 19 test | `eval/validate_questions.py --live` |
 | CI | `.github/workflows/ci.yml` (Python 3.12; ruff, sqlfluff, pytest, pip-audit, gitleaks; actions pinned to SHAs), `.github/dependabot.yml` | See the latest commit's checks on GitHub |
 
-The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-037).
+The numbers are in [`metrics.md`](metrics.md) and the reasons are in [`decision_log.md`](decision_log.md) (D-001 to D-039).
 
 ## Restarting the app (do this first if the app link shows "stopped")
 
@@ -146,3 +146,5 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-03 (later) | Batch B (D-035): gold staged and checked before publishing, sealed event files (secret-held private key), per-table app grants and Genie conversation expiry, per-table backup check and independent retention, loading gaps closed, full evaluation artifacts with checksums, and a stricter smoke test with a heartbeat. All live-tested; smoke test PASS on 64 objects. |
 | 2026-12-03 (later) | Batch C (D-036): offline demo mode with answers checked against gold, README screenshots, a video script, the bar-chart fix (it plotted the wrong measure), and a fresh held-out benchmark approved by Himani and asked once: 21 of 24, with all failures on "change between two years" (item 23). |
 | 2026-12-03 (later) | Item 23 (D-037): "change between two years" fixed on a new 12-question dev set (wrong answers 6 to 1 in 24), after two regressions were found and undone along the way. Original dev split unchanged at 27 of 32. |
+| 2026-12-04 | D-038: regression baseline with a checker (replays catch both of 2026-12-03's regressions), targets with current measurements, two postmortems, and a README section on known limits and deliberate choices. |
+| 2026-12-04 (later) | D-038 continued: MLflow tracing per question built and tested, then switched off in the app, because Free Edition apps cannot reach MLflow's trace storage (found with two live questions; Himani chose off and documented); and a list-price cost report ($0.008 per answer). D-039: a monthly Urban source check in `ops-maintenance` (all 10 years match), and a monthly thumbs-down review into gitignored candidates. 409 unit tests. Deployed; smoke test PASS; regression check holds. |

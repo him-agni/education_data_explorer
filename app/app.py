@@ -23,6 +23,7 @@ import demo
 import events
 import guard
 import results
+import tracing
 from genie_client import GenieClient, GenieResult, expire_conversations
 
 st.set_page_config(page_title=config.APP_TITLE, page_icon=":school:", layout="centered")
@@ -152,7 +153,10 @@ def ask_genie(question: str) -> GenieResult | None:
                 genie = demo.DemoGenie(recording())
             else:
                 genie = GenieClient(workspace(), config.GENIE_SPACE_ID, config.GENIE_TIMEOUT_SECONDS)
-            return genie.ask(question, st.session_state.conversation_id)
+            with tracing.span("genie", "TOOL", {"question": question}) as step:
+                result = genie.ask(question, st.session_state.conversation_id)
+                step.set_outputs(tracing.genie_outputs(result))
+            return result
     finally:
         gate.release()
 
@@ -172,6 +176,25 @@ def handle_pending() -> None:
 
 
 def answer(question: str) -> None:
+    """Answer one (already redacted) question inside one trace (D-038)."""
+    state = st.session_state
+    before = len(state.history)
+    inputs = {"question": question, "follow_up": bool(state.conversation_id)}
+    with tracing.span("answer_question", "AGENT", inputs) as root:
+        _answer(question)
+        added = state.history[before:]
+        entry = added[-1] if added else {}
+        root.set_outputs(
+            {
+                "kind": entry.get("kind", "none"),
+                "cached": bool(entry.get("cached")),
+                "row_count": entry.get("row_total"),
+                "error": (entry.get("error") or "")[: tracing.MAX_TEXT],
+            }
+        )
+
+
+def _answer(question: str) -> None:
     """Checks run cheapest first: flood limit, scope, session limit, cache, Genie limits, Genie gate."""
     state = st.session_state
     who, tools = user(), shared()
