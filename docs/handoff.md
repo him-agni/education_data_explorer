@@ -2,7 +2,16 @@
 
 Written for: whoever picks up the next work session, whether Himani or a new Claude session with no memory of earlier ones. Read this first, then [`build_plan.md`](build_plan.md) for the full plan. This file is updated at the end of every work session.
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
+
+## v2 in progress: DMV School Explorer
+
+v1 (Virginia) is finished and tagged `v1.0.0`; everything below this section describes it. **v2 was approved on 2026-12-11** and its plan is [`build_plan_v2.md`](build_plan_v2.md): VA, MD and DC schools 2015-16 to 2024-25, school measures (students per teacher, MEPS and SAIPE poverty), a neighborhood layer (ACS and Zillow) for every ZIP in the three states over two periods (2015-2019 and 2020-2024), findings, a three-state Genie benchmark, and the app renamed with a state/DMV picker and a map.
+
+- **Current phase:** Phase 0 (feasibility and terms), on branch `v2/phase-0`. Nothing built yet.
+- **Waiting on Himani:** the Census API key (free; https://api.census.gov/data/key_signup.html, then click the activation link), and reading Zillow's research data terms in a browser (Zillow blocks automated reads).
+- **Next for Claude:** once the key exists, store it in a Databricks secret scope and a local environment variable (never in git), then run the Phase 0 checks into `docs/feasibility_v2.md`.
+- **Working style for v2:** one branch per phase, merged after Himani's review.
 
 ## Where we are
 
@@ -86,6 +95,8 @@ Also found while clearing item 4: the workspace folder `education-data-explorer/
 
 ## Next
 
+**v2:** see the v2 section at the top of this file. The v1 note below still stands.
+
 Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](evaluation_report.md) are done. Himani asked to **skip the portfolio pieces for now** (LinkedIn or Substack draft, resume bullets, one-page case study, and recording the video; its script was written in D-036, [`demo_video_script.md`](demo_video_script.md)). Pick them up when asked. The evaluation report and metrics hold every number they would need.
 
 ## Facts to carry into later phases
@@ -149,3 +160,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-04 | D-038: regression baseline with a checker (replays catch both of 2026-12-03's regressions), targets with current measurements, two postmortems, and a README section on known limits and deliberate choices. |
 | 2026-12-04 (later) | D-038 continued: MLflow tracing per question built and tested, then switched off in the app, because Free Edition apps cannot reach MLflow's trace storage (found with two live questions; Himani chose off and documented); and a list-price cost report ($0.008 per answer). D-039: a monthly Urban source check in `ops-maintenance` (all 10 years match), and a monthly thumbs-down review into gitignored candidates. 409 unit tests. Deployed; smoke test PASS; regression check holds. Pushed as `8db2a18`; CI green. Open postmortem follow-up (alert when the app is used but no events arrive) left on purpose: it would widen the pipeline principal's access (D-039). Project considered complete; only the skipped portfolio pieces remain. |
 | 2026-12-10 | Full project review before building further. Doc drift fixed: build plan status table (stray row, Phase 7 approval, post-v1.0.0 summary, demo video script), unit test count 390 to 409 in the README, handoff and metrics, the app resource's warehouse description (events go to a volume since D-032), "six gold tables" in two script docstrings, and a misplaced comment in `app/config.py`. No behaviour change. 409 unit tests pass. |
+| 2026-12-11 | v2 plan approved after two changes: housing data for all of VA, MD and DC (not just the 23 DMV jurisdictions, which become a region tag), and the analysis period 2015-16 to 2024-25 split into two non-overlapping periods. Saved as `build_plan_v2.md`; branch `v2/phase-0` opened. Waiting on the Census key. |
