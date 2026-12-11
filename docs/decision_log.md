@@ -480,3 +480,16 @@ The rest of the LLMOps quick wins: noticing when the source moves on, and learni
   - A candidate becomes a benchmark question only after it is rewritten, has hand-written gold SQL, and goes into a **dev** split. Never into a held-out set: it has been seen.
   - 2026-12-04: 8 ratings in 31 days, none down.
 - **Not done:** an alert when the app is used but no events arrive (the open follow-up from the event-loss postmortem). It would need the pipeline principal to read `system.query.history`, a wider grant than it has, so it stays open.
+
+## D-040: v2 Phase 0 results and what they change (2026-12-11)
+v2's plan ([`build_plan_v2.md`](build_plan_v2.md)) was approved on 2026-12-11. Phase 0 checked every source; the evidence is in [`feasibility_v2.md`](feasibility_v2.md).
+- **Zillow approved by Himani**, on Zillow's statement that its research data is "free for public use … proper and clear attribution of all data to Zillow is required". Credit: "Home values: Zillow Home Value Index (ZHVI), Zillow Research." The file is **downloaded by hand**, never by script, because Zillow blocks automated reads.
+- **Census key** in the secret `education-data-explorer/census-api-key`, readable by the pipeline principal through its existing READ on the scope. Never on disk.
+- **Pulls run inside Databricks** for Urban, the Census API, Census files and HRSA (all reachable from serverless; EDGE was too, before it was dropped).
+- **MEPS ends 2022-23**, so the late period has MEPS for 3 of 5 school years. Gold records the years each average covers, and the findings say so. The early period is complete.
+- **EDGE is replaced by tract poverty** (Himani, 2026-12-11). EDGE ended in 2021-22 (2 of the late period's 5 years) and used a different ACS window each year. Instead, each school gets the ACS 5-year poverty rate of its census tract in each period. The tract comes from Urban's NHGIS endpoints (2010 boundaries for the early period, 2020 for the late one), and the Census geocoder covers schools new in 2024-25. Poverty then has three measures with separate roles: MEPS at school level (main), SAIPE for district trends over the whole decade, and tract poverty for the school's neighborhood in both periods. State-defined counts (VA, MD, DC) were considered and left out: their definitions differ between states and over time.
+- **ZIP crosswalk from HRSA** (UDS Mapper shut down in 2024). 99.5% of school ZIPs equal their ZIP area, so the crosswalk is a fallback for about 0.5% of schools.
+- **The 2020 ZIP-area redraw is large** (by land, 463 of 1,442 ZIP areas kept 95% or more). Early-against-late change needs a population-weighted conversion; the options are in `feasibility_v2.md` and are decided in Phase 3.
+- **"Most residents" needs 2020 population,** which the 2020 ZIP-to-county file lacks. States come from the 2020 census API; counties (the DMV tag) from 2020 blocks.
+- **Map:** the app sends no content security policy, so tiles can load. The fallback, if they don't in Phase 6, is outlines from Census boundary files with no tiles.
+- **Genie** allows 50 tables per space; v2 needs about 10.
