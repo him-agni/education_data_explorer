@@ -2,7 +2,7 @@
 
 Written for: whoever picks up the next work session, whether Himani or a new Claude session with no memory of earlier ones. Read this first, then [`build_plan.md`](build_plan.md) for the full plan. This file is updated at the end of every work session.
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-10
 
 ## Where we are
 
@@ -86,7 +86,7 @@ Also found while clearing item 4: the workspace folder `education-data-explorer/
 
 ## Next
 
-Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](evaluation_report.md) are done. Himani asked to **skip the portfolio pieces for now** (demo video shot list, LinkedIn or Substack draft, resume bullets, one-page case study). Pick them up when asked. The evaluation report and metrics hold every number they would need.
+Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](evaluation_report.md) are done. Himani asked to **skip the portfolio pieces for now** (LinkedIn or Substack draft, resume bullets, one-page case study, and recording the video; its script was written in D-036, [`demo_video_script.md`](demo_video_script.md)). Pick them up when asked. The evaluation report and metrics hold every number they would need.
 
 ## Facts to carry into later phases
 
@@ -106,7 +106,7 @@ Phase 10's README ([`README.md`](../README.md)) and [`evaluation_report.md`](eva
 ```bash
 export DATABRICKS_CONFIG_PROFILE=<profile> MSYS_NO_PATHCONV=1
 databricks auth profiles                       # is the profile Valid: YES?
-pytest                                         # expect 390 passed, 17 skipped (Python 3.12)
+pytest                                         # expect 409 passed, 17 skipped (Python 3.12)
 databricks bundle validate && databricks bundle deploy
 databricks bundle run education_pipeline       # full rebuild and checks, about 8 minutes
 python scripts/run_dq.py --layer gold --no-record   # rules for one layer, from a laptop
@@ -148,3 +148,4 @@ python eval/run_eval.py --label check --sections tables,instructions,examples,sa
 | 2026-12-03 (later) | Item 23 (D-037): "change between two years" fixed on a new 12-question dev set (wrong answers 6 to 1 in 24), after two regressions were found and undone along the way. Original dev split unchanged at 27 of 32. |
 | 2026-12-04 | D-038: regression baseline with a checker (replays catch both of 2026-12-03's regressions), targets with current measurements, two postmortems, and a README section on known limits and deliberate choices. |
 | 2026-12-04 (later) | D-038 continued: MLflow tracing per question built and tested, then switched off in the app, because Free Edition apps cannot reach MLflow's trace storage (found with two live questions; Himani chose off and documented); and a list-price cost report ($0.008 per answer). D-039: a monthly Urban source check in `ops-maintenance` (all 10 years match), and a monthly thumbs-down review into gitignored candidates. 409 unit tests. Deployed; smoke test PASS; regression check holds. Pushed as `8db2a18`; CI green. Open postmortem follow-up (alert when the app is used but no events arrive) left on purpose: it would widen the pipeline principal's access (D-039). Project considered complete; only the skipped portfolio pieces remain. |
+| 2026-12-10 | Full project review before building further. Doc drift fixed: build plan status table (stray row, Phase 7 approval, post-v1.0.0 summary, demo video script), unit test count 390 to 409 in the README, handoff and metrics, the app resource's warehouse description (events go to a volume since D-032), "six gold tables" in two script docstrings, and a misplaced comment in `app/config.py`. No behaviour change. 409 unit tests pass. |

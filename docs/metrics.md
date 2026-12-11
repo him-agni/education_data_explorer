@@ -156,7 +156,7 @@ Every number planned for the README or a resume goes here with how it was measur
 
 | Metric | Value | How measured |
 |---|---|---|
-| Unit tests | 390 passing, 17 skipped (D-036, including the offline demo page), on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-02) |
+| Unit tests | 409 passing, 17 skipped (D-039; includes the offline demo page from D-036), on Python 3.12.13 (D-032) (the skipped ones are the warehouse and live-app integration tests) | `pytest` (2026-12-10) |
 | Integration tests | 11 passing against a warehouse | `RUN_WAREHOUSE_TESTS=1 pytest tests/integration` |
 | Coverage | not measured yet | |
 

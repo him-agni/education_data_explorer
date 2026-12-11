@@ -17,7 +17,7 @@ resources:
             space_id: ${var.genie_space_id}
             permission: CAN_RUN
         - name: sql-warehouse
-          description: Warehouse for the data-as-of line and for writing ops.app_events
+          description: Warehouse for the data-as-of line (events go to a volume, not through the warehouse, D-032)
           sql_warehouse:
             id: ${var.warehouse_id}
             permission: CAN_USE

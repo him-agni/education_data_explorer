@@ -102,7 +102,7 @@ You need a Databricks workspace (Free Edition works), the Databricks CLI, and Py
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 390 unit tests, no workspace needed
+pytest                                                   # 409 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 

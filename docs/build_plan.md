@@ -4,7 +4,7 @@ Written for: Himani (project owner and sole builder). Approved and started on 20
 
 This file is the plan. For current status, open items and the next step, see [`docs/handoff.md`](handoff.md). Where the build changed the plan, the change is noted inline as **Update** and points to the decision in [`docs/decision_log.md`](decision_log.md).
 
-## Status (updated 2026-12-02)
+## Status (updated 2026-12-10)
 
 | Phase | Status |
 |---|---|
@@ -15,11 +15,11 @@ This file is the plan. For current status, open items and the next step, see [`d
 | 4. Gold and benchmark | Done 2026-12-02. 6 gold tables. Owner reviewed the benchmark 2026-11-30 (51 questions). All 18 gold SQL queries verified live. |
 | 5. Data quality and orchestration | Done 2026-12-02. 47 rules, `ops.run_log` and `ops.dq_results`, Asset Bundle job with a failure email. Both corrupted-file tests passed. A rebuild from raw gives identical tables. |
 | 6. Genie space | Done 2026-12-02. Space defined in `genie/` and deployed by `scripts/genie_space.py`. |
-| 7. Evaluation | Done 2026-12-02, **waiting for owner review.** Held-out test 17 of 19 (89.5%), dev 28 of 32 (87.5%), baseline 65.6%. 9 of 9 out-of-scope questions declined. Median 14.8 s per answer. |
+| 7. Evaluation | Done 2026-12-02, approved by the owner. Held-out test 17 of 19 (89.5%), dev 28 of 32 (87.5%), baseline 65.6%. 9 of 9 out-of-scope questions declined. Median 14.8 s per answer. |
 | 8. App | Done 2026-12-02. `enrollment-explorer` on Databricks Apps. 39 unit tests, 5 of 5 live headless tests, owner's browser check passed (including phone width and keyboard). Least-privilege grants applied. |
 | 9. Security, CI and deploy | Done 2026-12-02. Grants plus a drift check, CI green on GitHub, smoke test PASS, runbook, rebuild rehearsal (12 min, 24 of 24 tables identical). Tagged `v1.0.0` ([release notes](release_notes.md)). |
-| 10. Docs and portfolio | README and evaluation report done 2026-12-02. Portfolio pieces (demo video script, LinkedIn or Substack draft, resume bullets, case study) skipped for now at Himani's request. |
-| 10 | Not started. |
+| 10. Docs and portfolio | README and evaluation report done 2026-12-02. The demo video script was written in D-036 ([`demo_video_script.md`](demo_video_script.md)); the other portfolio pieces (the recording itself, LinkedIn or Substack draft, resume bullets, case study) are skipped for now at Himani's request. |
+| After v1.0.0 | Done 2026-12-02 to 2026-12-04: open items cleared (D-029, D-030), security review and follow-up (D-031, D-032), race by grade as a seventh gold table (D-033), outside review batches A to C with a fresh held-out benchmark of 21 of 24 (D-034 to D-036), the "change between two years" fix (D-037), and LLMOps additions: regression baseline, targets, postmortems, cost report, monthly source check and feedback review (D-038, D-039). Details in the [handoff](handoff.md). |
 
 Pace: Phases 0-4 took about 3 working days against the 4 weeks the plan allowed, so the build is ahead of the timeline below.
 

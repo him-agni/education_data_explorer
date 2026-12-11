@@ -45,15 +45,14 @@ GENIE_TABLES = [
     "gold.school_openings_closings",
 ]
 ALLOWED_TABLES = {f"{CATALOG}.{name}".lower() for name in GENIE_TABLES}
+# Rows held per answer in the session; the table shows 25, charts at most a few hundred.
 MAX_ROWS_KEPT = 1000
 GENIE_CONVERSATION_DAYS = int(
     os.environ.get("GENIE_CONVERSATION_DAYS", "90")
 )  # same as the event log (D-035)
 # MLflow experiment for one trace per question (app/tracing.py, D-038). Empty switches tracing off.
 TRACE_EXPERIMENT = os.environ.get("TRACE_EXPERIMENT", "")
-HOUSEKEEPING_EVERY_SECONDS = (
-    12 * 3600
-)  # rows held per answer in the session; the table shows 25, charts at most a few hundred
+HOUSEKEEPING_EVERY_SECONDS = 12 * 3600  # how often the app expires its old Genie conversations (D-035)
 
 SUBMISSION_LIMITS = {"user": [(SUBMISSIONS_PER_USER_PER_MINUTE, 60)]}
 GENIE_LIMITS = {

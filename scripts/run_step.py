@@ -1,8 +1,10 @@
-"""Build one pipeline layer (bronze, silver or gold) from the repo's SQL files and log it in ops.run_log.
+"""Build one pipeline layer (bronze, silver or gold), or publish gold, and log it in ops.run_log.
 
-    bronze  COPY INTO from the raw files in the Volume, then column comments from Urban's codebook
-    silver  full rebuild of the cleaned tables and the quarantine
-    gold    full rebuild of the six gold tables, their comments and keys
+    bronze   COPY INTO from the raw files in the Volume, then column comments from Urban's codebook
+    silver   full rebuild of the cleaned tables and the quarantine
+    gold     full rebuild of the seven gold tables and dataset_info, their comments and keys, in the staging
+             schema gold_next (D-035)
+    publish  copy the checked gold_next into gold, the tables the app and Genie read (after check_gold)
 
 Every step writes one row to ops.run_log with rows in, rows quarantined and rows out, also when it fails.
 Exit code 1 on failure, so the job stops.
