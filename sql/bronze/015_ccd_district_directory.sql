@@ -1,6 +1,7 @@
 -- Bronze: CCD school-district (agency) directory, raw as delivered by the Urban Institute.
 -- Every source field is kept as a string (primitivesAsString). Nothing is cleaned, renamed or filtered.
--- agency_type tells a regular school division (1) from regional, specialized or state-operated agencies.
+-- agency_type tells a regular school district (1) or a charter district (7) from regional, specialized or
+-- state-operated agencies.
 -- Lineage: _source_file (the file each row came from) and _ingested_at (load time).
 -- Append only. COPY INTO remembers which files it has loaded, so re-running adds zero rows.
 -- Run: python scripts/run_step.py --step bronze (or run_sql.py sql/bronze/015_ccd_district_directory.sql --set raw_root=... --set pulled_on=...)

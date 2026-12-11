@@ -142,6 +142,11 @@ QUARANTINE_FAIL_PCT = 1.0
 MISSING_TOTAL_WARN_PCT = 1.0
 MISSING_TOTAL_FAIL_PCT = 5.0
 
+# School-years whose race groups do not add up to the total. 8 are known (D-041): DC 2019-20, at the
+# all-grades level only, where Urban's race groups exceed the total by 1 or 2 students (9 in all; the grades
+# match). They are a source quirk and left as delivered. A new mismatch fails.
+KNOWN_RACE_SUM_MISMATCHES = 8
+
 
 def silver_rules(prefix: str) -> list[Rule]:
     q = lambda name: qualify(name, prefix)  # noqa: E731
@@ -212,11 +217,13 @@ def silver_rules(prefix: str) -> list[Rule]:
             "silver.grades_sum_to_total",
             "silver",
             q("silver.enrollment"),
-            "Individual grades add up to the all-grades total, statewide (years that differ)",
+            "Grades other than adult education add up to the total, per state (state-years that differ)",
             f"""SELECT COUNT(*) FROM
-                (SELECT year, SUM(enrollment) AS s FROM {q("silver.enrollment")} GROUP BY year) AS g
-                FULL JOIN (SELECT year, SUM(total_enrollment) AS s FROM {q("silver.enrollment_total")}
-                           GROUP BY year) AS t ON g.year = t.year
+                (SELECT state_fips, year, SUM(enrollment) AS s FROM {q("silver.enrollment")}
+                 WHERE grade_code <> 14 GROUP BY state_fips, year) AS g
+                FULL JOIN (SELECT state_fips, year, SUM(total_enrollment) AS s
+                           FROM {q("silver.enrollment_total")} GROUP BY state_fips, year) AS t
+                  ON g.state_fips = t.state_fips AND g.year = t.year
                 WHERE NOT (g.s <=> t.s)""",
         )
     )
@@ -225,12 +232,24 @@ def silver_rules(prefix: str) -> list[Rule]:
             "silver.races_sum_to_total",
             "silver",
             q("silver.enrollment_race"),
-            "Race groups add up to the race total, school by school and grade by grade (rows that differ)",
+            "Race groups add up to the total, school by school and grade by grade (rows that differ). "
+            "All grades: "
+            "the school total without adult education, which DC's race breakdown leaves out "
+            f"(D-041; fail above {KNOWN_RACE_SUM_MISMATCHES} known)",
             f"""WITH r AS (SELECT ncessch, year, grade_code, SUM(enrollment) AS s
-                           FROM {q("silver.enrollment_race")} GROUP BY ncessch, year, grade_code)
-                SELECT COUNT(*) FROM {q("silver.enrollment_race_total")} AS t
+                           FROM {q("silver.enrollment_race")} GROUP BY ncessch, year, grade_code),
+                expected AS (
+                  SELECT ncessch, year, grade_code, total_enrollment
+                  FROM {q("silver.enrollment_race_total")} WHERE grade_code <> 99
+                  UNION ALL
+                  SELECT t.ncessch, t.year, 99, t.total_enrollment
+                  FROM {q("silver.enrollment_total")} AS t
+                  JOIN {q("silver.enrollment_race_total")} AS rt
+                    ON rt.ncessch = t.ncessch AND rt.year = t.year AND rt.grade_code = 99)
+                SELECT COUNT(*) FROM expected AS t
                 LEFT JOIN r ON r.ncessch = t.ncessch AND r.year = t.year AND r.grade_code = t.grade_code
                 WHERE NOT (r.s <=> t.total_enrollment)""",
+            fail_above=KNOWN_RACE_SUM_MISMATCHES,
         )
     )
     rules.append(
@@ -238,11 +257,12 @@ def silver_rules(prefix: str) -> list[Rule]:
             "silver.race_total_matches_grade_total",
             "silver",
             q("silver.enrollment_race_total"),
-            "Race-endpoint total equals grade-endpoint total, school by school (school-years that differ)",
+            "Race-endpoint total equals Urban's grade-endpoint total, school by school "
+            "(school-years that differ)",
             f"""SELECT COUNT(*)
                 FROM (SELECT * FROM {q("silver.enrollment_race_total")} WHERE grade_code = 99) AS r
                 FULL JOIN {q("silver.enrollment_total")} AS t ON r.ncessch = t.ncessch AND r.year = t.year
-                WHERE NOT (r.total_enrollment <=> t.total_enrollment)""",
+                WHERE NOT (r.total_enrollment <=> t.reported_total_enrollment)""",
         )
     )
     rules.append(
@@ -282,21 +302,34 @@ def silver_rules(prefix: str) -> list[Rule]:
 STATE_CHANGE_WARN_PCT = 5.0
 STATE_CHANGE_FAIL_PCT = 10.0
 
-# Division-years with a 15% or larger one-year swing. 11 are known and explained as source issues (D-015,
-# data dictionary). A new one is worth a look but is not an error, so this rule only warns.
+# Regular district-years with a 15% or larger one-year swing. 11 are known and explained as source issues
+# (D-015, data dictionary), all in Virginia; Maryland has none. A new one is worth a look but is not an
+# error, so this rule only warns. DC's charter districts are left out: they are small and open, grow and
+# close often (105 swings in 2015-2024), so they would drown the signal (D-041).
 KNOWN_LARGE_SWINGS = 11
 
 
 # Race by grade matched exactly in silver on the first load (0 of 106,548 school-grades differ, D-033), so the
-# gold sums must match exactly too.
-GRADE_RACE_MISMATCH_FAIL = 0.0
+# gold sums must match exactly too, apart from known DC source quirks (D-041), which stay as delivered:
+#   - DC 2019-20: 9 students in the race data have "grade not specified" (999) and no grade row, so race rows
+#     exceed the total in 3 district-years (DCPS by 7, Paul PCS and Stokes PCS by 1). Same quirk as
+#     KNOWN_RACE_SUM_MISMATCHES in silver.
+#   - The Next Step PCS 2015-16: its total is "not applicable", so 4 all-grades race groups are empty while
+#     the same groups by grade are 0.
+# A new mismatch fails.
+KNOWN_DC_2019_RACE_DISTRICT_YEARS = 3
+GRADE_RACE_MISMATCH_FAIL = float(KNOWN_DC_2019_RACE_DISTRICT_YEARS)
 GRADE_RACE_MISMATCH_WARN = None
-RACE_TOTAL_MISMATCH_FAIL = 0.0
+RACE_TOTAL_MISMATCH_FAIL = 4.0
 RACE_TOTAL_MISMATCH_WARN = None
 
 
-def gold_rules(prefix: str, years: list[int], gold_schema: str = "gold") -> list[Rule]:
-    """Gold rules. gold_schema="gold_next" checks the staged build before it is published (D-035)."""
+def gold_rules(
+    prefix: str, years: list[int], gold_schema: str = "gold", states: list[int] | None = None
+) -> list[Rule]:
+    """Gold rules. gold_schema="gold_next" checks the staged build before it is published (D-035). states are
+    the state FIPS codes every year must be present for (default: Virginia only, as in v1)."""
+    states = states or [51]
     q = lambda name: qualify(re.sub(r"^gold\b", gold_schema, name), prefix)  # noqa: E731
     rules = []
 
@@ -329,34 +362,36 @@ def gold_rules(prefix: str, years: list[int], gold_schema: str = "gold") -> list
             )
         )
 
-    division = q("gold.division_year_enrollment")
-    for label, table in [("grade", "gold.division_year_grade"), ("race", "gold.division_year_demographics")]:
+    district = q("gold.district_year_enrollment")
+    for label, table in [("grade", "gold.district_year_grade"), ("race", "gold.district_year_demographics")]:
         rules.append(
             count_rule(
-                f"gold.{label}_rows_sum_to_division",
+                f"gold.{label}_rows_sum_to_district",
                 "gold",
                 q(table),
-                f"{label.capitalize()} rows add up to the division total (division-years that differ)",
+                f"{label.capitalize()} rows add up to the district total (district-years that differ)",
                 f"""WITH parts AS (SELECT leaid, school_year, SUM(enrollment) AS total FROM {q(table)}
                                    GROUP BY leaid, school_year)
-                    SELECT COUNT(*) FROM {division} AS d
+                    SELECT COUNT(*) FROM {district} AS d
                     LEFT JOIN parts AS p ON p.leaid = d.leaid AND p.school_year = d.school_year
                     WHERE NOT (p.total <=> d.total_enrollment)""",
+                # race: the known DC 2019-20 quirk (KNOWN_DC_2019_RACE_DISTRICT_YEARS); grades match exactly
+                fail_above=float(KNOWN_DC_2019_RACE_DISTRICT_YEARS) if label == "race" else 0.0,
             )
         )
 
     # Race by grade (D-033) against the two tables it splits: each grade's race rows against the grade total,
     # and each race group over all grades against its all-grades count. Limits set from the first load.
-    grade_race = q("gold.division_year_grade_demographics")
+    grade_race = q("gold.district_year_grade_demographics")
     rules.append(
         count_rule(
             "gold.grade_race_rows_sum_to_grade",
             "gold",
             grade_race,
-            "Race rows of one grade add up to that grade's enrollment (division-year-grades that differ)",
+            "Race rows of one grade add up to that grade's enrollment (district-year-grades that differ)",
             f"""WITH parts AS (SELECT leaid, school_year, grade_code, SUM(enrollment) AS total
                                FROM {grade_race} GROUP BY leaid, school_year, grade_code)
-                SELECT COUNT(*) FROM {q("gold.division_year_grade")} AS g
+                SELECT COUNT(*) FROM {q("gold.district_year_grade")} AS g
                 FULL OUTER JOIN parts AS p
                   ON p.leaid = g.leaid AND p.school_year = g.school_year AND p.grade_code = g.grade_code
                 WHERE NOT (p.total <=> g.enrollment)""",
@@ -369,10 +404,10 @@ def gold_rules(prefix: str, years: list[int], gold_schema: str = "gold") -> list
             "gold.grade_race_rows_sum_to_race_total",
             "gold",
             grade_race,
-            "A race group summed over grades equals its all-grades count (division-year-races that differ)",
+            "A race group summed over grades equals its all-grades count (district-year-races that differ)",
             f"""WITH parts AS (SELECT leaid, school_year, race_code, SUM(enrollment) AS total
                                FROM {grade_race} GROUP BY leaid, school_year, race_code)
-                SELECT COUNT(*) FROM {q("gold.division_year_demographics")} AS d
+                SELECT COUNT(*) FROM {q("gold.district_year_demographics")} AS d
                 FULL OUTER JOIN parts AS p
                   ON p.leaid = d.leaid AND p.school_year = d.school_year AND p.race_code = d.race_code
                 WHERE NOT (p.total <=> d.enrollment)""",
@@ -385,51 +420,59 @@ def gold_rules(prefix: str, years: list[int], gold_schema: str = "gold") -> list
 
     def gap_measure(query: Query):
         rows = [
-            (int(y), int(s), int(d))
-            for y, s, d in query(
-                f"SELECT s.school_year, s.total_enrollment, SUM(d.total_enrollment) FROM {state} AS s "
-                f"JOIN {division} AS d ON d.school_year = s.school_year "
-                "GROUP BY s.school_year, s.total_enrollment ORDER BY 1"
+            (int(f), int(y), int(s), int(d))
+            for f, y, s, d in query(
+                "SELECT s.state_fips, s.school_year, s.total_enrollment, SUM(d.total_enrollment) "
+                f"FROM {state} AS s JOIN {district} AS d "
+                "ON d.state_fips = s.state_fips AND d.school_year = s.school_year "
+                "GROUP BY s.state_fips, s.school_year, s.total_enrollment ORDER BY 1, 2"
             )
         ]
         problems = check_gold.gap_problems(rows)
-        largest = max((check_gold.percent_gap(s, d) for _, s, d in rows), default=0.0)
-        detail = "; ".join(problems) if problems else f"{len(rows)} years, largest gap {largest:.3f}%"
+        largest = {}
+        for f, _, s, d in rows:
+            largest[f] = max(largest.get(f, 0.0), check_gold.percent_gap(s, d))
+        summary = ", ".join(f"{f}: {g:.3f}%" for f, g in sorted(largest.items()))
+        detail = (
+            "; ".join(problems) if problems else f"{len(rows)} state-years, largest gap per state {summary}"
+        )
         return float(len(problems)), detail
 
     rules.append(
         Rule(
-            "gold.division_vs_state_gap",
+            "gold.district_vs_state_gap",
             "gold",
-            division,
-            f"Division totals within {check_gold.MAX_DIVISION_GAP_PCT}% of the state total (years outside)",
+            district,
+            "Each state's district total is within its limit of the state total (state-years outside)",
             gap_measure,
         )
     )
     rules.append(
         count_rule(
-            "gold.one_name_per_division",
+            "gold.one_name_per_district",
             "gold",
-            division,
-            "One division name per division ID (IDs with more than one)",
-            f"SELECT COUNT(*) FROM (SELECT leaid FROM {division} GROUP BY leaid "
-            "HAVING COUNT(DISTINCT division_name) > 1)",
+            district,
+            "One district name per district ID (IDs with more than one)",
+            f"SELECT COUNT(*) FROM (SELECT leaid FROM {district} GROUP BY leaid "
+            "HAVING COUNT(DISTINCT district_name) > 1)",
         )
     )
 
     def years_measure(query: Query):
-        present = {int(row[0]) for row in query(f"SELECT DISTINCT school_year FROM {state}")}
-        missing = [y for y in years if y not in present]
+        present = {
+            (int(f), int(y)) for f, y in query(f"SELECT DISTINCT state_fips, school_year FROM {state}")
+        }
+        missing = [f"{f} {y}" for f in states for y in years if (f, y) not in present]
         if missing:
-            return float(len(missing)), "missing: " + ", ".join(map(str, missing))
-        return 0.0, f"all {len(years)} years present ({min(years)}-{max(years)})"
+            return float(len(missing)), "missing: " + ", ".join(missing)
+        return 0.0, f"all {len(years)} years present for {len(states)} states ({min(years)}-{max(years)})"
 
     rules.append(
         Rule(
             "gold.years_present",
             "gold",
             state,
-            "Every requested year has a statewide total (years missing)",
+            "Every requested state and year has a statewide total (state-years missing)",
             years_measure,
         )
     )
@@ -446,11 +489,12 @@ def gold_rules(prefix: str, years: list[int], gold_schema: str = "gold") -> list
     )
     rules.append(
         count_rule(
-            "gold.division_large_swings",
+            "gold.district_large_swings",
             "gold",
-            division,
-            f"Division-years with a 15% or larger one-year swing (warn above {KNOWN_LARGE_SWINGS} known)",
-            f"SELECT COUNT(*) FROM {division} WHERE large_swing_flag",
+            district,
+            "Regular district-years with a 15% or larger one-year swing "
+            f"(warn above {KNOWN_LARGE_SWINGS} known)",
+            f"SELECT COUNT(*) FROM {district} WHERE large_swing_flag AND district_type = 'Regular'",
             fail_above=None,
             warn_above=KNOWN_LARGE_SWINGS,
         )
@@ -572,6 +616,7 @@ def build_rules(
     manifest: dict | None = None,
     years: list[int] | None = None,
     gold_schema: str = "gold",
+    states: list[int] | None = None,
 ):
     if layer == "monitor":
         return monitor_rules(prefix)
@@ -584,5 +629,5 @@ def build_rules(
     if layer == "gold":
         if not years:
             raise ValueError("gold rules need the list of years")
-        return gold_rules(prefix, years, gold_schema)
+        return gold_rules(prefix, years, gold_schema, states)
     raise ValueError(f"unknown layer: {layer}")

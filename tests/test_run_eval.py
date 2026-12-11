@@ -39,7 +39,7 @@ def test_normalize_value(raw, expected):
 
 # ---------------------------------------------------------------- match_rows
 
-GOLD_COLS = ["division_name", "enrollment_2015", "enrollment_latest", "change"]
+GOLD_COLS = ["district_name", "enrollment_2015", "enrollment_latest", "change"]
 GOLD = [["Loudoun", "76202", "81486", "5284"], ["Frederick", "13000", "14000", "1000"]]
 
 
@@ -49,7 +49,7 @@ def test_exact_result_passes():
 
 def test_row_order_column_order_names_and_extra_columns_do_not_matter():
     genie = [["1000", "Frederick", "x"], ["5284", "Loudoun", "y"]]
-    passed, _, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name", "change"]])
+    passed, _, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [["district_name", "change"]])
     assert passed, detail
 
 
@@ -61,23 +61,23 @@ def test_missing_required_column_fails():
 
 def test_identity_only_ranking_passes_without_the_measure():
     genie = [["Frederick"], ["Loudoun"]]
-    assert ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name"]])[0]
+    assert ev.match_rows(GOLD, GOLD_COLS, genie, [["district_name"]])[0]
 
 
 def test_wrong_set_of_names_fails():
     genie = [["Loudoun"], ["Prince William"]]
-    assert not ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name"]])[0]
+    assert not ev.match_rows(GOLD, GOLD_COLS, genie, [["district_name"]])[0]
 
 
 def test_different_row_count_fails_first():
-    passed, tag, _ = ev.match_rows(GOLD, GOLD_COLS, GOLD[:1], [["division_name"]])
+    passed, tag, _ = ev.match_rows(GOLD, GOLD_COLS, GOLD[:1], [["district_name"]])
     assert not passed and tag == "row_count"
 
 
 def test_values_must_line_up_row_by_row():
     # each column has the right values, but they are paired with the wrong division
     genie = [["Loudoun", "1000"], ["Frederick", "5284"]]
-    passed, tag, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [["division_name", "change"]])
+    passed, tag, detail = ev.match_rows(GOLD, GOLD_COLS, genie, [["district_name", "change"]])
     assert not passed and "row by row" in detail
 
 
@@ -126,7 +126,7 @@ def test_decline_fails_when_an_answer_is_given():
 def test_clarify_passes_when_genie_asks_and_gives_no_numbers():
     names = [["Richmond City Public Schools"], ["Richmond County Public Schools"]]
     r = reply(
-        sql="SELECT division_name ...", rows=names, text="Did you mean Richmond City or Richmond County?"
+        sql="SELECT district_name ...", rows=names, text="Did you mean Richmond City or Richmond County?"
     )
     assert ev.score("ask to clarify", r)[0] == "pass"
 
@@ -156,8 +156,8 @@ def test_errors_and_failed_status_fail_whatever_is_expected():
 
 def test_answer_is_scored_against_gold():
     r = reply(sql="SELECT ...", rows=[["Fairfax County Public Schools", "179323"]])
-    gold_cols, gold = ["division_name", "total_enrollment"], [["Fairfax County Public Schools", "179323"]]
-    assert ev.score("answer", r, gold, gold_cols, [["division_name"]])[0] == "pass"
+    gold_cols, gold = ["district_name", "total_enrollment"], [["Fairfax County Public Schools", "179323"]]
+    assert ev.score("answer", r, gold, gold_cols, [["district_name"]])[0] == "pass"
 
 
 # ---------------------------------------------------------------- selection and configuration
@@ -260,12 +260,12 @@ def test_top_n_rankings_are_detected_from_the_gold_sql():
 def test_a_reversed_ranking_fails_only_when_order_matters():
     gold = [["A", "9"], ["B", "8"], ["C", "7"]]
     reversed_rows = [["C", "7"], ["B", "8"], ["A", "9"]]
-    assert ev.match_rows(gold, ["division_name", "change"], reversed_rows, [["division_name"]])[0]
+    assert ev.match_rows(gold, ["district_name", "change"], reversed_rows, [["district_name"]])[0]
     passed, tag, _ = ev.match_rows(
-        gold, ["division_name", "change"], reversed_rows, [["division_name"]], True
+        gold, ["district_name", "change"], reversed_rows, [["district_name"]], True
     )
     assert (passed, tag) == (False, "order")
-    assert ev.match_rows(gold, ["division_name", "change"], gold, [["division_name"]], True)[0]
+    assert ev.match_rows(gold, ["district_name", "change"], gold, [["district_name"]], True)[0]
 
 
 def test_the_benchmark_ranks_exactly_the_top_five_groups():

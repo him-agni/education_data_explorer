@@ -6,7 +6,7 @@
 -- Not part of the Genie space: it describes the data, it is not data to ask about.
 
 CREATE OR REPLACE TABLE gold.dataset_info (
-  state_name STRING COMMENT 'State the data covers',
+  states STRING COMMENT 'States the data covers, comma-separated, for example District of Columbia, Maryland, Virginia',
   first_school_year INT COMMENT 'Earliest school year in the data (beginning year: 2015 means 2015-16)',
   first_school_year_label STRING COMMENT 'Earliest school year as text, for example 2015-16',
   latest_school_year INT COMMENT 'Most recent school year in the data (beginning year)',
@@ -19,7 +19,7 @@ COMMENT 'One row describing the coverage and freshness of the gold data. Used fo
 
 INSERT INTO gold.dataset_info
 SELECT
-  MAX(state_name),
+  array_join(array_sort(collect_set(state_name)), ', '),
   MIN(school_year),
   MIN_BY(school_year_label, school_year),
   MAX(school_year),

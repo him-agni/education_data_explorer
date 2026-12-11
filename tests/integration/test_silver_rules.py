@@ -115,6 +115,14 @@ def built(warehouse):
             e(grade="7", enr=None),  # null -> status missing
             e(grade="99", enr="500"),  # the total row -> enrollment_total
             e(n="10000000001", leaid="100001", fips="1"),  # 11-digit ID: left-padded to 12, state 1 kept
+            # A DC-style school with adult education (D-041): its total is the grades without adult education
+            e(n="110000000001", leaid="1100001", fips="11", grade="9", enr="20"),
+            e(n="110000000001", leaid="1100001", fips="11", grade="14", enr="30"),  # adult education
+            e(n="110000000001", leaid="1100001", fips="11", grade="15", enr="5"),  # ungraded: counted
+            e(
+                n="110000000001", leaid="1100001", fips="11", grade="99", enr="55"
+            ),  # Urban's total includes adults
+            e(n="510000000003", grade="99", enr="40"),  # no grade detail: Urban's total is kept
         ]
         bad = [
             e(n=None),  # missing_key
@@ -180,8 +188,11 @@ def built(warehouse):
             [
                 ("5100001", "2015", "51", "3", "f1", T_NEW),  # supervisory union in 2015
                 ("5100001", "2016", "51", "3", "f1", T_NEW),
-                ("5100001", "2017", "51", "1", "f1", T_NEW),  # regular division from 2017
-                ("5100002", "2017", "51", "4", "f1", T_NEW),  # regional agency, never a division
+                ("5100001", "2017", "51", "1", "f1", T_NEW),  # regular district from 2017
+                ("5100002", "2017", "51", "4", "f1", T_NEW),  # regional agency, never a district
+                ("1100001", "2015", "11", "1", "f1", T_NEW),  # DC charter listed as regular before opening
+                ("1100001", "2016", "11", "7", "f1", T_NEW),  # ... and as a charter district since (D-041)
+                ("1100002", "2016", "11", "5", "f1", T_NEW),  # state-operated program, never a district
                 ("2400001", "2017", "51", "1", "f1", T_NEW),  # state_mismatch
             ],
         )
@@ -226,7 +237,7 @@ def test_enrollment_balance_bronze_equals_silver_plus_quarantine(built):
     silver = int(rows(built, "SELECT COUNT(*) FROM test_silver.enrollment")[0][0])
     total = int(rows(built, "SELECT COUNT(*) FROM test_silver.enrollment_total")[0][0])
     quarantined = sum(v for (t, _), v in quarantine_counts(built).items() if t == "ccd_enrollment")
-    assert bronze == silver + total + quarantined == 17
+    assert bronze == silver + total + quarantined == 22
 
 
 def test_latest_ingested_duplicate_wins(built):
@@ -252,9 +263,13 @@ def test_special_values_become_null_with_a_status(built):
 
 def test_total_row_is_kept_apart_from_the_grades(built):
     total = rows(
-        built, "SELECT total_enrollment FROM test_silver.enrollment_total WHERE ncessch='510000000001'"
+        built,
+        "SELECT total_enrollment, total_source, reported_total_enrollment FROM test_silver.enrollment_total "
+        "WHERE ncessch='510000000001'",
     )
-    assert total == [["500"]]
+    # the school has grade detail, so its total is the sum of its grades (only grade 3 = 10 is reported);
+    # Urban's own total row (500) is kept beside it (D-041)
+    assert total == [["10", "grades", "500"]]
     grade_99 = rows(built, "SELECT COUNT(*) FROM test_silver.enrollment WHERE grade_code = 99")
     assert grade_99 == [["0"]]
 
@@ -276,15 +291,19 @@ def test_directory_decodes_and_quarantines(built):
     assert result == [["Primary", "Open", "true", None, "Virginia"]]
 
 
-def test_division_flag_uses_any_year_not_each_year(built):
+def test_district_flag_uses_any_year_not_each_year(built):
     result = rows(
-        built, "SELECT leaid, year, is_school_division FROM test_silver.district_year ORDER BY 1, 2"
+        built,
+        "SELECT leaid, year, is_school_district, district_type FROM test_silver.district_year ORDER BY 1, 2",
     )
     assert result == [
-        ["5100001", "2015", "true"],  # was a supervisory union in 2015, still a division
-        ["5100001", "2016", "true"],
-        ["5100001", "2017", "true"],
-        ["5100002", "2017", "false"],
+        ["1100001", "2015", "true", "Charter"],  # type from the latest year, not the pre-opening year
+        ["1100001", "2016", "true", "Charter"],
+        ["1100002", "2016", "false", None],
+        ["5100001", "2015", "true", "Regular"],  # was a supervisory union in 2015, still a district
+        ["5100001", "2016", "true", "Regular"],
+        ["5100001", "2017", "true", "Regular"],
+        ["5100002", "2017", "false", None],
     ]
     assert quarantine_counts(built)[("ccd_district_directory", "state_mismatch")] == 1
 
@@ -334,3 +353,16 @@ def test_an_oversized_id_is_quarantined_not_truncated(built):
         built, "SELECT COUNT(*) FROM test_silver.enrollment WHERE ncessch = '510000000001' AND grade_code = 3"
     )
     assert truncated == [["1"]]  # only the real E1 row, not a truncated copy
+
+
+def test_total_leaves_out_adult_education(built):
+    result = rows(
+        built,
+        "SELECT ncessch, total_enrollment, enrollment_status, total_source, adult_education_enrollment, "
+        "reported_total_enrollment FROM test_silver.enrollment_total "
+        "WHERE ncessch IN ('110000000001', '510000000003') ORDER BY 1",
+    )
+    assert result == [
+        ["110000000001", "25", "reported", "grades", "30", "55"],  # grade 9 + ungraded, not the 30 adults
+        ["510000000003", "40", "reported", "reported_total", None, "40"],  # no grade rows: Urban's total
+    ]

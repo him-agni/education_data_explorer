@@ -2,24 +2,24 @@
   "_about": "Which gold-SQL columns a Genie result must contain to count as correct. Key: benchmark group or question ID (a question ID wins). Value: a list of alternative column sets; matching any one set is enough. Groups not listed must return every gold column. Other gold columns (start and end values, labels) are context and may be left out. Ranking and 'which' questions are answered by the names: the right set of names can only come from the right measure. See D-024.",
   "g02": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g03": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g04": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g07": [
     [
       "school_year",
       "race",
-      "pct_of_division_enrollment"
+      "pct_of_district_enrollment"
     ],
     [
       "school_year",
@@ -40,7 +40,7 @@
   ],
   "g11": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g12": [
@@ -58,12 +58,12 @@
   ],
   "g14": [
     [
-      "pct_of_division_students"
+      "pct_of_district_students"
     ]
   ],
   "g15": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g16": [
@@ -73,12 +73,12 @@
   ],
   "g18": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g19": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g22": [
@@ -93,7 +93,7 @@
   ],
   "g25": [
     [
-      "division_name"
+      "district_name"
     ]
   ],
   "g40": [

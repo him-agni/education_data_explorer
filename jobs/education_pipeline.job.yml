@@ -167,6 +167,7 @@ resources:
               - "--run-id={{job.run_id}}"
               - "--catalog={{job.parameters.catalog}}"
               - "--years={{job.parameters.years}}"
+              - "--states={{job.parameters.states}}"
               - "--schema-prefix={{job.parameters.schema_prefix}}"
               - "--repo-root=${workspace.file_path}"
 

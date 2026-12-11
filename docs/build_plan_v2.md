@@ -9,7 +9,7 @@ This file is the v2 plan. The v1 plan stays in [`build_plan.md`](build_plan.md).
 | Phase | Status |
 |---|---|
 | 0. Feasibility and terms | Done 2026-12-11, approved by Himani. Gate met. Results in [`feasibility_v2.md`](feasibility_v2.md), decisions in D-040. |
-| 1. Three states | Not started |
+| 1. Three states | Done 2026-12-11, approved by Himani. All rules pass (bronze 5, silver 25, gold 23), benchmark answers identical, outside checks done (D-041). |
 | 2. School measures | Not started |
 | 3. Neighborhood layer | Not started |
 | 4. Correlations and findings | Not started |
@@ -99,13 +99,14 @@ The week counts are estimates at 10-12 hours a week; v1 finished well ahead of i
 
 ### Phase 1: Three states through the existing pipeline (weeks 2-3), branch `v2/phase-1-states`
 
+- **Update (D-041): built into separate `v2_` schemas** (`v2_bronze`, `v2_silver`, `v2_gold_next`, `v2_gold`, `v2_ops`, raw files in the volume `v2_bronze.raw`), run from the laptop with `--schema-prefix v2_`, so the live v1 app, Genie space and deployed job are untouched until the Phase 6 switch-over. The bundle is not redeployed from v2 branches before then.
 - **Pull** VA, MD and DC (`states=51,24,11`).
 - **Remove the Virginia-specific parts:**
-  - Change the district rule to regular districts plus charter districts, with a type.
-  - Take the district type from the district directory instead of from name patterns.
+  - Change the district rule to regular districts plus charter districts, with a type. **Update (D-041):** the type comes from each district's latest year as regular or charter, because DC listed four new charter schools as regular districts in the year before they opened.
+  - Take the district type from the district directory instead of from name patterns. **Update (D-041):** the County/City/Town column read from names stays, renamed `jurisdiction_type` (empty for charters); `district_type` is Regular or Charter.
   - Remove text such as "Virginia has 132".
   - Rename "division" to "district" across gold, Genie and the gold SQL in the Virginia benchmark (a mechanical change, logged).
-- **Data quality rules:** set limits for each state from the real data, and add a coverage rule for each state.
+- **Data quality rules:** set limits for each state from the real data, and add a coverage rule for each state. **Update (D-041):** the district-to-state gap has a limit per state (Maryland's SEED School and DC's state-run programs sit outside districts), and gold checks every state-year.
 - **Outside check:** compare statewide totals with Maryland's and DC's own published enrollment counts, as was done with VDOE for Virginia.
 
 ### Phase 2: School measures (weeks 3-4)

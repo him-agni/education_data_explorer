@@ -63,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--manifest", default="manifests/urban_manifest.json", help="pull manifest (bronze)")
     parser.add_argument("--years", default="2015-2024", help="years expected in gold, e.g. 2015-2024")
+    parser.add_argument("--states", default="51", help="state FIPS codes expected in gold, e.g. 51,24,11")
     parser.add_argument(
         "--gold-schema",
         type=run_sql.identifier,
@@ -85,7 +86,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.layer == "bronze":
         manifest = json.loads(pathlib.Path(args.manifest).read_text(encoding="utf-8"))
     rules = dq.build_rules(
-        args.layer, args.schema_prefix, manifest, pull_urban.parse_years(args.years), args.gold_schema
+        args.layer,
+        args.schema_prefix,
+        manifest,
+        pull_urban.parse_years(args.years),
+        args.gold_schema,
+        pull_urban.parse_states(args.states),
     )
 
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()

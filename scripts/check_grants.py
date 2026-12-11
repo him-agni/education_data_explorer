@@ -22,10 +22,10 @@ SCHEMAS = ("bronze", "silver", "gold", "gold_next", "ops", "ops_backup")
 # Tables the app may read: the Genie tables and dataset_info (the data-as-of line), one by one (D-035).
 APP_TABLES = (
     "state_year_enrollment",
-    "division_year_enrollment",
-    "division_year_grade",
-    "division_year_demographics",
-    "division_year_grade_demographics",
+    "district_year_enrollment",
+    "district_year_grade",
+    "district_year_demographics",
+    "district_year_grade_demographics",
     "school_year_profile",
     "school_openings_closings",
     "dataset_info",
