@@ -214,13 +214,13 @@ def test_state_trend_is_a_line_chart():
     assert chart == {"type": "line", "x": "school_year", "y": ["total_enrollment"], "color": None}
 
 
-def test_several_divisions_over_years_get_one_line_each():
-    cols = ["division_name", "school_year_label", "total_enrollment"]
+def test_several_districts_over_years_get_one_line_each():
+    cols = ["district_name", "school_year_label", "total_enrollment"]
     rows = [
         [d, f"{y}-{(y + 1) % 100:02d}", str(1000 + y)] for d in ("A", "B", "C") for y in range(2019, 2025)
     ]
     chart = results.choose_chart(cols, results.typed_rows(rows))
-    assert chart["type"] == "line" and chart["x"] == "school_year_label" and chart["color"] == "division_name"
+    assert chart["type"] == "line" and chart["x"] == "school_year_label" and chart["color"] == "district_name"
 
 
 def test_categories_are_a_bar_chart():
@@ -231,12 +231,12 @@ def test_categories_are_a_bar_chart():
 def test_no_chart_for_one_value_or_a_long_ranking():
     assert results.choose_chart(["total_enrollment"], [[188887]]) is None
     long = results.typed_rows([[f"Division {i}", str(i)] for i in range(131)])
-    assert results.choose_chart(["division_name", "change"], long) is None
+    assert results.choose_chart(["district_name", "change"], long) is None
 
 
 def test_ids_are_not_measures():
     rows = results.typed_rows([["5102250", "Loudoun", "5284"], ["5100840", "Chesterfield", "4535"]])
-    assert results.numeric_columns(["leaid", "division_name", "change"], rows) == [2]
+    assert results.numeric_columns(["leaid", "district_name", "change"], rows) == [2]
 
 
 def test_preview_notes_long_tables():
@@ -424,7 +424,7 @@ def test_expiry_pages_through_and_deletes_only_old_ones():
 
 def test_a_ranking_bar_chart_shows_the_change_not_the_start_value():
     """Batch C: the demo's "gained the most" chart plotted 2015-16 enrollment, the first numeric column."""
-    cols = ["division_name", "students_2015_16", "students_2024_25", "change_in_students"]
+    cols = ["district_name", "students_2015_16", "students_2024_25", "change_in_students"]
     rows = results.typed_rows([["Loudoun", "76202", "81486", "5284"], ["Stafford", "27841", "31812", "3971"]])
     assert results.choose_chart(cols, rows)["y"] == ["change_in_students"]
     plain = results.typed_rows([["A", "1", "2"], ["B", "3", "4"]])

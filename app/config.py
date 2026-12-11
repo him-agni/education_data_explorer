@@ -37,10 +37,10 @@ ANSWER_CACHE_ENTRIES = int(os.environ.get("ANSWER_CACHE_ENTRIES", "500"))
 # Same list as genie/space.json (a unit test keeps them in step).
 GENIE_TABLES = [
     "gold.state_year_enrollment",
-    "gold.division_year_enrollment",
-    "gold.division_year_grade",
-    "gold.division_year_demographics",
-    "gold.division_year_grade_demographics",
+    "gold.district_year_enrollment",
+    "gold.district_year_grade",
+    "gold.district_year_demographics",
+    "gold.district_year_grade_demographics",
     "gold.school_year_profile",
     "gold.school_openings_closings",
 ]

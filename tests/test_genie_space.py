@@ -12,7 +12,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 
 EXAMPLES = """-- header comment, ignored
 -- question: How many students in Henrico?
-SELECT total_enrollment FROM gold.division_year_enrollment WHERE division_name LIKE '%Henrico%';
+SELECT total_enrollment FROM gold.district_year_enrollment WHERE district_name LIKE '%Henrico%';
 
 -- question: Latest statewide total?
 -- an explanatory comment inside the example is dropped

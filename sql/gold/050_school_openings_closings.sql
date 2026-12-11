@@ -36,7 +36,7 @@ WITH per_school AS (
 latest AS (
   SELECT
     leaid,
-    MAX_BY(lea_name, year) AS division_name
+    MAX_BY(lea_name, year) AS district_name
   FROM silver.district_year
   GROUP BY leaid
 )
@@ -45,7 +45,7 @@ SELECT
   p.ncessch,
   p.school_name,
   p.leaid,
-  l.division_name,
+  l.district_name,
   p.state_fips,
   st.label AS state_name,
   p.first_school_year_listed,

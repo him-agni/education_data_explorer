@@ -1,5 +1,5 @@
 -- Gold: one row per state per school year. Built from silver for Genie: plain names, no codes.
--- Counts every education agency in the state (regular divisions plus regional, specialized and state-operated
+-- Counts every education agency in the state (regular and charter districts plus regional, specialized and state-operated
 -- agencies), so the total matches the state's own published fall membership.
 -- Requires the silver layer (sql/silver/*.sql). Comments and keys are added by 900_comments_and_keys.sql.
 

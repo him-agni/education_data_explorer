@@ -39,23 +39,23 @@ INNER JOIN (SELECT year, SUM(total_enrollment) AS total_sum FROM silver.enrollme
   ON g.year = t.year
 ORDER BY g.year;
 
--- CHECK 4. The five largest school divisions in 2024, with each division's latest name.
+-- CHECK 4. The five largest school districts in 2024, with each district's latest name.
 -- Expected: Fairfax County 179323 | Prince William County 90242 | Loudoun County 81486
 --           Virginia Beach City 64731 | Chesterfield County 64194
-SELECT d.lea_name AS division, SUM(t.total_enrollment) AS students
+SELECT d.lea_name AS district, SUM(t.total_enrollment) AS students
 FROM silver.enrollment_total AS t
 INNER JOIN silver.district_year AS d ON d.leaid = t.leaid AND d.year = t.year
-WHERE t.year = 2024 AND d.is_school_division
+WHERE t.year = 2024 AND d.is_school_district
 GROUP BY d.lea_name
 ORDER BY students DESC
 LIMIT 5;
 
--- CHECK 5. How many school divisions report enrollment each year.
+-- CHECK 5. How many school districts report enrollment each year.
 -- Expected: 132 for 2015 to 2021, then 131 for 2022 to 2024 (Covington City stops reporting, see CHECK 13).
-SELECT t.year, COUNT(DISTINCT t.leaid) AS divisions_reporting
+SELECT t.year, COUNT(DISTINCT t.leaid) AS districts_reporting
 FROM silver.enrollment_total AS t
 INNER JOIN silver.district_year AS d ON d.leaid = t.leaid AND d.year = t.year
-WHERE d.is_school_division AND t.total_enrollment IS NOT NULL
+WHERE d.is_school_district AND t.total_enrollment IS NOT NULL
 GROUP BY t.year
 ORDER BY t.year;
 
@@ -125,7 +125,7 @@ WHERE d.leaid IN ('5100152', '5100990')
 GROUP BY t.year, d.leaid
 ORDER BY d.leaid, t.year;
 
--- CHECK 14. KNOWN DATA ISSUE: single-year swings of 15% or more in a division's enrollment.
+-- CHECK 14. KNOWN DATA ISSUE: single-year swings of 15% or more in a district's enrollment.
 -- Expected: 11 rows, including Fredericksburg City 2022 (+93.0%) and 2021 (-45.0%), Giles County 2021 (+53.5%),
 -- Radford City 2020 (+53.5%) and 2022 (+36.6%), Alleghany Highlands 2022 (+50.6%), King and Queen County 2024
 -- (-28.5%) and Richmond City 2021 (-25.0%). Causes are not established; see docs/data_dictionary.md.
@@ -133,7 +133,7 @@ WITH yearly AS (
   SELECT t.leaid, t.year, SUM(t.total_enrollment) AS students
   FROM silver.enrollment_total AS t
   INNER JOIN silver.district_year AS d ON d.leaid = t.leaid AND d.year = t.year
-  WHERE d.is_school_division
+  WHERE d.is_school_district
   GROUP BY t.leaid, t.year
 ),
 
@@ -143,7 +143,7 @@ with_prior AS (
 )
 
 SELECT
-  (SELECT MAX_BY(n.lea_name, n.year) FROM silver.district_year AS n WHERE n.leaid = w.leaid) AS division,
+  (SELECT MAX_BY(n.lea_name, n.year) FROM silver.district_year AS n WHERE n.leaid = w.leaid) AS district,
   year,
   prior_students,
   students,
@@ -155,36 +155,36 @@ ORDER BY ABS(100.0 * (students - prior_students) / prior_students) DESC;
 -- ===================== GOLD CHECKS (Phase 4) =====================
 
 -- CHECK 15. Rows in each gold table.
--- Expected: state_year_enrollment 10 | division_year_enrollment 1317 | school_year_profile 21485
---           division_year_grade 18514 | school_openings_closings 2270 | division_year_demographics 10404
+-- Expected: state_year_enrollment 10 | district_year_enrollment 1317 | school_year_profile 21485
+--           district_year_grade 18514 | school_openings_closings 2270 | district_year_demographics 10404
 SELECT 'gold.state_year_enrollment' AS table_name, COUNT(*) AS row_count FROM gold.state_year_enrollment
-UNION ALL SELECT 'gold.division_year_enrollment', COUNT(*) FROM gold.division_year_enrollment
+UNION ALL SELECT 'gold.district_year_enrollment', COUNT(*) FROM gold.district_year_enrollment
 UNION ALL SELECT 'gold.school_year_profile', COUNT(*) FROM gold.school_year_profile
-UNION ALL SELECT 'gold.division_year_grade', COUNT(*) FROM gold.division_year_grade
+UNION ALL SELECT 'gold.district_year_grade', COUNT(*) FROM gold.district_year_grade
 UNION ALL SELECT 'gold.school_openings_closings', COUNT(*) FROM gold.school_openings_closings
-UNION ALL SELECT 'gold.division_year_demographics', COUNT(*) FROM gold.division_year_demographics;
+UNION ALL SELECT 'gold.district_year_demographics', COUNT(*) FROM gold.district_year_demographics;
 
 -- CHECK 16. Fairfax County growth columns, ready-made (Genie never has to invent the formula).
 -- Expected: 2019-20 188887 | 2020-21 180028 (change -8859, -4.69 percent) | 2024-25 179323 (change -1391, -0.77 percent)
 SELECT school_year_label, total_enrollment, change_from_prior_year, pct_change_from_prior_year
-FROM gold.division_year_enrollment
-WHERE division_name = 'Fairfax County Public Schools' AND school_year IN (2019, 2020, 2024)
+FROM gold.district_year_enrollment
+WHERE district_name = 'Fairfax County Public Schools' AND school_year IN (2019, 2020, 2024)
 ORDER BY school_year;
 
 -- CHECK 17. Fairfax County race mix in 2024; the shares add up to 100.
 -- Expected: White 64095 (35.74) | Black 17464 (9.74) | Hispanic 52413 (29.23) | Asian 33136 (18.48)
 --           American Indian or Alaska Native 523 (0.29) | Native Hawaiian or other Pacific Islander 195 (0.11)
 --           Two or more races 11497 (6.41) | Unknown 0 (0.00). The shares total 100.00.
-SELECT race, enrollment, pct_of_division_enrollment
-FROM gold.division_year_demographics
-WHERE division_name = 'Fairfax County Public Schools' AND school_year = 2024
+SELECT race, enrollment, pct_of_district_enrollment
+FROM gold.district_year_demographics
+WHERE district_name = 'Fairfax County Public Schools' AND school_year = 2024
 ORDER BY race_code;
 
 -- CHECK 18. Kindergarten in Fairfax County from the grade table.
 -- Expected: 2019 13070 | 2024 11393
 SELECT school_year, enrollment AS kindergarten_students
-FROM gold.division_year_grade
-WHERE division_name = 'Fairfax County Public Schools' AND grade = 'Kindergarten' AND school_year IN (2019, 2024)
+FROM gold.district_year_grade
+WHERE district_name = 'Fairfax County Public Schools' AND grade = 'Kindergarten' AND school_year IN (2019, 2024)
 ORDER BY school_year;
 
 -- CHECK 19. Schools opened and closed per year, from the directory status.
@@ -201,7 +201,7 @@ FROM (
 GROUP BY school_year
 ORDER BY school_year;
 
--- CHECK 20. A school that moved to another division is NOT counted as a closing and an opening.
+-- CHECK 20. A school that moved to another district is NOT counted as a closing and an opening.
 -- Expected: 510099000367: listed 2015 to 2021, last status Open, closed year empty, changed_agency false
 --           510015200367: listed 2022 to 2023, first status "Changed agency", last status Closed, closed year 2023
 --                         (a real closing in 2023), opened year empty, changed_agency true

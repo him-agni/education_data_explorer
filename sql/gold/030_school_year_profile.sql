@@ -1,18 +1,20 @@
 -- Gold: one row per school per school year, with its decoded attributes and its enrollment.
 -- All schools in the state directory are here, including closed and "future" ones: use school_status to filter.
--- division_name is the LATEST name of the school's agency. is_regular_school_division is false for regional,
--- specialized and state-operated agencies.
+-- district_name is the LATEST name of the school's agency. in_school_district is false for regional,
+-- specialized and state-operated agencies, which the district tables leave out; district_type says whether the
+-- agency is a Regular or a Charter district (D-041).
 -- Title I fields are empty for 2022-2024 (Urban delivers no values); is_title_i_eligible is true for the codes
 -- that say the school is eligible (targeted assistance or schoolwide) and false for "not eligible".
 -- Requires the silver layer.
 
 CREATE OR REPLACE TABLE gold.school_year_profile
-COMMENT 'One row per Virginia public school per school year, with decoded attributes (level, type, locale, charter, Title I, status) and total fall membership. Title I is empty for 2022 to 2024.'
+COMMENT 'One row per public school per school year in Virginia, Maryland and DC, with decoded attributes (level, type, locale, charter, Title I, status) and total fall membership. Title I is empty for 2022 to 2024.'
 AS
 WITH latest AS (
   SELECT
     leaid,
-    MAX_BY(lea_name, year) AS division_name
+    MAX_BY(lea_name, year) AS district_name,
+    MAX_BY(district_type, year) AS district_type
   FROM silver.district_year
   GROUP BY leaid
 )
@@ -21,8 +23,9 @@ SELECT
   s.ncessch,
   s.school_name,
   s.leaid,
-  COALESCE(l.division_name, s.lea_name) AS division_name,
-  COALESCE(d.is_school_division, false) AS is_regular_school_division,
+  COALESCE(l.district_name, s.lea_name) AS district_name,
+  COALESCE(d.is_school_district, false) AS in_school_district,
+  l.district_type,
   s.state_fips,
   s.state_name,
   s.year AS school_year,

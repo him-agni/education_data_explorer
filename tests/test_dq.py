@@ -90,7 +90,7 @@ def test_every_rule_can_fail_or_warn():
 
 def test_only_the_known_swings_rule_is_warn_only():
     warn_only = [r.rule_id for r in all_rules() if r.fail_above is None]
-    assert warn_only == ["gold.division_large_swings"]
+    assert warn_only == ["gold.district_large_swings"]
 
 
 def test_missing_inputs_are_refused():
@@ -135,8 +135,31 @@ def test_bronze_rule_counts_file_problems():
 def test_years_rule_names_the_missing_years():
     rules = dq.build_rules("gold", years=[2015, 2016, 2017])
     rule = next(r for r in rules if r.rule_id == "gold.years_present")
-    observed, detail = rule.measure(lambda sql: [["2015"], ["2017"]])
-    assert observed == 1 and "2016" in detail
+    observed, detail = rule.measure(lambda sql: [["51", "2015"], ["51", "2017"]])
+    assert observed == 1 and "51 2016" in detail
+
+
+def test_years_rule_checks_every_requested_state():
+    # a state that is missing entirely is caught, not just a missing year of a state that is there
+    rules = dq.build_rules("gold", years=[2015, 2016], states=[51, 24, 11])
+    rule = next(r for r in rules if r.rule_id == "gold.years_present")
+    rows = [["51", "2015"], ["51", "2016"], ["24", "2015"], ["24", "2016"]]
+    observed, detail = rule.measure(lambda sql: rows)
+    assert observed == 2 and "11 2015" in detail and "11 2016" in detail
+
+
+def test_gap_rule_joins_districts_to_their_own_state():
+    rules = dq.build_rules("gold", years=[2024], states=[51, 11])
+    rule = next(r for r in rules if r.rule_id == "gold.district_vs_state_gap")
+    seen = []
+
+    def query(sql):
+        seen.append(sql)
+        return [["51", "2024", "1000000", "999900"], ["11", "2024", "100000", "99830"]]
+
+    observed, detail = rule.measure(query)
+    assert "d.state_fips = s.state_fips" in seen[0]
+    assert observed == 0 and "11: 0.170%" in detail
 
 
 # ---------------------------------------------------------------- run_dq

@@ -119,6 +119,91 @@ Rules built into gold:
 - **Title I** is empty for 2022-2024. `is_title_i_eligible` is true for status codes 1 to 5 (eligible for targeted assistance or schoolwide) and false for code 6 (not eligible).
 - **Benchmark caveat.** The gold SQL for "fastest-growing" uses percent change from 2015 to the latest year. Its top answer is Radford City at +99.94% (1,661 to 3,321), driven by the unexplained 2020 jump listed under known data issues. The gold SQL encodes the documented definition, not a claim about true growth.
 
+## v2: Virginia, Maryland and DC (built 2026-12-11, D-041)
+
+v2 is built into the `v2_` schemas (`v2_bronze`, `v2_silver`, `v2_gold_next`, `v2_gold`, `v2_ops`; raw files in the volume `v2_bronze.raw`). The live app and Genie space still read the v1 tables described above until the Phase 6 switch-over ([`build_plan_v2.md`](build_plan_v2.md)).
+
+**Pull.** 120 files (4 datasets, 3 states, 2015-2024), 2,404,679 rows: Virginia 1,271,837, Maryland 972,727, DC 160,115. The 40 Virginia files are byte-identical to v1's (same SHA-256), so the source has not changed since v1. Bronze 5 of 5, silver 25 of 25 and gold 23 of 23 rules pass.
+
+**Renamed for three states.** "Division" became "district" everywhere in gold; Virginia's word stays as a synonym in the column comments.
+
+| v1 name | v2 name |
+|---|---|
+| `gold.division_year_enrollment` | `gold.district_year_enrollment` |
+| `gold.division_year_grade` | `gold.district_year_grade` |
+| `gold.division_year_demographics` | `gold.district_year_demographics` |
+| `gold.division_year_grade_demographics` | `gold.district_year_grade_demographics` |
+| `division_name`, `pct_of_division_enrollment` | `district_name`, `pct_of_district_enrollment` |
+| `division_type` (County, City, Town, Other from the name) | `jurisdiction_type` (same values; empty for charter districts) |
+| `school_year_profile.is_regular_school_division` | `school_year_profile.in_school_district` |
+| `silver.district_year.is_school_division` | `silver.district_year.is_school_district` |
+| `dataset_info.state_name` | `dataset_info.states` (for example "District of Columbia, Maryland, Virginia") |
+
+New columns: `district_type` (Regular or Charter) on every district table and on `school_year_profile`; `state_fips` and `state_name` on the grade and race district tables; in silver, `enrollment_total.total_source`, `adult_education_enrollment`, `reported_total_enrollment` and `reported_enrollment_status`.
+
+| v2 gold table | Rows |
+|---|---|
+| `state_year_enrollment` | 30 |
+| `district_year_enrollment` | 2,158 |
+| `school_year_profile` | 38,158 |
+| `district_year_grade` | 26,253 |
+| `school_openings_closings` | 4,055 |
+| `district_year_demographics` | 17,045 |
+| `district_year_grade_demographics` | 207,438 |
+| `dataset_info` | 1 |
+
+**Districts.** A school district is an agency that is a regular district (Urban `agency_type` 1) or a charter district (7) in any year; `district_type` comes from its latest such year.
+
+| State | Regular | Charter | Left out (state-run and other agencies) |
+|---|---|---|---|
+| Virginia | 132 (131 in 2024-25) | 0 | regional, specialized and state-operated programs, at most 0.024% of students |
+| Maryland | 24 | 0 | the SEED School (a state boarding school), at most 0.046% |
+| DC | 1 (DCPS) | 77 (60 in 2024-25): each public charter school is its own district | youth-services, jail and other state-run programs, at most 0.182% |
+
+DC listed four new charter schools (Washington Leadership Academy, Breakthrough Montessori, Goodwill Excel Center and Rocketship DC) as *regular* districts in 2015-16, the year before they opened, and one more (Sustainable Futures) in 2016-17. Taking the type from the latest year makes them Charter. Maryland's 50 charter schools are run within county districts, so they are not districts of their own. Title I status is filled for 2015-2021 in all three states, as in v1.
+
+**Total enrollment = every grade except adult education (D-041).** Urban's grade 99 total for DC is inconsistent: in 2015-16 it leaves out adult education (4,368) and ungraded students (393), and from 2016-17 it includes them. DC's race breakdown never includes adult learners. So silver computes each school's total as the sum of its grades without adult education (grade 14) whenever the school has grade detail, and keeps Urban's total otherwise. Virginia and Maryland report no adult education, and their grade 99 totals equal their grade sums school by school, so **their totals are unchanged**: Virginia's 10 statewide totals equal v1's exactly. For DC, 2015-16 gains its 393 ungraded students and later years lose 400 to 620 adult learners a year. DC's adult-only schools (for example Carlos Rosario) show 0. The gold grade tables leave out adult education too.
+
+| DC | v2 total (this project) | Urban grade 99 total |
+|---|---|---|
+| 2015-16 | 83,011 | 82,618 |
+| 2016-17 | 84,970 | 85,593 |
+| 2019-20 | 89,055 | 89,524 |
+| 2023-24 | 92,657 | 93,112 |
+| 2024-25 | 93,638 | 94,038 |
+
+**Known DC source quirks, left as delivered and counted by the rules (a new case fails):**
+- 2019-20: in 8 schools, 9 students in Urban's race data have "grade not specified" (999) and no grade row, so race groups exceed the total by 1 or 2. In gold this is 3 district-years: DCPS (by 7), Paul PCS and Stokes PCS (by 1 each).
+- The Next Step PCS 2015-16: its total is "not applicable", so 4 all-grades race groups are empty while the same groups by grade are 0.
+- DC's charter districts swing by 15% or more in a year often (105 district-years), because they are small and open, grow and close. The large-swing warning counts regular districts only; Virginia's 11 known swings are unchanged and Maryland has none.
+
+**Benchmark after the rename.** Every distinct gold query in the three Virginia benchmark files (33) was run old (v1 SQL on `gold`) and new (renamed SQL on `v2_gold`, with every gold table limited to Virginia): all 33 return identical rows. The question wording is unchanged. Several Virginia questions do not name the state (for example "Which five school divisions gained the most students…"); with three states in gold they become ambiguous, which is decided in Phase 5.
+
+### Outside check: Maryland and DC (2026-12-11)
+
+**Maryland** against MSDE's September 30 enrollment (MSDE, Table 12 of its January 2025 enrollment report, as quoted in a search summary; 2023 also in an MSDE Board presentation):
+
+| Urban year | This project | MSDE | Difference |
+|---|---|---|---|
+| 2015 | 879,587 | 879,601 | -14 |
+| 2016 | 886,215 | 886,221 | -6 |
+| 2017 | 893,684 | 893,689 | -5 |
+| 2018 | 896,827 | 896,837 | -10 |
+| 2019 | 909,404 | 909,414 | -10 |
+| 2020 | 882,527 | 882,538 | -11 |
+| 2021 | 881,461 | 881,471 | -10 |
+| 2022 | 889,960 | 889,971 | -11 |
+| 2023 | 890,122 | 890,137 | -15 |
+| 2024 | 891,525 | 891,553 | -28 |
+
+Within 28 students (0.003%) every year.
+
+**DC** against OSSE and the DC Public Charter School Board. DC's own counts include adult learners and come from DC's audited October count, so they are compared by sector, with adult learners taken out:
+- **DCPS 2024-25:** OSSE's preliminary count is 52,036. This project has 51,635 without adult education, plus 395 DCPS adult learners = 52,030 (6 fewer).
+- **Charter schools:** the Charter Board reports 47,566 (2023-24) and 47,861 (2024-25), of which 5,551 and 5,724 are adult learners. Without them: 42,015 and 42,137. This project has 41,741 and 41,833, about 0.7% lower, plausibly the difference between CCD's October 1 count and DC's audited count.
+
+Sources: [MSDE enrollment publications](https://msde.maryland.gov/staff-and-students-publications), [OSSE enrollment audit](https://osse.dc.gov/page/2024-25-school-year-enrollment-audit-report-and-data), [OSSE 2024 enrollment release](https://osse.dc.gov/release/mayor-bowser-highlights-continued-growth-public-school-enrollment-ahead-2024-edfest), [DC PCSB data](http://dcpcsb.org/data/).
+
 ## Divisions (resolved 2026-11-25)
 
 Virginia's 2024 directory lists 209 agencies, but only 131 are regular school divisions (`agency_type` 1). The rest are regional, specialized or state-operated programs (technical centers, Governor's Schools, hospitals, state-operated programs). Agency names change style across years (`ACCOMACK CO PBLC SCHS` became `Accomack County Public Schools`), so display the latest name and join on `leaid`. The district directory (`bronze.ccd_district_directory`) supplies `agency_type`. 132 agencies are regular school divisions in at least one year. Students counted outside those 132 agencies: 97 to 315 per year (0.005% to 0.024%).

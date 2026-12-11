@@ -189,10 +189,10 @@ def test_allowed_tables_are_the_genie_space_tables():
     "sql",
     [
         "SELECT school_year, total_enrollment FROM workspace.gold.state_year_enrollment ORDER BY 1",
-        "WITH t AS (SELECT * FROM `workspace`.`gold`.`division_year_enrollment`) SELECT * FROM t",
+        "WITH t AS (SELECT * FROM `workspace`.`gold`.`district_year_enrollment`) SELECT * FROM t",
         "-- totals\nSELECT COUNT(*) FROM workspace.gold.school_year_profile WHERE school_name ILIKE '%fax%'",
-        "SELECT a.x FROM workspace.gold.division_year_grade AS a "
-        "JOIN workspace.gold.division_year_enrollment b ON a.leaid = b.leaid",
+        "SELECT a.x FROM workspace.gold.district_year_grade AS a "
+        "JOIN workspace.gold.district_year_enrollment b ON a.leaid = b.leaid",
         "SELECT * FROM gold.state_year_enrollment",  # schema.table: the session catalog
         "SELECT EXTRACT(YEAR FROM current_date()) AS y FROM workspace.gold.state_year_enrollment",
         "SELECT TRIM(BOTH ' ' FROM school_name) FROM workspace.gold.school_year_profile",
@@ -226,9 +226,9 @@ def test_published_reads_are_shown(sql):
         ("SELECT * FROM workspace.gold.dataset_info", "not a published table"),  # gold, but not in the space
         ("SELECT * FROM workspace.silver.school_year", "not a published table"),
         ("SELECT * FROM workspace.information_schema.tables", "not a published table"),
-        ("SELECT * FROM workspace.gold.division_year_grade g, workspace.ops.app_events e", "app_events"),
+        ("SELECT * FROM workspace.gold.district_year_grade g, workspace.ops.app_events e", "app_events"),
         (
-            "SELECT * FROM workspace.gold.division_year_grade "
+            "SELECT * FROM workspace.gold.district_year_grade "
             "JOIN workspace.silver.school_year USING (leaid)",
             "silver",
         ),

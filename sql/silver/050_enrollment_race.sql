@@ -3,7 +3,7 @@
 --   silver.enrollment_race_total  one row per school, grade and year, the race 99 "Total" row
 -- Same cleaning as silver.enrollment (IDs, try_cast, special values, latest-ingested row wins, quarantine).
 -- Extra rule: when a school's race total is missing (null), Urban delivers 0 for every race group. Those zeros are
--- not real, so they become NULL with status "missing". Otherwise a division's demographic mix would count
+-- not real, so they become NULL with status "missing". Otherwise a district's demographic mix would count
 -- schools that did not report as schools with no students.
 -- Every grade is pulled since D-033 (before that only the all-grades rows, grade 99). The race total and the
 -- missing-total rule work per school, year and grade.

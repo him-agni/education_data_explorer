@@ -1,6 +1,12 @@
 -- Silver: enrollment, split in two tables so the all-grades total can never be summed with the grades.
 --   silver.enrollment        one row per school, grade and year, individual grades only (grade_code <> 99)
---   silver.enrollment_total  one row per school and year, the grade 99 "Total" row
+--   silver.enrollment_total  one row per school and year: the school's total enrollment
+-- Total enrollment counts every grade except adult education: pre-K to 12, grade 13 and ungraded (the CCD
+-- definition). It is the sum of the school's grade rows without adult education (grade 14) whenever the school
+-- has grade detail, and Urban's grade 99 "Total" row otherwise (D-041). Reason: Urban's total for DC leaves adult
+-- education and ungraded students out in 2015-16 but includes them from 2016-17, and DC's race breakdown never
+-- includes adult learners. Virginia and Maryland report no adult education, and their grade 99 totals equal the
+-- grade sums school by school, so their totals are unchanged. Urban's own total stays in reported_total_enrollment.
 -- Cleaning: pad ncessch to 12 and leaid to 7, try_cast, special values to NULL plus enrollment_status, keep the
 -- latest-ingested row per (ncessch, year, grade). Rejected rows go to silver.quarantine with a reason.
 -- enrollment_status: reported (value >= 0) | missing (Urban delivered null, or code -1) | not_applicable (-2) |
@@ -92,18 +98,35 @@ FROM silver.v_enrollment_checked AS c
 WHERE c.final_reason IS NULL AND c.grade_code <> 99;
 
 CREATE OR REPLACE TABLE silver.enrollment_total
-COMMENT 'Cleaned CCD enrollment, all grades (grade 99 "Total" row). One row per school and year. Never add this to the grade rows in silver.enrollment.'
+COMMENT 'Total enrollment per school and year: every grade except adult education (pre-K to 12, grade 13, ungraded). Summed from the grade rows when the school has any, else Urban''s grade 99 total (D-041). reported_total_enrollment keeps Urban''s grade 99 value. Never add this to the grade rows in silver.enrollment.'
 AS
+WITH grades AS (
+  SELECT
+    ncessch,
+    year,
+    SUM(CASE WHEN grade_code <> 14 THEN enrollment END) AS grades_total,
+    COUNT(CASE WHEN grade_code <> 14 THEN enrollment END) AS grades_reported,
+    SUM(CASE WHEN grade_code = 14 THEN enrollment END) AS adult_education_enrollment
+  FROM silver.v_enrollment_checked
+  WHERE final_reason IS NULL AND grade_code <> 99
+  GROUP BY ncessch, year
+)
+
 SELECT
   c.ncessch,
   c.year,
   c.state_fips,
   c.leaid,
-  c.enrollment AS total_enrollment,
-  c.enrollment_status,
+  CASE WHEN g.grades_reported > 0 THEN g.grades_total ELSE c.enrollment END AS total_enrollment,
+  CASE WHEN g.grades_reported > 0 THEN 'reported' ELSE c.enrollment_status END AS enrollment_status,
+  CASE WHEN g.grades_reported > 0 THEN 'grades' ELSE 'reported_total' END AS total_source,
+  g.adult_education_enrollment,
+  c.enrollment AS reported_total_enrollment,
+  c.enrollment_status AS reported_enrollment_status,
   c._source_file,
   c._ingested_at
 FROM silver.v_enrollment_checked AS c
+LEFT JOIN grades AS g ON g.ncessch = c.ncessch AND g.year = c.year
 WHERE c.final_reason IS NULL AND c.grade_code = 99;
 
 INSERT INTO silver.quarantine

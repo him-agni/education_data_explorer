@@ -218,7 +218,7 @@ AS SELECT * FROM VALUES
 AS t(code, label);
 
 CREATE OR REPLACE TABLE silver.dim_title_i_status
-COMMENT 'Title I status codes. Populated for Virginia 2015-2021 only. Source: Urban Institute codebook variable ''title_i_status''.'
+COMMENT 'Title I status codes. Populated for 2015-2021 only (all three states). Source: Urban Institute codebook variable ''title_i_status''.'
 AS SELECT * FROM VALUES
   (-3, 'Suppressed data'),
   (-2, 'Not applicable'),
