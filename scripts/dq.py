@@ -139,6 +139,9 @@ def bronze_rules(prefix: str, manifest: dict) -> list[Rule]:
 # rejection is worth a look (warn); more than 1% means the source changed shape (fail).
 QUARANTINE_WARN_PCT = 0.0
 QUARANTINE_FAIL_PCT = 1.0
+# Rows known to be quarantined, per bronze table; only rows beyond these count. HRSA's spreadsheet repeats
+# 3 rows exactly (ZIPs 42223 TN, 57638 SD, 65761 MO), which silver quarantines as duplicates (D-043).
+KNOWN_QUARANTINED = {"bronze.hrsa_zip_zcta": 3}
 
 # Percent of school totals with no reported enrollment, worst year. Observed: 0.80% (2022, 15 of 1,884).
 MISSING_TOTAL_WARN_PCT = 1.0
@@ -154,6 +157,17 @@ KNOWN_SCHOOLS_WITHOUT_COORDINATES = 7
 # all-grades level only, where Urban's race groups exceed the total by 1 or 2 students (9 in all; the grades
 # match). They are a source quirk and left as delivered. A new mismatch fails.
 KNOWN_RACE_SUM_MISMATCHES = 8
+
+
+# Census 2010 and 2020 resident population of each state (official counts). The block tables must match.
+STATE_POPULATION = {
+    2010: {11: 601_723, 24: 5_773_552, 51: 8_001_024},
+    2020: {11: 689_545, 24: 6_177_224, 51: 8_631_393},
+}
+# Residents the 2010-to-2020 ZIP area weights leave out: 8 in 2010 blocks in neighbor states and 7 in 2020
+# blocks with no ZIP area (D-043). A larger gap means blocks were lost.
+CROSSWALK_LEFT_OUT_FAIL = 100.0
+SHARE_TOLERANCE = 1e-6  # the shares of a ZIP area add up to 1 within rounding
 
 
 def silver_rules(prefix: str) -> list[Rule]:
@@ -185,9 +199,12 @@ def silver_rules(prefix: str) -> list[Rule]:
                 f"silver.quarantine_share.{short(bronze)}",
                 "silver",
                 q(bronze),
-                "Percent of bronze rows rejected into quarantine",
-                f"SELECT 100.0 * (SELECT COUNT(*) FROM {quarantine} WHERE source_table = '{q(source)}') "
-                f"/ GREATEST((SELECT COUNT(*) FROM {q(bronze)}), 1)",
+                "Percent of bronze rows rejected into quarantine"
+                + (f", beyond {KNOWN_QUARANTINED[bronze]} known" if bronze in KNOWN_QUARANTINED else ""),
+                f"SELECT 100.0 * GREATEST("
+                f"(SELECT COUNT(*) FROM {quarantine} WHERE source_table = '{q(source)}')"
+                f" - {KNOWN_QUARANTINED.get(bronze, 0)}, 0)"
+                f" / GREATEST((SELECT COUNT(*) FROM {q(bronze)}), 1)",
                 fail_above=QUARANTINE_FAIL_PCT,
                 warn_above=QUARANTINE_WARN_PCT,
             )
@@ -338,7 +355,80 @@ def silver_rules(prefix: str) -> list[Rule]:
             fail_above=float(KNOWN_SCHOOLS_WITHOUT_COORDINATES),
         )
     )
+    rules.extend(neighborhood_silver_rules(q))
     return rules
+
+
+def neighborhood_silver_rules(q) -> list[Rule]:
+    """The neighborhood layer's silver rules (D-043)."""
+    crosswalk = q("silver.zcta_crosswalk_2010_2020")
+    expected = " UNION ALL ".join(
+        f"SELECT {year} AS year, {state} AS state_fips, {people} AS people"
+        for year, states in STATE_POPULATION.items()
+        for state, people in states.items()
+    )
+    tracts = " UNION ALL ".join(
+        f"SELECT tract_geoid, '{period}' AS period FROM {q(table)}"
+        for table, period in (
+            ("silver.school_tract_2010", "2015-2019"),
+            ("silver.school_tract_2020", "2020-2024"),
+            ("silver.school_tract_2024", "2020-2024"),
+        )
+    )
+    return [
+        count_rule(
+            "silver.block_population_matches_census",
+            "silver",
+            q("silver.census_block_2020"),
+            "The block tables add up to each state's official 2010 and 2020 population "
+            "(state-years that differ)",
+            f"""SELECT COUNT(*) FROM ({expected}) AS e
+                LEFT JOIN (SELECT 2010 AS year, state_fips, SUM(population_2010) AS people
+                           FROM {q("silver.census_block_2010")} GROUP BY state_fips
+                           UNION ALL
+                           SELECT 2020, state_fips, SUM(population_2020)
+                           FROM {q("silver.census_block_2020")} GROUP BY state_fips) AS b
+                  ON b.year = e.year AND b.state_fips = e.state_fips
+                WHERE b.people IS NULL OR b.people <> e.people""",
+        ),
+        count_rule(
+            "silver.crosswalk_shares_add_up",
+            "silver",
+            crosswalk,
+            "Each ZIP area's shares in the 2010-to-2020 weights add up to 1 (ZIP areas that don't)",
+            f"""SELECT
+                  (SELECT COUNT(*) FROM (SELECT zcta_2010 FROM {crosswalk} GROUP BY zcta_2010
+                                         HAVING abs(SUM(share_of_2010) - 1) > {SHARE_TOLERANCE}))
+                + (SELECT COUNT(*) FROM (SELECT zcta_2020 FROM {crosswalk} GROUP BY zcta_2020
+                                         HAVING abs(SUM(share_of_2020) - 1) > {SHARE_TOLERANCE}))""",
+        ),
+        count_rule(
+            "silver.crosswalk_keeps_residents",
+            "silver",
+            crosswalk,
+            "The 2010-to-2020 ZIP area weights hold every 2020 resident of DC, MD and VA "
+            "(residents left out; 15 known)",
+            f"""SELECT abs((SELECT SUM(population_2020) FROM {q("silver.census_block_2020")})
+                         - (SELECT SUM(population_2020) FROM {crosswalk}))""",
+            fail_above=CROSSWALK_LEFT_OUT_FAIL,
+        ),
+        count_rule(
+            "silver.school_tracts_have_acs",
+            "silver",
+            q("silver.acs_tract"),
+            "Every school's tract has an ACS poverty estimate for its period (school-year rows without)",
+            f"""SELECT COUNT(*) FROM ({tracts}) AS s
+                LEFT ANTI JOIN {q("silver.acs_tract")} AS a
+                  ON a.tract_geoid = s.tract_geoid AND a.period = s.period""",
+        ),
+        count_rule(
+            "silver.zillow_values_readable",
+            "silver",
+            q("silver.zillow_zip"),
+            "Every Zillow monthly value is a positive number (values that are not)",
+            f"SELECT coalesce(SUM(unreadable_values), 0) FROM {q('silver.zillow_zip')}",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------- gold

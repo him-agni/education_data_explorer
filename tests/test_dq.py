@@ -80,7 +80,7 @@ def test_rule_ids_are_unique_and_named_by_layer():
 
 def test_rule_counts_per_layer():
     assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 9  # Urban's 8 tables (D-043) + the ledger rule
-    assert len(dq.build_rules("silver")) == 36
+    assert len(dq.build_rules("silver")) == 95  # D-043: 13 balanced tables, 2 derived, 5 neighborhood rules
     assert len(dq.build_rules("gold", years=[2015])) == 32
     assert len(dq.build_rules("gold", years=[2023, 2024])) == 31  # no MEPS after 2022 (D-042)
 
@@ -362,3 +362,16 @@ def test_bronze_sql_runs_urban_first_then_each_source_folder():
     assert order[0] == ("urban", "bronze") and order[-1] == ("zillow", "zillow")
     assert {source for source, _ in order} == {"urban", "census", "zillow"}
     assert all(folder == ("bronze" if source == "urban" else source) for source, folder in order)
+
+
+def test_known_quarantined_rows_are_allowed_only_for_their_table():
+    rules = {r.rule_id: r for r in dq.build_rules("silver")}
+
+    def sql_of(rule):
+        seen = []
+        rule.measure(lambda sql: seen.append(sql) or [[0]])
+        return seen[0]
+
+    hrsa = rules["silver.quarantine_share.hrsa_zip_zcta"]
+    assert "- 3, 0)" in sql_of(hrsa) and "3 known" in hrsa.description
+    assert "- 0, 0)" in sql_of(rules["silver.quarantine_share.meps"])

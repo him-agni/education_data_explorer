@@ -47,6 +47,7 @@ BRONZE = {
     "bronze.census_zcta_block_2020": BronzeTable("census", "zcta_block_2020"),
     "bronze.census_zcta_state_2010": BronzeTable("census", "zcta_state_2010"),
     "bronze.census_zcta_state_2020": BronzeTable("census", "zcta_state_2020"),
+    "bronze.census_school_tracts_2024": BronzeTable("census", "school_tracts_2024"),
     "bronze.hrsa_zip_zcta": BronzeTable("hrsa", "zip_zcta"),
     "bronze.zillow_zhvi": BronzeTable("zillow", "zhvi_zip", fmt="CSV"),
 }

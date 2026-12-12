@@ -79,7 +79,16 @@
     "MTFCC_TABBLOCK_20": "2020 block: MAF/TIGER feature class code",
     "FUNCSTAT_TABBLOCK_20": "2020 block: functional status",
     "AREALAND_PART": "Land area of the block inside the ZIP area, square meters",
-    "AREAWATER_PART": "Water area of the block inside the ZIP area, square meters"
+    "AREAWATER_PART": "Water area of the block inside the ZIP area, square meters",
+    "ncessch": "NCES school ID (12 digits) of a school new in 2024-25, placed by the Census geocoder (scripts/pull_geocode.py)",
+    "leaid": "NCES district ID (7 digits) of that school",
+    "year": "School year the school was placed for (2024 = 2024-25)",
+    "latitude": "School latitude from the 2024-25 CCD directory, as sent to the geocoder",
+    "longitude": "School longitude from the 2024-25 CCD directory, as sent to the geocoder",
+    "GEOID": "2020 census tract the geocoder placed the school in (11 digits: state, county, tract); null when none",
+    "STATE": "State FIPS code of that tract (2 digits)",
+    "COUNTY": "County FIPS code of that tract within the state (3 digits)",
+    "TRACT": "Census tract code of that tract within the county (6 digits)"
   },
   "hrsa": {
     "ZIP_CODE": "Postal ZIP code (5 digits)",

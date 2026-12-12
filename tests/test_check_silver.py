@@ -1,5 +1,6 @@
 """Unit tests for scripts/check_silver.py (the bronze = silver + quarantine arithmetic)."""
 
+import check_bronze
 import check_silver as cs
 
 
@@ -22,13 +23,7 @@ def test_zero_quarantine_is_fine_when_everything_is_silver():
 
 
 def test_every_bronze_table_has_a_balance_rule_and_key_check():
-    assert set(cs.BALANCES) == {
-        "bronze.ccd_directory",
-        "bronze.ccd_district_directory",
-        "bronze.ccd_enrollment",
-        "bronze.ccd_enrollment_race",
-        "bronze.meps",
-        "bronze.saipe",
-    }
+    assert set(cs.BALANCES) == set(check_bronze.TABLES)
     silver_tables = {t for silvers, _ in cs.BALANCES.values() for t in silvers}
-    assert silver_tables == set(cs.KEYS)
+    assert silver_tables.isdisjoint(cs.DERIVED)
+    assert silver_tables | set(cs.DERIVED) == set(cs.KEYS)

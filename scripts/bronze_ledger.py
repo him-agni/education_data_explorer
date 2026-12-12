@@ -33,9 +33,10 @@ RAW_FILES = {
         r"(?P<folder>(?:ccd/[a-z_]+|meps/schools|saipe/districts|nhgis/census-20[12]0)/)"
         r"(?P<inner>fips=\d{1,2}/year=\d{4}/part\.jsonl)"
     ),
-    # pull_census.pulls
+    # pull_census.pulls, and pull_geocode (school_tracts_2024)
     "census": re.compile(
-        r"(?P<folder>(?:acs_zcta|acs_tract|blocks_20[12]0|block_rel|zcta_block_2020|zcta_state_20[12]0)/)"
+        r"(?P<folder>(?:acs_zcta|acs_tract|blocks_20[12]0|block_rel|zcta_block_2020|zcta_state_20[12]0"
+        r"|school_tracts_2024)/)"
         r"(?P<inner>(?:period=\d{4}-\d{4}/)?(?:fips=\d{1,2}/)?part\.jsonl)"
     ),
     "hrsa": re.compile(r"(?P<folder>zip_zcta/)(?P<inner>part\.jsonl)"),  # pull_hrsa
