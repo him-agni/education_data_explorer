@@ -48,3 +48,28 @@ def test_load_labels_reads_results_and_cleans(tmp_path):
         encoding="utf-8",
     )
     assert cb.load_labels(path) == {"a": "A—b"}
+
+
+def test_build_comment_names_each_source():  # D-043
+    census = cb.build_comment("B19013_001E", {"B19013_001E": "Median income"}, "2026-12-11", "census")
+    assert (
+        census == "Median income. Raw string, as delivered by the U.S. Census Bureau, pulled on 2026-12-11."
+    )
+    assert "downloaded by hand on 2026-12-11" in cb.build_comment("RegionName", {}, "2026-12-11", "zillow")
+    assert cb.build_comment("mystery", {}, "2026-12-11", "hrsa").startswith(
+        "No label in neighborhood-variables.json."
+    )
+
+
+def test_zillow_month_columns_are_labelled_from_their_names():
+    text = cb.build_comment("2019-06-30", {}, "2026-12-11", "zillow")
+    assert text.startswith("Zillow Home Value Index for the month ending 2019-06-30")
+    assert cb.build_comment("2019-06-30", {}, "2026-12-11", "census").startswith("No label")
+
+
+def test_all_labels_reads_both_codebooks():
+    import pathlib
+
+    labels = cb.all_labels(pathlib.Path(__file__).resolve().parent.parent / "docs" / "codebook")
+    assert set(labels) == {"urban", "census", "hrsa", "zillow"}
+    assert "tract" in labels["urban"] and "B17001_002M" in labels["census"] and "ZCTA" in labels["hrsa"]

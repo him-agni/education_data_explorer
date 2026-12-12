@@ -41,5 +41,5 @@ def test_unknown_state_gets_the_strictest_default():
 
 
 def test_every_gold_table_has_a_key():
-    assert len(cg.KEYS) == 9
+    assert len(cg.KEYS) == 12
     assert all(cols for cols in cg.KEYS.values())

@@ -93,7 +93,7 @@ def test_snapshot_names():
 
 def test_first_backup_snapshots_everything():
     create, drop = om.snapshot_plan([], om.BACKED_UP, TODAY, 7, 5)
-    assert len(create) == len(om.BACKED_UP) == 10 and drop == []
+    assert len(create) == len(om.BACKED_UP) == 23 and drop == []  # 4 ops tables + 19 bronze tables (D-043)
     assert ("ops.run_log", "ops__run_log__20261202") in create
     assert not any("app_events" in source for source, _ in create)  # left out: retention (D-032)
 
@@ -261,7 +261,7 @@ def test_publish_drops_foreign_keys_before_primary_keys():
         "ALTER TABLE gold.a DROP CONSTRAINT IF EXISTS a_pk",
         "ALTER TABLE gold.c DROP CONSTRAINT IF EXISTS c_pk",
     ]
-    assert run_step.PUBLISHED[-1] == "gold.dataset_info" and len(run_step.PUBLISHED) == 10
+    assert run_step.PUBLISHED[-1] == "gold.dataset_info" and len(run_step.PUBLISHED) == 13
 
 
 # ---------------------------------------------------------------- cost report (D-038)

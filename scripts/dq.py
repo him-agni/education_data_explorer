@@ -86,14 +86,16 @@ def short(name: str) -> str:
 
 
 def bronze_rules(prefix: str, manifest: dict) -> list[Rule]:
+    """Rules for the bronze tables of the manifest's sources (check_bronze.load_manifests; default Urban)."""
     rules = []
-    for table, dataset in check_bronze.TABLES.items():
+    for table in check_bronze.tables_for(manifest.get("sources", ["urban"])):
         name = qualify(table, prefix)
+        spec = check_bronze.BRONZE[table]
 
-        def measure(query: Query, name=name, dataset=dataset):
+        def measure(query: Query, name=name, dataset=spec.dataset, source=spec.source):
             expected = check_bronze.expected_counts(manifest, dataset)
             rows = query(f"SELECT _source_file, COUNT(*) FROM {name} GROUP BY _source_file")
-            loaded = {check_bronze.relative_file_key(path): int(count) for path, count in rows}
+            loaded = {check_bronze.relative_file_key(path, source): int(count) for path, count in rows}
             problems = check_bronze.compare_counts(expected, loaded)
             if problems:
                 return float(len(problems)), "; ".join(problems[:5])
@@ -137,6 +139,9 @@ def bronze_rules(prefix: str, manifest: dict) -> list[Rule]:
 # rejection is worth a look (warn); more than 1% means the source changed shape (fail).
 QUARANTINE_WARN_PCT = 0.0
 QUARANTINE_FAIL_PCT = 1.0
+# Rows known to be quarantined, per bronze table; only rows beyond these count. HRSA's spreadsheet repeats
+# 3 rows exactly (ZIPs 42223 TN, 57638 SD, 65761 MO), which silver quarantines as duplicates (D-043).
+KNOWN_QUARANTINED = {"bronze.hrsa_zip_zcta": 3}
 
 # Percent of school totals with no reported enrollment, worst year. Observed: 0.80% (2022, 15 of 1,884).
 MISSING_TOTAL_WARN_PCT = 1.0
@@ -152,6 +157,17 @@ KNOWN_SCHOOLS_WITHOUT_COORDINATES = 7
 # all-grades level only, where Urban's race groups exceed the total by 1 or 2 students (9 in all; the grades
 # match). They are a source quirk and left as delivered. A new mismatch fails.
 KNOWN_RACE_SUM_MISMATCHES = 8
+
+
+# Census 2010 and 2020 resident population of each state (official counts). The block tables must match.
+STATE_POPULATION = {
+    2010: {11: 601_723, 24: 5_773_552, 51: 8_001_024},
+    2020: {11: 689_545, 24: 6_177_224, 51: 8_631_393},
+}
+# Residents the 2010-to-2020 ZIP area weights leave out: 8 in 2010 blocks in neighbor states and 7 in 2020
+# blocks with no ZIP area (D-043). A larger gap means blocks were lost.
+CROSSWALK_LEFT_OUT_FAIL = 100.0
+SHARE_TOLERANCE = 1e-6  # the shares of a ZIP area add up to 1 within rounding
 
 
 def silver_rules(prefix: str) -> list[Rule]:
@@ -183,9 +199,12 @@ def silver_rules(prefix: str) -> list[Rule]:
                 f"silver.quarantine_share.{short(bronze)}",
                 "silver",
                 q(bronze),
-                "Percent of bronze rows rejected into quarantine",
-                f"SELECT 100.0 * (SELECT COUNT(*) FROM {quarantine} WHERE source_table = '{q(source)}') "
-                f"/ GREATEST((SELECT COUNT(*) FROM {q(bronze)}), 1)",
+                "Percent of bronze rows rejected into quarantine"
+                + (f", beyond {KNOWN_QUARANTINED[bronze]} known" if bronze in KNOWN_QUARANTINED else ""),
+                f"SELECT 100.0 * GREATEST("
+                f"(SELECT COUNT(*) FROM {quarantine} WHERE source_table = '{q(source)}')"
+                f" - {KNOWN_QUARANTINED.get(bronze, 0)}, 0)"
+                f" / GREATEST((SELECT COUNT(*) FROM {q(bronze)}), 1)",
                 fail_above=QUARANTINE_FAIL_PCT,
                 warn_above=QUARANTINE_WARN_PCT,
             )
@@ -336,7 +355,80 @@ def silver_rules(prefix: str) -> list[Rule]:
             fail_above=float(KNOWN_SCHOOLS_WITHOUT_COORDINATES),
         )
     )
+    rules.extend(neighborhood_silver_rules(q))
     return rules
+
+
+def neighborhood_silver_rules(q) -> list[Rule]:
+    """The neighborhood layer's silver rules (D-043)."""
+    crosswalk = q("silver.zcta_crosswalk_2010_2020")
+    expected = " UNION ALL ".join(
+        f"SELECT {year} AS year, {state} AS state_fips, {people} AS people"
+        for year, states in STATE_POPULATION.items()
+        for state, people in states.items()
+    )
+    tracts = " UNION ALL ".join(
+        f"SELECT tract_geoid, '{period}' AS period FROM {q(table)}"
+        for table, period in (
+            ("silver.school_tract_2010", "2015-2019"),
+            ("silver.school_tract_2020", "2020-2024"),
+            ("silver.school_tract_2024", "2020-2024"),
+        )
+    )
+    return [
+        count_rule(
+            "silver.block_population_matches_census",
+            "silver",
+            q("silver.census_block_2020"),
+            "The block tables add up to each state's official 2010 and 2020 population "
+            "(state-years that differ)",
+            f"""SELECT COUNT(*) FROM ({expected}) AS e
+                LEFT JOIN (SELECT 2010 AS year, state_fips, SUM(population_2010) AS people
+                           FROM {q("silver.census_block_2010")} GROUP BY state_fips
+                           UNION ALL
+                           SELECT 2020, state_fips, SUM(population_2020)
+                           FROM {q("silver.census_block_2020")} GROUP BY state_fips) AS b
+                  ON b.year = e.year AND b.state_fips = e.state_fips
+                WHERE b.people IS NULL OR b.people <> e.people""",
+        ),
+        count_rule(
+            "silver.crosswalk_shares_add_up",
+            "silver",
+            crosswalk,
+            "Each ZIP area's shares in the 2010-to-2020 weights add up to 1 (ZIP areas that don't)",
+            f"""SELECT
+                  (SELECT COUNT(*) FROM (SELECT zcta_2010 FROM {crosswalk} GROUP BY zcta_2010
+                                         HAVING abs(SUM(share_of_2010) - 1) > {SHARE_TOLERANCE}))
+                + (SELECT COUNT(*) FROM (SELECT zcta_2020 FROM {crosswalk} GROUP BY zcta_2020
+                                         HAVING abs(SUM(share_of_2020) - 1) > {SHARE_TOLERANCE}))""",
+        ),
+        count_rule(
+            "silver.crosswalk_keeps_residents",
+            "silver",
+            crosswalk,
+            "The 2010-to-2020 ZIP area weights hold every 2020 resident of DC, MD and VA "
+            "(residents left out; 15 known)",
+            f"""SELECT abs((SELECT SUM(population_2020) FROM {q("silver.census_block_2020")})
+                         - (SELECT SUM(population_2020) FROM {crosswalk}))""",
+            fail_above=CROSSWALK_LEFT_OUT_FAIL,
+        ),
+        count_rule(
+            "silver.school_tracts_have_acs",
+            "silver",
+            q("silver.acs_tract"),
+            "Every school's tract has an ACS poverty estimate for its period (school-year rows without)",
+            f"""SELECT COUNT(*) FROM ({tracts}) AS s
+                LEFT ANTI JOIN {q("silver.acs_tract")} AS a
+                  ON a.tract_geoid = s.tract_geoid AND a.period = s.period""",
+        ),
+        count_rule(
+            "silver.zillow_values_readable",
+            "silver",
+            q("silver.zillow_zip"),
+            "Every Zillow monthly value is a positive number (values that are not)",
+            f"SELECT coalesce(SUM(unreadable_values), 0) FROM {q('silver.zillow_zip')}",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------- gold
@@ -382,6 +474,24 @@ KNOWN_DISTRICTS_WITHOUT_TEACHERS = 26
 MEPS_LAST_YEAR = 2022
 MEPS_MIN_COVERAGE_PCT = 98.0
 KNOWN_LOW_MEPS_COVERAGE = 1
+
+# Neighborhood layer (D-044).
+DMV_JURISDICTIONS = 23
+# School-years with students whose ZIP code has no ZIP area in DC, MD or VA, in percent, the largest of the
+# three states. Observed: Virginia 0.18% (34 of 18,616), Maryland 0.01%, DC 0.
+UNMATCHED_SCHOOLS_WARN_PCT = 0.5
+UNMATCHED_SCHOOLS_FAIL_PCT = 1.0
+# Each state and period: the share of 2020 residents living in ZIP areas with a Zillow value. Observed: 98.0%
+# to 99.3% (the rest is PO-box and government ZIP areas and Zillow gaps).
+ZILLOW_MIN_RESIDENT_PCT = 97.0
+# Share of estimates flagged unreliable, in percent, the larger of the two periods. Observed: ZIP areas 8.1%
+# and 11.4% (income, rent, home value and poverty), school tracts 7.1% and 12.1%. A jump past 30% means a
+# margin of error formula broke.
+UNRELIABLE_WARN_PCT = 15.0
+UNRELIABLE_FAIL_PCT = 30.0
+# 2020 ZIP areas in DC, MD and VA whose boundary changed (under 95% of residents in the same-code 2010 ZIP
+# area). Fixed by the 2010 and 2020 Census, so any other number means the weights or the geography changed.
+KNOWN_BOUNDARY_CHANGES = 446
 
 
 def gold_rules(
@@ -560,6 +670,7 @@ def gold_rules(
         )
     )
     rules.extend(measure_rules(q, years, states))
+    rules.extend(neighborhood_gold_rules(q))
     return rules
 
 
@@ -628,6 +739,128 @@ def measure_rules(q, years: list[int], states: list[int]) -> list[Rule]:
             )
         )
     return rules
+
+
+def neighborhood_gold_rules(q) -> list[Rule]:
+    """Gold rules for the neighborhood layer (D-044)."""
+    jurisdictions = q("gold.dmv_jurisdiction")
+    schools = q("gold.school_neighborhood_poverty")
+    areas = q("gold.area_profile")
+    profile = q("gold.school_year_profile")
+    percents = ["poverty", "owner_occupied", "renter_occupied"]
+    percents += ["white_nh", "black_nh", "asian_nh", "hispanic", "other_or_multiple_nh"]
+    medians = ["median_household_income", "median_gross_rent", "median_home_value"]
+    out_of_range = " OR ".join(
+        [f"NOT {p}_pct BETWEEN 0 AND 100 OR {p}_pct_moe < 0" for p in percents]
+        + [f"{m} <= 0 OR {m}_moe < 0" for m in medians]
+        + [
+            "NOT zillow_home_value BETWEEN 10000 AND 10000000",
+            "NOT dmv_resident_share BETWEEN 0 AND 1",
+            "NOT meps_poverty_pct_avg BETWEEN 0 AND 100",
+            "NOT tract_poverty_pct_avg BETWEEN 0 AND 100",
+            "students_per_year < 0",
+        ]
+    )
+    rated = [*medians, "poverty"]
+    unreliable = " + ".join(f"COUNT(CASE WHEN {r}_reliability = 'unreliable' THEN 1 END)" for r in rated)
+    estimated = " + ".join(f"COUNT(CASE WHEN {r}_reliability <> 'no_estimate' THEN 1 END)" for r in rated)
+    return [
+        count_rule(
+            "gold.dmv_jurisdictions_complete",
+            "gold",
+            jurisdictions,
+            f"The DMV region has its {DMV_JURISDICTIONS} jurisdictions, each named and served by a district "
+            "(jurisdictions missing, extra or incomplete)",
+            f"""SELECT ABS(COUNT(*) - {DMV_JURISDICTIONS})
+                     + COUNT(CASE WHEN jurisdiction_name IS NULL OR districts = 0 THEN 1 END)
+                FROM {jurisdictions}""",
+        ),
+        count_rule(
+            "gold.school_neighborhood_rows",
+            "gold",
+            schools,
+            "One neighborhood row per school and period in gold.school_year_profile, each with a tract "
+            "(rows missing, extra or without a tract)",
+            f"""SELECT ABS((SELECT COUNT(*) FROM {schools})
+                         - (SELECT COUNT(DISTINCT ncessch, school_year <= 2019) FROM {profile}
+                            WHERE school_year BETWEEN 2015 AND 2024))
+                     + (SELECT COUNT(*) FROM {schools} WHERE tract_geoid IS NULL)""",
+        ),
+        count_rule(
+            "gold.area_profile_rows",
+            "gold",
+            areas,
+            "Two rows (periods) per ZIP area of DC, MD and VA (rows that differ)",
+            f"""SELECT ABS((SELECT COUNT(*) FROM {areas})
+                         - 2 * (SELECT COUNT(*) FROM {q("silver.zcta_2020_geography")} WHERE in_study))""",
+        ),
+        count_rule(
+            "gold.schools_without_zip_area",
+            "gold",
+            areas,
+            "School-years with students whose ZIP code has no ZIP area in DC, MD or VA, in percent "
+            "(the largest state)",
+            f"""SELECT COALESCE(MAX(pct), 0) FROM (
+                  SELECT 100.0 * COUNT(CASE WHEN g.zcta IS NULL THEN 1 END) / COUNT(*) AS pct
+                  FROM {profile} AS p
+                  LEFT JOIN {q("silver.zip_zcta")} AS z ON z.zip = p.zip
+                  LEFT JOIN {q("silver.zcta_2020_geography")} AS g ON g.zcta = z.zcta AND g.in_study
+                  WHERE p.total_enrollment > 0 AND p.school_year BETWEEN 2015 AND 2024
+                  GROUP BY p.state_fips)""",
+            fail_above=UNMATCHED_SCHOOLS_FAIL_PCT,
+            warn_above=UNMATCHED_SCHOOLS_WARN_PCT,
+        ),
+        count_rule(
+            "gold.zillow_coverage",
+            "gold",
+            areas,
+            f"State-periods where ZIP areas with a Zillow value hold under {ZILLOW_MIN_RESIDENT_PCT:g}% "
+            "of residents",
+            f"""SELECT COUNT(*) FROM (
+                  SELECT state_fips, period FROM {areas} GROUP BY state_fips, period
+                  HAVING 100.0 * SUM(CASE WHEN zillow_home_value IS NOT NULL THEN population_2020 ELSE 0 END)
+                         / SUM(population_2020) < {ZILLOW_MIN_RESIDENT_PCT})""",
+        ),
+        count_rule(
+            "gold.neighborhood_values_in_range",
+            "gold",
+            areas,
+            "ZIP area values outside their possible range: percents 0 to 100, dollars above 0, margins of "
+            "error not negative, Zillow 10,000 to 10,000,000 (rows outside)",
+            f"SELECT COUNT(*) FROM {areas} WHERE {out_of_range}",
+        ),
+        count_rule(
+            "gold.area_estimates_unreliable",
+            "gold",
+            areas,
+            "ZIP area income, rent, home value and poverty estimates flagged unreliable, in percent "
+            "(the larger period)",
+            f"""SELECT COALESCE(MAX(pct), 0) FROM (
+                  SELECT 100.0 * ({unreliable}) / ({estimated}) AS pct FROM {areas} GROUP BY period)""",
+            fail_above=UNRELIABLE_FAIL_PCT,
+            warn_above=UNRELIABLE_WARN_PCT,
+        ),
+        count_rule(
+            "gold.school_tract_poverty_unreliable",
+            "gold",
+            schools,
+            "School tract poverty rates flagged unreliable, in percent (the larger period)",
+            f"""SELECT COALESCE(MAX(pct), 0) FROM (
+                  SELECT 100.0 * AVG(CASE WHEN tract_poverty_reliability = 'unreliable' THEN 1 ELSE 0 END)
+                    AS pct
+                  FROM {schools} GROUP BY period)""",
+            fail_above=UNRELIABLE_FAIL_PCT,
+            warn_above=UNRELIABLE_WARN_PCT,
+        ),
+        count_rule(
+            "gold.zip_area_boundary_changes",
+            "gold",
+            areas,
+            f"ZIP areas whose boundary changed in 2020, distance from the {KNOWN_BOUNDARY_CHANGES} known",
+            f"""SELECT ABS(COUNT(*) - {KNOWN_BOUNDARY_CHANGES}) FROM {areas}
+                WHERE period = '2020-2024' AND boundary_changed""",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------- monitor (daily ops-maintenance job, D-032)

@@ -272,6 +272,75 @@ MEPS, share of students in schools with an estimate, 2015-2022: Virginia 99.2-10
 - **SAIPE vs the Census SAIPE API** (`timeseries/poverty/saipe/schdist`): identical for DC Public Schools 2015 and 2024, the six Virginia areas in the mapping (2015), and Montgomery and Prince George's 2024.
 
 
+## v2 neighborhood layer (built 2026-12-12, D-043, D-044)
+
+Census income, poverty, housing and race by ZIP area, Zillow home values, and the poverty of each school's census tract, for all of DC, MD and VA in two periods. Decisions: D-043 (raw to silver), D-044 (gold).
+
+### Sources
+
+| Source | What | Raw folder | Credit |
+|---|---|---|---|
+| ACS 5-year 2015-2019 and 2020-2024 (Census API) | by ZIP area (ZCTA): income, rent, home value medians; poverty; owners and renters; race and Hispanic origin; with 90% margins of error. By tract: poverty (B17001) | `census/acs_zcta/`, `census/acs_tract/` | U.S. Census Bureau |
+| 2010 and 2020 Census blocks and relationship files | block populations, block ZIP areas, 2010-to-2020 block overlaps, ZIP-area parts by state | `census/` | U.S. Census Bureau |
+| Census geocoder | the 2020 tract of the 22 schools new in 2024-25 | `census/school_tracts_2024/` | U.S. Census Bureau |
+| Urban Institute NHGIS geocoding | each school's 2010 and 2020 tract, 2015-2023 | `urban/nhgis/` | Urban Institute (ODC-By) |
+| HRSA ZIP-to-ZCTA crosswalk (2025) | the ZIP area of every postal ZIP code | `hrsa/` | HRSA |
+| Zillow Home Value Index (ZHVI, all homes, middle third, smoothed, seasonally adjusted), by ZIP, monthly | downloaded by hand | `zillow/` | Zillow Research |
+
+### Silver
+
+| Table | Grain |
+|---|---|
+| `acs_zcta` | ZIP area, period (2010 ZIP areas for 2015-2019, 2020 ones for 2020-2024); dollars as published and in 2024 dollars |
+| `acs_tract` | tract, period |
+| `cpi_u_rs` | year (2019, 2024): the R-CPI-U-RS annual averages; factor 1.2307 |
+| `school_tract_2010`, `school_tract_2020`, `school_tract_2024` | school, school year |
+| `census_block_2010`, `census_block_2020`, `census_block_zcta_2020`, `census_block_rel`, `zcta_state_2010`, `zcta_state_2020` | blocks, block overlaps and ZIP-area parts by state |
+| `zcta_crosswalk_2010_2020` | pair of 2010 and 2020 ZIP areas: residents shared, `share_of_2010`, `share_of_2020` |
+| `zcta_2020_geography` | 2020 ZIP area: state and county where most residents live, `in_study`, `boundary_changed` |
+| `zip_zcta` | postal ZIP code |
+| `zillow_zip` | postal ZIP code: average ZHVI per period with months and status |
+
+### Gold
+
+| Table | Rows | Grain |
+|---|---|---|
+| `dmv_jurisdiction` | 23 | county or independent city (DC counts as one) |
+| `school_neighborhood_poverty` | 7,830 (3,936 early, 3,894 late) | school, period |
+| `area_profile` | 2,874 | 2020 ZIP area, period |
+
+The two periods: `2015-2019` (ACS 2015-2019, Zillow 2015-2019, school years 2015-16 to 2019-20) and `2020-2024` (ACS 2020-2024, Zillow 2020-2024, school years 2020-21 to 2024-25).
+
+**How 2015-2019 reaches 2020 ZIP areas.** ACS published 2015-2019 on 2010 ZIP areas. Counts are spread over 2020 ZIP areas by where the 2010 ZIP area's 2020 residents live; medians are averaged, weighted by where the 2020 ZIP area's residents came from, and shown only when the 2010 ZIP areas with a value hold 80% of the residents and the converted households number at least 50. `acs_converted_from_2010` is true on these rows. Where the boundary did not change, the converted values match the published ones closely (income within 0.15% at the median).
+
+**Reliability flags** (`_reliability`): `reliable`, `use_with_caution`, `unreliable`, `no_estimate`.
+
+| Kind | reliable | use_with_caution | unreliable |
+|---|---|---|---|
+| Dollars (CV = MOE / 1.645 / value) | under 15% | 15-30%, or no margin published (top- or bottom-coded) | 30% or more |
+| Percents (margin of error) | under 5 points | 5-10 points | 10 points or more |
+
+| | ZIP areas with income, early / late | Unreliable estimates, early / late |
+|---|---|---|
+| ZIP areas (income, rent, home value, poverty) | 1,259 / 1,247 of 1,437 | 8.1% / 11.4% |
+| School tract poverty | every school-period has a tract | 7.1% / 12.1% |
+
+ZIP areas without an income are mostly PO-box, government and very small ones (276 of the 1,437 have under 500 residents in 2020-2024).
+
+**DMV region.** `in_dmv_region` is true for 446 ZIP areas (DC 57, MD 270, VA 119): more than half their 2020 residents live in the 23 jurisdictions.
+
+**Zillow.** `zillow_home_value` is nominal (dollars of each month), unlike the ACS dollars. ZIP areas with a value hold 98.0-99.3% of each state's residents in each period; DC has 22 ZIP areas with a value, the rest are PO-box and government ZIP areas (`not_covered`).
+
+**Schools in a ZIP area** are matched by their address ZIP code: 99.8% of school-years with students match (Virginia 34 and Maryland 2 do not). Students attend schools by attendance zone, so a ZIP area's schools are not the schools its children attend.
+
+**Examples** (2015-2019 / 2020-2024, income in 2024 dollars):
+
+| ZIP area | Median household income | Poverty | Zillow (nominal) | Schools, students | Average MEPS | Average tract poverty |
+|---|---|---|---|---|---|---|
+| 20001 (DC) | $142,575 / $138,059 | 14.9% / 13.5% | $678,464 / $680,727 | 16, 4,868 / 18, 5,510 | 21.0 / 19.2 | 13.0 / 13.2 |
+| 22201 (Arlington) | $155,464 / $145,000 | 6.2% / 7.3% | $593,395 / $670,836 | 5, 4,632 / 5, 4,234 | 8.2 / 4.3 | 7.3 / 5.7 |
+
+
 ## Divisions (resolved 2026-11-25)
 
 Virginia's 2024 directory lists 209 agencies, but only 131 are regular school divisions (`agency_type` 1). The rest are regional, specialized or state-operated programs (technical centers, Governor's Schools, hospitals, state-operated programs). Agency names change style across years (`ACCOMACK CO PBLC SCHS` became `Accomack County Public Schools`), so display the latest name and join on `leaid`. The district directory (`bronze.ccd_district_directory`) supplies `agency_type`. 132 agencies are regular school divisions in at least one year. Students counted outside those 132 agencies: 97 to 315 per year (0.005% to 0.024%).

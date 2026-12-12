@@ -1,4 +1,4 @@
-"""Pull school data from the Urban Institute Education Data API: CCD, MEPS poverty and SAIPE poverty.
+"""Pull school data from the Urban Institute Education Data API: CCD, MEPS and SAIPE poverty, school tracts.
 
 Writes one JSON Lines file per dataset, state and year, plus a manifest.json
 beside them. The same script runs on a laptop or inside Databricks: only the
@@ -8,6 +8,8 @@ Layout under --out:
     ccd/<dataset>/fips=<state>/year=<year>/part.jsonl     CCD datasets
     meps/schools/fips=<state>/year=<year>/part.jsonl      MEPS, school poverty (D-042)
     saipe/districts/fips=<state>/year=<year>/part.jsonl   SAIPE, district child poverty (D-042)
+    nhgis/census-2010/fips=<state>/year=<year>/part.jsonl each school's 2010 census tract (D-043)
+    nhgis/census-2020/fips=<state>/year=<year>/part.jsonl each school's 2020 census tract (D-043)
     manifest.json
 
 Files are written with sorted rows and sorted keys, so re-running the pull on
@@ -72,6 +74,20 @@ DATASETS = {
         "grades": [None],
         "folder": "saipe/districts",
         "years": (1995, 2024),  # year = the calendar year of the Census estimate
+    },
+    # Each school's census tract (D-043). Each period uses its own tract boundaries, the ones its ACS
+    # estimates use: 2010 tracts for ACS 2015-2019, 2020 tracts for ACS 2020-2024. Urban has no 2024 yet.
+    "nhgis_2010": {
+        "path": "schools/nhgis/census-2010/{year}/",
+        "grades": [None],
+        "folder": "nhgis/census-2010",
+        "years": (2015, 2019),  # the early period only
+    },
+    "nhgis_2020": {
+        "path": "schools/nhgis/census-2020/{year}/",
+        "grades": [None],
+        "folder": "nhgis/census-2020",
+        "years": (2020, 2023),  # the late period, up to Urban's last year
     },
 }
 DEFAULT_DATASETS = ["directory", "district_directory", "enrollment"]

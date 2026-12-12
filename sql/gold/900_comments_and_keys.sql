@@ -3,7 +3,7 @@
 -- Year meaning (Urban Institute codebook): school_year is the year the school year BEGINS, so 2023 means the
 -- 2023-24 school year (fall membership counted in fall 2023). school_year_label shows it as text.
 -- Informational keys are not enforced by Databricks. They document how tables join.
--- Run after the 010 to 085 gold files.
+-- Run after the 010 to 095 gold files.
 
 -- ===== gold.state_year_enrollment =====
 COMMENT ON COLUMN gold.state_year_enrollment.state_fips IS 'Federal FIPS code of the state: Virginia = 51, Maryland = 24, District of Columbia = 11. Join key.';
@@ -164,6 +164,107 @@ COMMENT ON COLUMN gold.school_year_measures.reduced_price_lunch IS 'Students eli
 COMMENT ON COLUMN gold.school_year_measures.free_or_reduced_price_lunch IS 'Students eligible for free or reduced-price lunch (FRL, FARMS), as reported by the state. Same limits as free_lunch.';
 COMMENT ON COLUMN gold.school_year_measures.direct_certification IS 'Students directly certified for free meals (through SNAP, TANF and similar programs), as reported by the state. Reported only in some years: Virginia from 2022, Maryland fully from 2019, DC from 2016. Never for trends or comparisons.';
 
+-- ===== gold.dmv_jurisdiction =====
+COMMENT ON COLUMN gold.dmv_jurisdiction.county_fips IS 'Five-digit federal FIPS code of the county or independent city (state + county), for example 51059 for Fairfax County. Join key; matches gold.area_profile.county_fips.';
+COMMENT ON COLUMN gold.dmv_jurisdiction.jurisdiction_name IS 'Name of the jurisdiction as the Census Bureau writes it, for example Fairfax County, Fairfax city, Baltimore city or District of Columbia. Virginia''s independent cities are separate from the county of the same name (Fairfax city is not part of Fairfax County).';
+COMMENT ON COLUMN gold.dmv_jurisdiction.jurisdiction_type IS 'County, City (an independent city: Baltimore and the Virginia cities) or District (DC).';
+COMMENT ON COLUMN gold.dmv_jurisdiction.state_fips IS 'Federal FIPS code of the state: Virginia = 51, Maryland = 24, District of Columbia = 11.';
+COMMENT ON COLUMN gold.dmv_jurisdiction.state_name IS 'State name: Virginia, Maryland or District of Columbia.';
+COMMENT ON COLUMN gold.dmv_jurisdiction.districts IS 'Number of school districts that serve the jurisdiction (DC: DC Public Schools plus each public charter school district that existed from 2015-16 to 2024-25).';
+COMMENT ON COLUMN gold.dmv_jurisdiction.charter_districts IS 'Number of those districts that are DC public charter school districts (0 outside DC).';
+COMMENT ON COLUMN gold.dmv_jurisdiction.district_names IS 'The districts that serve the jurisdiction, for example Fairfax County Public Schools. Fairfax city is served by Fairfax County Public Schools. DC lists DC Public Schools and the number of public charter school districts.';
+COMMENT ON COLUMN gold.dmv_jurisdiction.district_leaids IS 'Federal 7-digit IDs (leaid) of those districts, as a list. Join to the district tables with array_contains(district_leaids, leaid).';
+
+-- ===== gold.school_neighborhood_poverty =====
+COMMENT ON COLUMN gold.school_neighborhood_poverty.ncessch IS 'Federal 12-digit school identifier. Join key.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.school_name IS 'School name in its latest school year of the period.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.leaid IS 'Federal 7-digit identifier of the school''s district or agency in its latest school year of the period.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.district_name IS 'Latest name of the school''s district or agency.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.state_fips IS 'Federal FIPS code of the state: Virginia = 51, Maryland = 24, District of Columbia = 11.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.state_name IS 'State name.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.period IS 'Period as text: 2015-2019 (the early period: ACS 2015-2019, school years 2015-16 to 2019-20) or 2020-2024 (the late period: ACS 2020-2024, school years 2020-21 to 2024-25). The two do not overlap, so they can be compared. Join key.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.school_years_label IS 'The school years of the period as text: 2015-16 to 2019-20 or 2020-21 to 2024-25.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.school_years_in_period IS 'Number of the period''s school years the school is listed in (1 to 5).';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_geoid IS '11-digit census tract (state, county, tract) the school sits in, in its latest school year of the period: a 2010 tract for 2015-2019, a 2020 tract for 2020-2024 (as ACS publishes them). Placed by the Urban Institute from the school''s address; 2024-25 schools new that year by the Census geocoder.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_county_fips IS 'Five-digit FIPS code of the county or independent city the tract is in. Can differ from the school''s district (a school near a county line).';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_name IS 'The Census Bureau''s name of the tract, for example Census Tract 4001; Arlington County; Virginia.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_school_year IS 'The school year (beginning year) the tract is taken from: the school''s latest year in the period.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tracts_in_period IS 'Number of different tracts the school sat in during the period. Above 1 when the school moved or its location was corrected.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_poverty_universe IS 'Residents of the tract whose poverty status is known (ACS 5-year; leaves out people in college dormitories, prisons and similar group quarters).';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_below_poverty IS 'Residents of the tract below the federal poverty line (ACS 5-year, table B17001).';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_poverty_pct IS 'Percent of the tract''s residents below the federal poverty line, 0 to 100 (ACS 5-year estimate for the period). Also called neighborhood poverty or school neighborhood poverty. Describes the area around the school, not its students: for students in poverty use gold.school_year_measures.meps_poverty_pct. Quote tract_poverty_pct_moe with it.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_poverty_pct_moe IS 'Margin of error of tract_poverty_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.school_neighborhood_poverty.tract_poverty_reliability IS 'Reliability of tract_poverty_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+
+-- ===== gold.area_profile =====
+COMMENT ON COLUMN gold.area_profile.zcta IS 'Five-digit ZIP Code Tabulation Area (ZCTA, 2020): the Census Bureau''s area for a residential ZIP code, usually the same digits as the ZIP code. Also called ZIP, ZIP code or ZIP area. PO-box and single-building ZIP codes have none. Join key.';
+COMMENT ON COLUMN gold.area_profile.period IS 'Period as text: 2015-2019 (the early period: ACS 2015-2019, school years 2015-16 to 2019-20) or 2020-2024 (the late period: ACS 2020-2024, school years 2020-21 to 2024-25). The two do not overlap, so they can be compared. Join key.';
+COMMENT ON COLUMN gold.area_profile.school_years_label IS 'The school years of the period as text: 2015-16 to 2019-20 or 2020-21 to 2024-25.';
+COMMENT ON COLUMN gold.area_profile.state_fips IS 'FIPS code of the state where most of the ZIP area''s 2020 residents live: 51 Virginia, 24 Maryland, 11 District of Columbia. ZIP areas can cross state lines.';
+COMMENT ON COLUMN gold.area_profile.state_name IS 'State where most of the ZIP area''s 2020 residents live.';
+COMMENT ON COLUMN gold.area_profile.county_fips IS 'Five-digit FIPS code of the county or independent city where most of the ZIP area''s 2020 residents live. Join to gold.dmv_jurisdiction.';
+COMMENT ON COLUMN gold.area_profile.county_name IS 'County or independent city where most of the ZIP area''s 2020 residents live, for example Fairfax County, Alexandria city or District of Columbia.';
+COMMENT ON COLUMN gold.area_profile.in_dmv_region IS 'True when more than half of the ZIP area''s 2020 residents live in the 23 DMV jurisdictions (gold.dmv_jurisdiction: DC and the nearby Maryland and Virginia counties and cities). Use it for questions about the DMV, the DC area or the Washington region.';
+COMMENT ON COLUMN gold.area_profile.dmv_resident_share IS 'Share (0 to 1) of the ZIP area''s 2020 residents who live in the 23 DMV jurisdictions.';
+COMMENT ON COLUMN gold.area_profile.population_2020 IS 'Residents of the ZIP area in the 2020 Census (a full count, not an estimate), all states.';
+COMMENT ON COLUMN gold.area_profile.boundary_changed IS 'True when the ZIP area''s boundary changed noticeably in 2020: under 95% of its 2020 residents lived in the 2010 ZIP area with the same code. Its 2015-2019 values are converted from 2010 ZIP areas and compare less well across periods.';
+COMMENT ON COLUMN gold.area_profile.same_code_share IS 'Share (0 to 1) of the ZIP area''s 2020 residents who were in the 2010 ZIP area with the same code.';
+COMMENT ON COLUMN gold.area_profile.acs_converted_from_2010 IS 'True for 2015-2019 rows: ACS published 2015-2019 on 2010 ZIP areas, so the values are converted to the 2020 ZIP area by where its 2020 residents lived (counts spread, medians averaged). An approximation, closest when boundary_changed is false.';
+COMMENT ON COLUMN gold.area_profile.acs_population IS 'Residents of the ZIP area (ACS 5-year estimate for the period).';
+COMMENT ON COLUMN gold.area_profile.acs_population_moe IS 'Margin of error of acs_population (90% confidence).';
+COMMENT ON COLUMN gold.area_profile.dollar_year_as_published IS 'Dollar year of the _as_published columns: 2019 for 2015-2019, 2024 for 2020-2024.';
+COMMENT ON COLUMN gold.area_profile.poverty_universe IS 'Residents whose poverty status is known (ACS 5-year), the base of poverty_pct.';
+COMMENT ON COLUMN gold.area_profile.occupied_units IS 'Occupied homes, that is households (ACS 5-year), the base of owner_occupied_pct and renter_occupied_pct.';
+COMMENT ON COLUMN gold.area_profile.zillow_home_value IS 'Typical home value in the ZIP code: the Zillow Home Value Index (all homes, middle third of values) averaged over the months of the period. In dollars of each month, NOT adjusted for prices, unlike the ACS dollars. Empty when Zillow had under 12 months in the period. Credit: Zillow Research. Neutral fact only: never use it to say where to buy or live.';
+COMMENT ON COLUMN gold.area_profile.zillow_months IS 'Months of the period (out of 60) with a Zillow value.';
+COMMENT ON COLUMN gold.area_profile.zillow_status IS 'complete (all 60 months), partial (12 to 59 months, value shown), too_few (1 to 11 months, no value), none (no month), not_covered (Zillow does not cover the ZIP code).';
+COMMENT ON COLUMN gold.area_profile.schools IS 'Number of public schools with students whose address ZIP code is in this ZIP area, in any school year of the period.';
+COMMENT ON COLUMN gold.area_profile.students_per_year IS 'Students in those schools, averaged over the period''s school years (fall membership). Students attend schools by attendance zone, not by ZIP code, so this is not the number of children living in the ZIP area.';
+COMMENT ON COLUMN gold.area_profile.meps_poverty_pct_avg IS 'Average estimated percent of students in poverty (MEPS) of those schools, weighted by students, 0 to 100. MEPS ends with 2022-23, so the late period covers 2020-21 to 2022-23 only (see meps_first_school_year, meps_last_school_year).';
+COMMENT ON COLUMN gold.area_profile.meps_students_covered_pct IS 'Percent of the schools'' students (summed over the period''s school years) in school-years with an MEPS estimate.';
+COMMENT ON COLUMN gold.area_profile.meps_first_school_year IS 'First school year (beginning year) in meps_poverty_pct_avg.';
+COMMENT ON COLUMN gold.area_profile.meps_last_school_year IS 'Last school year (beginning year) in meps_poverty_pct_avg: 2022 at most.';
+COMMENT ON COLUMN gold.area_profile.tract_poverty_pct_avg IS 'Average neighborhood poverty of those schools: the percent of residents below the poverty line in each school''s census tract (gold.school_neighborhood_poverty), weighted by students.';
+COMMENT ON COLUMN gold.area_profile.median_household_income IS 'Median household income (ACS 5-year), in 2024 dollars for both periods (2015-2019 converted with the R-CPI-U-RS price index). Use this to compare periods. Empty when the Census Bureau had too few cases (see the _note column).';
+COMMENT ON COLUMN gold.area_profile.median_household_income_moe IS 'Margin of error of median_household_income in 2024 dollars (90% confidence).';
+COMMENT ON COLUMN gold.area_profile.median_household_income_reliability IS 'Reliability of median_household_income, from its coefficient of variation (margin of error / 1.645 / value): reliable (under 15%), use_with_caution (15 to 30%, or no margin of error published), unreliable (30% or more), no_estimate (no value). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.median_household_income_note IS 'Why median_household_income is empty or limited: not_computed (too few cases), top_coded (the Census Bureau''s highest value, meaning that much or more), bottom_coded (its lowest value, that much or less), moe_not_computed or moe_open_interval (no margin of error). Empty when the value is ordinary.';
+COMMENT ON COLUMN gold.area_profile.median_household_income_as_published IS 'The median household income in the dollars the Census Bureau published it in (dollar_year_as_published), not adjusted.';
+COMMENT ON COLUMN gold.area_profile.median_gross_rent IS 'Median monthly gross rent, rent plus utilities (ACS 5-year), in 2024 dollars for both periods (2015-2019 converted with the R-CPI-U-RS price index). Use this to compare periods. Empty when the Census Bureau had too few cases (see the _note column).';
+COMMENT ON COLUMN gold.area_profile.median_gross_rent_moe IS 'Margin of error of median_gross_rent in 2024 dollars (90% confidence).';
+COMMENT ON COLUMN gold.area_profile.median_gross_rent_reliability IS 'Reliability of median_gross_rent, from its coefficient of variation (margin of error / 1.645 / value): reliable (under 15%), use_with_caution (15 to 30%, or no margin of error published), unreliable (30% or more), no_estimate (no value). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.median_gross_rent_note IS 'Why median_gross_rent is empty or limited: not_computed (too few cases), top_coded (the Census Bureau''s highest value, meaning that much or more), bottom_coded (its lowest value, that much or less), moe_not_computed or moe_open_interval (no margin of error). Empty when the value is ordinary.';
+COMMENT ON COLUMN gold.area_profile.median_gross_rent_as_published IS 'The median gross rent in the dollars the Census Bureau published it in (dollar_year_as_published), not adjusted.';
+COMMENT ON COLUMN gold.area_profile.median_home_value IS 'Median value of owner-occupied homes, as owners estimate it (ACS 5-year), in 2024 dollars for both periods (2015-2019 converted with the R-CPI-U-RS price index). Use this to compare periods. Empty when the Census Bureau had too few cases (see the _note column).';
+COMMENT ON COLUMN gold.area_profile.median_home_value_moe IS 'Margin of error of median_home_value in 2024 dollars (90% confidence).';
+COMMENT ON COLUMN gold.area_profile.median_home_value_reliability IS 'Reliability of median_home_value, from its coefficient of variation (margin of error / 1.645 / value): reliable (under 15%), use_with_caution (15 to 30%, or no margin of error published), unreliable (30% or more), no_estimate (no value). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.median_home_value_note IS 'Why median_home_value is empty or limited: not_computed (too few cases), top_coded (the Census Bureau''s highest value, meaning that much or more), bottom_coded (its lowest value, that much or less), moe_not_computed or moe_open_interval (no margin of error). Empty when the value is ordinary.';
+COMMENT ON COLUMN gold.area_profile.median_home_value_as_published IS 'The median home value in the dollars the Census Bureau published it in (dollar_year_as_published), not adjusted.';
+COMMENT ON COLUMN gold.area_profile.poverty_pct IS 'Percent of residents below the federal poverty line, 0 to 100 (ACS 5-year). Also called poverty rate.';
+COMMENT ON COLUMN gold.area_profile.poverty_pct_moe IS 'Margin of error of poverty_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.poverty_reliability IS 'Reliability of poverty_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.owner_occupied_pct IS 'Percent of households that own their home, 0 to 100 (ACS 5-year). Also called homeownership rate, owners.';
+COMMENT ON COLUMN gold.area_profile.owner_occupied_pct_moe IS 'Margin of error of owner_occupied_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.owner_occupied_reliability IS 'Reliability of owner_occupied_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.renter_occupied_pct IS 'Percent of households that rent their home, 0 to 100 (ACS 5-year). Also called renters.';
+COMMENT ON COLUMN gold.area_profile.renter_occupied_pct_moe IS 'Margin of error of renter_occupied_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.renter_occupied_reliability IS 'Reliability of renter_occupied_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.white_nh_pct IS 'Percent of residents who are White, not Hispanic or Latino, 0 to 100 (ACS 5-year). Also called White.';
+COMMENT ON COLUMN gold.area_profile.white_nh_pct_moe IS 'Margin of error of white_nh_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.white_nh_reliability IS 'Reliability of white_nh_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.black_nh_pct IS 'Percent of residents who are Black or African American, not Hispanic or Latino, 0 to 100 (ACS 5-year). Also called Black.';
+COMMENT ON COLUMN gold.area_profile.black_nh_pct_moe IS 'Margin of error of black_nh_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.black_nh_reliability IS 'Reliability of black_nh_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.asian_nh_pct IS 'Percent of residents who are Asian, not Hispanic or Latino, 0 to 100 (ACS 5-year). Also called Asian.';
+COMMENT ON COLUMN gold.area_profile.asian_nh_pct_moe IS 'Margin of error of asian_nh_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.asian_nh_reliability IS 'Reliability of asian_nh_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.hispanic_pct IS 'Percent of residents who are Hispanic or Latino, of any race, 0 to 100 (ACS 5-year). Also called Hispanic, Latino.';
+COMMENT ON COLUMN gold.area_profile.hispanic_pct_moe IS 'Margin of error of hispanic_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.hispanic_reliability IS 'Reliability of hispanic_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+COMMENT ON COLUMN gold.area_profile.other_or_multiple_nh_pct IS 'Percent of residents who are not Hispanic or Latino and are American Indian or Alaska Native, Native Hawaiian or Pacific Islander, some other race, or two or more races, 0 to 100 (ACS 5-year). Also called other races, multiracial.';
+COMMENT ON COLUMN gold.area_profile.other_or_multiple_nh_pct_moe IS 'Margin of error of other_or_multiple_nh_pct in percentage points (90% confidence): the true value is likely within this many points either way.';
+COMMENT ON COLUMN gold.area_profile.other_or_multiple_nh_reliability IS 'Reliability of other_or_multiple_nh_pct, from its margin of error in percentage points: reliable (under 5), use_with_caution (5 to 10), unreliable (10 or more), no_estimate (no residents to compute it from). Leave unreliable values out of comparisons and correlations.';
+
 -- ===== informational primary keys (columns must be NOT NULL first) =====
 ALTER TABLE gold.state_year_enrollment ALTER COLUMN state_fips SET NOT NULL;
 ALTER TABLE gold.state_year_enrollment ALTER COLUMN school_year SET NOT NULL;
@@ -204,6 +305,17 @@ ALTER TABLE gold.district_year_measures ADD CONSTRAINT pk_district_year_measures
 ALTER TABLE gold.school_year_measures ALTER COLUMN ncessch SET NOT NULL;
 ALTER TABLE gold.school_year_measures ALTER COLUMN school_year SET NOT NULL;
 ALTER TABLE gold.school_year_measures ADD CONSTRAINT pk_school_year_measures PRIMARY KEY (ncessch, school_year);
+
+ALTER TABLE gold.dmv_jurisdiction ALTER COLUMN county_fips SET NOT NULL;
+ALTER TABLE gold.dmv_jurisdiction ADD CONSTRAINT pk_dmv_jurisdiction PRIMARY KEY (county_fips);
+
+ALTER TABLE gold.school_neighborhood_poverty ALTER COLUMN ncessch SET NOT NULL;
+ALTER TABLE gold.school_neighborhood_poverty ALTER COLUMN period SET NOT NULL;
+ALTER TABLE gold.school_neighborhood_poverty ADD CONSTRAINT pk_school_neighborhood_poverty PRIMARY KEY (ncessch, period);
+
+ALTER TABLE gold.area_profile ALTER COLUMN zcta SET NOT NULL;
+ALTER TABLE gold.area_profile ALTER COLUMN period SET NOT NULL;
+ALTER TABLE gold.area_profile ADD CONSTRAINT pk_area_profile PRIMARY KEY (zcta, period);
 
 -- ===== informational foreign keys =====
 ALTER TABLE gold.district_year_enrollment ADD CONSTRAINT fk_district_year_state

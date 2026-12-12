@@ -174,3 +174,70 @@ def test_meps_and_saipe_paths_are_accepted(path, folder):  # D-042
 def test_other_folders_of_the_new_sources_are_refused(path):
     with pytest.raises(ValueError):
         bl.split_path(path)
+
+
+@pytest.mark.parametrize(
+    "path, folder, inner",
+    [
+        (
+            "nhgis/census-2010/fips=51/year=2015/part.jsonl",
+            "nhgis/census-2010/",
+            "fips=51/year=2015/part.jsonl",
+        ),
+        ("census/acs_zcta/period=2015-2019/part.jsonl", "acs_zcta/", "period=2015-2019/part.jsonl"),
+        (
+            "census/acs_tract/period=2020-2024/fips=24/part.jsonl",
+            "acs_tract/",
+            "period=2020-2024/fips=24/part.jsonl",
+        ),
+        ("census/block_rel/fips=51/part.jsonl", "block_rel/", "fips=51/part.jsonl"),
+        ("census/zcta_state_2010/part.jsonl", "zcta_state_2010/", "part.jsonl"),
+        ("hrsa/zip_zcta/part.jsonl", "zip_zcta/", "part.jsonl"),
+        (
+            "zillow/Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv",
+            "",
+            "Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv",
+        ),
+    ],
+)
+def test_paths_of_the_neighborhood_sources_are_accepted(path, folder, inner):  # D-043
+    assert bl.split_path(path) == (folder, inner)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "census/acs_zcta/period=2015-2019/../../x/part.jsonl",
+        "census/other/fips=51/part.jsonl",
+        "census/ccd/directory/fips=51/year=2015/part.jsonl",  # an Urban layout under another source
+        "hrsa/zip_zcta/part 2.jsonl",
+        "zillow/Zip_zhvi_x_month.csv') OR true --",
+        "zillow/sub/Zip_zhvi_x_month.csv",
+        "acs_zcta/period=2015-2019/part.jsonl",  # a Census file without its source is read as Urban's
+    ],
+)
+def test_unexpected_paths_of_the_neighborhood_sources_are_refused(path):
+    with pytest.raises(ValueError):
+        bl.split_path(path)
+
+
+def test_reload_of_another_source_uses_its_folder_beside_urban():
+    reload = bl.reload_plan(
+        "v2_bronze.acs_tract",
+        "/Volumes/w/v2_bronze/raw/urban",
+        "census/acs_tract/period=2015-2019/fips=11/part.jsonl",
+    )
+    copy = reload.stage[1]
+    assert "FROM '/Volumes/w/v2_bronze/raw/census/acs_tract/'" in copy
+    assert "FILES = ('period=2015-2019/fips=11/part.jsonl')" in copy and "FILEFORMAT = JSON" in copy
+    assert "'/Volumes/w/v2_bronze/raw/census/acs_tract/period=2015-2019/fips=11/part.jsonl'" in reload.replace
+
+
+def test_reload_of_the_zillow_csv_reads_csv_with_its_header():
+    name = "Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv"
+    reload = bl.reload_plan(
+        "v2_bronze.zillow_zhvi", "/Volumes/w/v2_bronze/raw/urban", f"zillow/{name}", "CSV"
+    )
+    copy = reload.stage[1]
+    assert "FROM '/Volumes/w/v2_bronze/raw/zillow/'" in copy and f"FILES = ('{name}')" in copy
+    assert "FILEFORMAT = CSV" in copy and "'header' = 'true'" in copy and "primitivesAsString" not in copy
