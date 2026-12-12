@@ -760,6 +760,8 @@ def neighborhood_gold_rules(q) -> list[Rule]:
             "NOT tract_poverty_pct_avg BETWEEN 0 AND 100",
             "students_per_year < 0",
         ]
+        + [f"NOT students_{g}_pct BETWEEN 0 AND 100" for g in ("white", "black", "hispanic", "asian")]
+        + ["NOT students_other_or_multiple_pct BETWEEN 0 AND 100"]
     )
     rated = [*medians, "poverty"]
     unreliable = " + ".join(f"COUNT(CASE WHEN {r}_reliability = 'unreliable' THEN 1 END)" for r in rated)
