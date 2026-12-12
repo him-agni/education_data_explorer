@@ -475,6 +475,24 @@ MEPS_LAST_YEAR = 2022
 MEPS_MIN_COVERAGE_PCT = 98.0
 KNOWN_LOW_MEPS_COVERAGE = 1
 
+# Neighborhood layer (D-044).
+DMV_JURISDICTIONS = 23
+# School-years with students whose ZIP code has no ZIP area in DC, MD or VA, in percent, the largest of the
+# three states. Observed: Virginia 0.18% (34 of 18,616), Maryland 0.01%, DC 0.
+UNMATCHED_SCHOOLS_WARN_PCT = 0.5
+UNMATCHED_SCHOOLS_FAIL_PCT = 1.0
+# Each state and period: the share of 2020 residents living in ZIP areas with a Zillow value. Observed: 98.0%
+# to 99.3% (the rest is PO-box and government ZIP areas and Zillow gaps).
+ZILLOW_MIN_RESIDENT_PCT = 97.0
+# Share of estimates flagged unreliable, in percent, the larger of the two periods. Observed: ZIP areas 8.1%
+# and 11.4% (income, rent, home value and poverty), school tracts 7.1% and 12.1%. A jump past 30% means a
+# margin of error formula broke.
+UNRELIABLE_WARN_PCT = 15.0
+UNRELIABLE_FAIL_PCT = 30.0
+# 2020 ZIP areas in DC, MD and VA whose boundary changed (under 95% of residents in the same-code 2010 ZIP
+# area). Fixed by the 2010 and 2020 Census, so any other number means the weights or the geography changed.
+KNOWN_BOUNDARY_CHANGES = 446
+
 
 def gold_rules(
     prefix: str, years: list[int], gold_schema: str = "gold", states: list[int] | None = None
@@ -652,6 +670,7 @@ def gold_rules(
         )
     )
     rules.extend(measure_rules(q, years, states))
+    rules.extend(neighborhood_gold_rules(q))
     return rules
 
 
@@ -720,6 +739,128 @@ def measure_rules(q, years: list[int], states: list[int]) -> list[Rule]:
             )
         )
     return rules
+
+
+def neighborhood_gold_rules(q) -> list[Rule]:
+    """Gold rules for the neighborhood layer (D-044)."""
+    jurisdictions = q("gold.dmv_jurisdiction")
+    schools = q("gold.school_neighborhood_poverty")
+    areas = q("gold.area_profile")
+    profile = q("gold.school_year_profile")
+    percents = ["poverty", "owner_occupied", "renter_occupied"]
+    percents += ["white_nh", "black_nh", "asian_nh", "hispanic", "other_or_multiple_nh"]
+    medians = ["median_household_income", "median_gross_rent", "median_home_value"]
+    out_of_range = " OR ".join(
+        [f"NOT {p}_pct BETWEEN 0 AND 100 OR {p}_pct_moe < 0" for p in percents]
+        + [f"{m} <= 0 OR {m}_moe < 0" for m in medians]
+        + [
+            "NOT zillow_home_value BETWEEN 10000 AND 10000000",
+            "NOT dmv_resident_share BETWEEN 0 AND 1",
+            "NOT meps_poverty_pct_avg BETWEEN 0 AND 100",
+            "NOT tract_poverty_pct_avg BETWEEN 0 AND 100",
+            "students_per_year < 0",
+        ]
+    )
+    rated = [*medians, "poverty"]
+    unreliable = " + ".join(f"COUNT(CASE WHEN {r}_reliability = 'unreliable' THEN 1 END)" for r in rated)
+    estimated = " + ".join(f"COUNT(CASE WHEN {r}_reliability <> 'no_estimate' THEN 1 END)" for r in rated)
+    return [
+        count_rule(
+            "gold.dmv_jurisdictions_complete",
+            "gold",
+            jurisdictions,
+            f"The DMV region has its {DMV_JURISDICTIONS} jurisdictions, each named and served by a district "
+            "(jurisdictions missing, extra or incomplete)",
+            f"""SELECT ABS(COUNT(*) - {DMV_JURISDICTIONS})
+                     + COUNT(CASE WHEN jurisdiction_name IS NULL OR districts = 0 THEN 1 END)
+                FROM {jurisdictions}""",
+        ),
+        count_rule(
+            "gold.school_neighborhood_rows",
+            "gold",
+            schools,
+            "One neighborhood row per school and period in gold.school_year_profile, each with a tract "
+            "(rows missing, extra or without a tract)",
+            f"""SELECT ABS((SELECT COUNT(*) FROM {schools})
+                         - (SELECT COUNT(DISTINCT ncessch, school_year <= 2019) FROM {profile}
+                            WHERE school_year BETWEEN 2015 AND 2024))
+                     + (SELECT COUNT(*) FROM {schools} WHERE tract_geoid IS NULL)""",
+        ),
+        count_rule(
+            "gold.area_profile_rows",
+            "gold",
+            areas,
+            "Two rows (periods) per ZIP area of DC, MD and VA (rows that differ)",
+            f"""SELECT ABS((SELECT COUNT(*) FROM {areas})
+                         - 2 * (SELECT COUNT(*) FROM {q("silver.zcta_2020_geography")} WHERE in_study))""",
+        ),
+        count_rule(
+            "gold.schools_without_zip_area",
+            "gold",
+            areas,
+            "School-years with students whose ZIP code has no ZIP area in DC, MD or VA, in percent "
+            "(the largest state)",
+            f"""SELECT COALESCE(MAX(pct), 0) FROM (
+                  SELECT 100.0 * COUNT(CASE WHEN g.zcta IS NULL THEN 1 END) / COUNT(*) AS pct
+                  FROM {profile} AS p
+                  LEFT JOIN {q("silver.zip_zcta")} AS z ON z.zip = p.zip
+                  LEFT JOIN {q("silver.zcta_2020_geography")} AS g ON g.zcta = z.zcta AND g.in_study
+                  WHERE p.total_enrollment > 0 AND p.school_year BETWEEN 2015 AND 2024
+                  GROUP BY p.state_fips)""",
+            fail_above=UNMATCHED_SCHOOLS_FAIL_PCT,
+            warn_above=UNMATCHED_SCHOOLS_WARN_PCT,
+        ),
+        count_rule(
+            "gold.zillow_coverage",
+            "gold",
+            areas,
+            f"State-periods where ZIP areas with a Zillow value hold under {ZILLOW_MIN_RESIDENT_PCT:g}% "
+            "of residents",
+            f"""SELECT COUNT(*) FROM (
+                  SELECT state_fips, period FROM {areas} GROUP BY state_fips, period
+                  HAVING 100.0 * SUM(CASE WHEN zillow_home_value IS NOT NULL THEN population_2020 ELSE 0 END)
+                         / SUM(population_2020) < {ZILLOW_MIN_RESIDENT_PCT})""",
+        ),
+        count_rule(
+            "gold.neighborhood_values_in_range",
+            "gold",
+            areas,
+            "ZIP area values outside their possible range: percents 0 to 100, dollars above 0, margins of "
+            "error not negative, Zillow 10,000 to 10,000,000 (rows outside)",
+            f"SELECT COUNT(*) FROM {areas} WHERE {out_of_range}",
+        ),
+        count_rule(
+            "gold.area_estimates_unreliable",
+            "gold",
+            areas,
+            "ZIP area income, rent, home value and poverty estimates flagged unreliable, in percent "
+            "(the larger period)",
+            f"""SELECT COALESCE(MAX(pct), 0) FROM (
+                  SELECT 100.0 * ({unreliable}) / ({estimated}) AS pct FROM {areas} GROUP BY period)""",
+            fail_above=UNRELIABLE_FAIL_PCT,
+            warn_above=UNRELIABLE_WARN_PCT,
+        ),
+        count_rule(
+            "gold.school_tract_poverty_unreliable",
+            "gold",
+            schools,
+            "School tract poverty rates flagged unreliable, in percent (the larger period)",
+            f"""SELECT COALESCE(MAX(pct), 0) FROM (
+                  SELECT 100.0 * AVG(CASE WHEN tract_poverty_reliability = 'unreliable' THEN 1 ELSE 0 END)
+                    AS pct
+                  FROM {schools} GROUP BY period)""",
+            fail_above=UNRELIABLE_FAIL_PCT,
+            warn_above=UNRELIABLE_WARN_PCT,
+        ),
+        count_rule(
+            "gold.zip_area_boundary_changes",
+            "gold",
+            areas,
+            f"ZIP areas whose boundary changed in 2020, distance from the {KNOWN_BOUNDARY_CHANGES} known",
+            f"""SELECT ABS(COUNT(*) - {KNOWN_BOUNDARY_CHANGES}) FROM {areas}
+                WHERE period = '2020-2024' AND boundary_changed""",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------- monitor (daily ops-maintenance job, D-032)

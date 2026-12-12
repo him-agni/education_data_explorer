@@ -81,8 +81,8 @@ def test_rule_ids_are_unique_and_named_by_layer():
 def test_rule_counts_per_layer():
     assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 9  # Urban's 8 tables (D-043) + the ledger rule
     assert len(dq.build_rules("silver")) == 95  # D-043: 13 balanced tables, 2 derived, 5 neighborhood rules
-    assert len(dq.build_rules("gold", years=[2015])) == 32
-    assert len(dq.build_rules("gold", years=[2023, 2024])) == 31  # no MEPS after 2022 (D-042)
+    assert len(dq.build_rules("gold", years=[2015])) == 47
+    assert len(dq.build_rules("gold", years=[2023, 2024])) == 46  # no MEPS after 2022 (D-042)
 
 
 def test_every_rule_can_fail_or_warn():

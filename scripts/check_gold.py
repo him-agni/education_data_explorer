@@ -28,6 +28,9 @@ KEYS = {
     "gold.district_year_grade_demographics": ["leaid", "school_year", "grade_code", "race_code"],
     "gold.district_year_measures": ["leaid", "school_year"],  # D-042
     "gold.school_year_measures": ["ncessch", "school_year"],  # D-042
+    "gold.dmv_jurisdiction": ["county_fips"],  # D-044
+    "gold.school_neighborhood_poverty": ["ncessch", "period"],  # D-044
+    "gold.area_profile": ["zcta", "period"],  # D-044
 }
 
 # Districts leave out regional, specialized and state-operated agencies, so their total is a little below the

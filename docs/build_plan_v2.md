@@ -11,7 +11,7 @@ This file is the v2 plan. The v1 plan stays in [`build_plan.md`](build_plan.md).
 | 0. Feasibility and terms | Done 2026-12-11, approved by Himani. Gate met. Results in [`feasibility_v2.md`](feasibility_v2.md), decisions in D-040. |
 | 1. Three states | Done 2026-12-11, approved by Himani. All rules pass (bronze 5, silver 25, gold 23), benchmark answers identical, outside checks done (D-041). |
 | 2. School measures | Done 2026-12-11, approved by Himani. All rules pass (bronze 7, silver 36, gold 32), outside checks done (D-042). |
-| 3. Neighborhood layer | In progress: step 1 (raw pulls) and step 2 (bronze, 20 rules pass with the geocoded schools) done 2026-12-11; step 3 (silver, 95 rules pass) done 2026-12-12 (D-043). Next: gold. |
+| 3. Neighborhood layer | Done and approved 2026-12-12, merged into main: step 1 (raw pulls) and step 2 (bronze, 20 rules pass with the geocoded schools) done 2026-12-11; step 3 (silver, 95 rules pass) done 2026-12-12 (D-043); step 4 (gold, 47 rules pass) done 2026-12-12 (D-044). |
 | 4. Correlations and findings | Not started |
 | 5. Genie and evaluation | Not started |
 | 6. App | Not started |

@@ -261,7 +261,7 @@ def test_publish_drops_foreign_keys_before_primary_keys():
         "ALTER TABLE gold.a DROP CONSTRAINT IF EXISTS a_pk",
         "ALTER TABLE gold.c DROP CONSTRAINT IF EXISTS c_pk",
     ]
-    assert run_step.PUBLISHED[-1] == "gold.dataset_info" and len(run_step.PUBLISHED) == 10
+    assert run_step.PUBLISHED[-1] == "gold.dataset_info" and len(run_step.PUBLISHED) == 13
 
 
 # ---------------------------------------------------------------- cost report (D-038)
