@@ -5,10 +5,12 @@
 -- agency is a Regular or a Charter district (D-041).
 -- Title I fields are empty for 2022-2024 (Urban delivers no values); is_title_i_eligible is true for the codes
 -- that say the school is eligible (targeted assistance or schoolwide) and false for "not eligible".
+-- zip, latitude and longitude are the school's location as listed in that year (D-042); they link schools to the
+-- neighborhood data. Poverty measures and lunch counts are in gold.school_year_measures.
 -- Requires the silver layer.
 
 CREATE OR REPLACE TABLE gold.school_year_profile
-COMMENT 'One row per public school per school year in Virginia, Maryland and DC, with decoded attributes (level, type, locale, charter, Title I, status) and total fall membership. Title I is empty for 2022 to 2024.'
+COMMENT 'One row per public school per school year in Virginia, Maryland and DC, with decoded attributes (level, type, locale, charter, Title I, status), location (ZIP, latitude, longitude) and total fall membership. Title I is empty for 2022 to 2024.'
 AS
 WITH latest AS (
   SELECT
@@ -44,7 +46,10 @@ SELECT
   lo.label AS lowest_grade_offered,
   hi.label AS highest_grade_offered,
   t.total_enrollment,
-  t.enrollment_status
+  t.enrollment_status,
+  s.zip,
+  s.latitude,
+  s.longitude
 FROM silver.school_year AS s
 LEFT JOIN latest AS l ON l.leaid = s.leaid
 LEFT JOIN silver.district_year AS d ON d.leaid = s.leaid AND d.year = s.year

@@ -39,6 +39,10 @@ DIMENSIONS = {
         "Title I status codes. Populated for 2015-2021 only (all three states).",
     ),
     "dim_agency_type": ("agency_type", "Agency type codes. 1 = regular local school district."),
+    "dim_lunch_program": (
+        "lunch_program",
+        "National School Lunch Program status codes. 2 = Community Eligibility Provision (CEP).",
+    ),
 }
 
 

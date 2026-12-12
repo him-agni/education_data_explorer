@@ -32,6 +32,10 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
         "How many graduating seniors (grade 12) are there?",
         "Which divisions shrank the most since 2015?",
         "What share of students attend charter schools?",
+        "What is the student-teacher ratio in Fairfax County?",  # answerable since v2 (D-042)
+        "How many teachers does Montgomery County have?",
+        "How many teaching staff does Prince George's County have?",
+        "Which schools have the highest poverty rate?",
     ],
 )
 def test_in_scope_questions_go_to_genie(question):
@@ -43,7 +47,9 @@ def test_in_scope_questions_go_to_genie(question):
     [
         ("Which divisions have the best SOL test scores?", "test scores"),
         ("What are graduation rates by division?", "graduation"),
-        ("What is the student-teacher ratio?", "teachers"),
+        ("What is the average class size?", "students per teacher"),  # pointed to the ratio (D-042)
+        ("What do teachers earn? Show salaries", "salaries"),
+        ("How many custodial staff are there?", "staff"),
         ("How much does Fairfax spend per pupil?", "spending"),
         ("What will enrollment be in 2030?", "forecasts"),
         ("How many English learners are there?", "student programs"),

@@ -244,3 +244,15 @@ AS SELECT * FROM VALUES
   (8, 'Other education agency'),
   (9, 'Specialized public school district')
 AS t(code, label);
+
+CREATE OR REPLACE TABLE silver.dim_lunch_program
+COMMENT 'National School Lunch Program status codes. 2 = Community Eligibility Provision (CEP). Source: Urban Institute codebook variable ''lunch_program''.'
+AS SELECT * FROM VALUES
+  (-1, 'Missing/not reported'),
+  (0, 'No'),
+  (1, 'Yes participating without using any Provision or the CEP'),
+  (2, 'Yes under the Community Eligibility Provision (CEP)'),
+  (3, 'Yes under Provision 1'),
+  (4, 'Yes under Provision 2'),
+  (5, 'Yes under Provision 3')
+AS t(code, label);

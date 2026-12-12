@@ -22,7 +22,8 @@ import re
 from dataclasses import dataclass, field
 
 LEDGER_TABLE = "ops.bronze_loads"
-RAW_FILE = re.compile(r"ccd/[a-z_]+/fips=\d{1,2}/year=\d{4}/part\.jsonl")  # pull_urban.output_path
+# pull_urban.output_path: ccd/<dataset>/..., meps/schools/... or saipe/districts/... (D-042)
+RAW_FILE = re.compile(r"(?:ccd/[a-z_]+|meps/schools|saipe/districts)/fips=\d{1,2}/year=\d{4}/part\.jsonl")
 
 
 @dataclass

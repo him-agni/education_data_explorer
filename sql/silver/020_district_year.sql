@@ -10,6 +10,8 @@
 -- (D-041). Charter districts are DC's public charter schools; Virginia and Maryland have none at this level.
 -- Regional, specialized and state-operated agencies are not school districts (for example Maryland's SEED School
 -- and DC's youth-services programs).
+-- teachers_fte (D-042) is the district file's total teacher FTE, which includes teachers not assigned to one
+-- school; it is the denominator of students per teacher. Negative codes (missing) become NULL.
 -- Requires: sql/silver/005_quarantine.sql and 010_dimensions.sql.
 
 CREATE OR REPLACE VIEW silver.v_district_year_checked AS
@@ -25,6 +27,7 @@ WITH typed AS (
     try_cast(b.urban_centric_locale AS INT) AS locale_code,
     try_cast(b.lowest_grade_offered AS INT) AS lowest_grade_offered,
     try_cast(b.highest_grade_offered AS INT) AS highest_grade_offered,
+    try_cast(b.teachers_total_fte AS DOUBLE) AS teachers_fte_raw,
     b.leaid AS leaid_raw,
     b.year AS year_raw,
     b._source_file,
@@ -88,6 +91,7 @@ SELECT
   lo.label AS locale,
   c.lowest_grade_offered,
   c.highest_grade_offered,
+  CASE WHEN c.teachers_fte_raw >= 0 THEN c.teachers_fte_raw END AS teachers_fte,
   c._source_file,
   c._ingested_at
 FROM silver.v_district_year_checked AS c

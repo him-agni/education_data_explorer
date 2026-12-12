@@ -1,11 +1,13 @@
-"""Pull CCD school data from the Urban Institute Education Data API.
+"""Pull school data from the Urban Institute Education Data API: CCD, MEPS poverty and SAIPE poverty.
 
 Writes one JSON Lines file per dataset, state and year, plus a manifest.json
 beside them. The same script runs on a laptop or inside Databricks: only the
 --out folder changes (for example /Volumes/workspace/bronze/raw/urban).
 
 Layout under --out:
-    ccd/<dataset>/fips=<state>/year=<year>/part.jsonl
+    ccd/<dataset>/fips=<state>/year=<year>/part.jsonl     CCD datasets
+    meps/schools/fips=<state>/year=<year>/part.jsonl      MEPS, school poverty (D-042)
+    saipe/districts/fips=<state>/year=<year>/part.jsonl   SAIPE, district child poverty (D-042)
     manifest.json
 
 Files are written with sorted rows and sorted keys, so re-running the pull on
@@ -56,6 +58,20 @@ DATASETS = {
     "enrollment_race": {
         "path": "schools/ccd/enrollment/{year}/grade-{grade}/race/",
         "grades": ALL_GRADES,  # every grade and the total (D-033); before D-033 the total (99) only
+    },
+    # Not CCD, so they get their own folders. Each source's own years: a year outside them is skipped,
+    # not pulled empty (D-042).
+    "meps": {
+        "path": "schools/meps/{year}/",
+        "grades": [None],
+        "folder": "meps/schools",
+        "years": (2009, 2022),  # Urban's metadata: MEPS 2009-2022 (2022 = school year 2022-23)
+    },
+    "saipe": {
+        "path": "school-districts/saipe/{year}/",
+        "grades": [None],
+        "folder": "saipe/districts",
+        "years": (1995, 2024),  # year = the calendar year of the Census estimate
     },
 }
 DEFAULT_DATASETS = ["directory", "district_directory", "enrollment"]
@@ -109,8 +125,19 @@ def request_plan(dataset: str, year: int, fips: int) -> list[dict]:
     return plan
 
 
+def dataset_folder(dataset: str) -> str:
+    """The folder a dataset's files go in: ccd/<dataset> unless the dataset names its own."""
+    return DATASETS[dataset].get("folder", f"ccd/{dataset}")
+
+
+def has_year(dataset: str, year: int) -> bool:
+    """False when the source has no data for that year (only datasets that list their years)."""
+    first, last = DATASETS[dataset].get("years", (year, year))
+    return first <= year <= last
+
+
 def output_path(out_dir: pathlib.Path, dataset: str, fips: int, year: int) -> pathlib.Path:
-    return out_dir / "ccd" / dataset / f"fips={fips}" / f"year={year}" / "part.jsonl"
+    return out_dir / dataset_folder(dataset) / f"fips={fips}" / f"year={year}" / "part.jsonl"
 
 
 def fetch_all(
@@ -336,6 +363,9 @@ def main(argv: list[str] | None = None) -> int:
         for fips in states:
             for dataset in datasets:
                 for year in years:
+                    if not has_year(dataset, year):
+                        print(f"{dataset} fips={fips} year={year}: skipped, the source has no data for it")
+                        continue
                     plan = request_plan(dataset, year, fips)
                     total += len(plan)
                     first = f"{plan[0]['url']}?fips={fips}"
@@ -351,6 +381,9 @@ def main(argv: list[str] | None = None) -> int:
         for dataset in datasets:
             for year in years:
                 label = f"{dataset} fips={fips} year={year}"
+                if not has_year(dataset, year):
+                    print(f"{'skipped':10} {label}: the source has no data for this year")
+                    continue
                 try:
                     status, entry = pull_one(session, out_dir, dataset, fips, year, pause=args.pause)
                 except PullError as exc:

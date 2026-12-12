@@ -2,7 +2,7 @@
 
     bronze   COPY INTO from the raw files in the Volume, then column comments from Urban's codebook
     silver   full rebuild of the cleaned tables and the quarantine
-    gold     full rebuild of the seven gold tables and dataset_info, their comments and keys, in the staging
+    gold     full rebuild of the gold tables and dataset_info, their comments and keys, in the staging
              schema gold_next (D-035)
     publish  copy the checked gold_next into gold, the tables the app and Genie read (after check_gold)
 

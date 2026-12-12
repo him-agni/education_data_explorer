@@ -1,6 +1,6 @@
 {
   "title": "Virginia School Enrollment Explorer",
-  "description": "Ask plain-English questions about public school enrollment in Virginia, Maryland and DC, 2015-16 to 2024-25: statewide and district totals, grades, race and ethnicity, school openings and closings. Source: NCES Common Core of Data via the Urban Institute Education Data Portal.",
+  "description": "Ask plain-English questions about public school enrollment in Virginia, Maryland and DC, 2015-16 to 2024-25: statewide and district totals, grades, race and ethnicity, school openings and closings, teachers and students per teacher, and poverty estimates (MEPS for schools, Census SAIPE for districts). Source: NCES Common Core of Data, MEPS and SAIPE via the Urban Institute Education Data Portal.",
   "tables": [
     "gold.state_year_enrollment",
     "gold.district_year_enrollment",
@@ -8,7 +8,9 @@
     "gold.district_year_demographics",
     "gold.district_year_grade_demographics",
     "gold.school_year_profile",
-    "gold.school_openings_closings"
+    "gold.school_openings_closings",
+    "gold.district_year_measures",
+    "gold.school_year_measures"
   ],
   "sample_questions": [
     "Show pre-kindergarten enrollment by year for Arlington County.",

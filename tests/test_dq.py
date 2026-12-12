@@ -78,9 +78,10 @@ def test_rule_ids_are_unique_and_named_by_layer():
 
 
 def test_rule_counts_per_layer():
-    assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 5
-    assert len(dq.build_rules("silver")) == 25
-    assert len(dq.build_rules("gold", years=[2015])) == 23
+    assert len(dq.build_rules("bronze", manifest=MANIFEST)) == 7
+    assert len(dq.build_rules("silver")) == 36
+    assert len(dq.build_rules("gold", years=[2015])) == 32
+    assert len(dq.build_rules("gold", years=[2023, 2024])) == 31  # no MEPS after 2022 (D-042)
 
 
 def test_every_rule_can_fail_or_warn():
@@ -292,3 +293,39 @@ def test_gold_rules_can_check_the_staged_build():
     assert len(staged) == len(dq.build_rules("gold", years=[2015]))
     assert all(r.table.startswith("gold_next.") for r in staged)
     assert {r.rule_id for r in staged} == {r.rule_id for r in dq.build_rules("gold", years=[2015])}
+
+
+# ---------------------------------------------------------------- school measures (D-042)
+
+
+def test_meps_coverage_checks_each_state_up_to_the_last_meps_year():
+    rules = dq.build_rules("gold", years=[2021, 2022, 2023], states=[51, 11])
+    rule = next(r for r in rules if r.rule_id == "gold.meps_coverage")
+    seen = []
+    rule.measure(lambda sql: seen.append(sql) or [[0]])
+    assert "(51, 2021), (51, 2022), (11, 2021), (11, 2022)" in seen[0]
+    assert "2023" not in seen[0].split("AS want")[0]
+    assert rule.fail_above == dq.KNOWN_LOW_MEPS_COVERAGE
+
+
+def test_measure_rules_fail_on_a_new_case_beyond_the_known_ones():
+    rules = {r.rule_id: r for r in dq.build_rules("gold", years=[2015])}
+    assert rules["gold.students_per_teacher_suspect"].fail_above == dq.KNOWN_SUSPECT_RATIOS
+    assert rules["gold.districts_without_teachers"].fail_above == dq.KNOWN_DISTRICTS_WITHOUT_TEACHERS
+    assert rules["gold.saipe_matches_district_type"].fail_above == 0
+    assert rules["gold.measures_rows_match"].fail_above == 0
+
+
+def test_saipe_rule_requires_regular_districts_to_have_it_and_charters_not():
+    rules = {r.rule_id: r for r in dq.build_rules("gold", years=[2015])}
+    seen = []
+    rules["gold.saipe_matches_district_type"].measure(lambda sql: seen.append(sql) or [[0]])
+    assert "(district_type = 'Regular') <> (saipe_child_poverty_pct IS NOT NULL)" in seen[0]
+
+
+def test_location_rule_counts_schools_without_coordinates():
+    rule = next(r for r in dq.build_rules("silver") if r.rule_id == "silver.school_location_in_states")
+    seen = []
+    rule.measure(lambda sql: seen.append(sql) or [[0]])
+    assert "latitude IS NULL OR longitude IS NULL" in seen[0]  # NOT (NULL BETWEEN ...) would miss them
+    assert rule.fail_above == dq.KNOWN_SCHOOLS_WITHOUT_COORDINATES

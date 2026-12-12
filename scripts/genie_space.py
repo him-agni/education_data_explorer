@@ -2,7 +2,7 @@
 
 The space is found by its title, so there is no ID to keep: deploy updates it if it exists, else creates it.
 Sections can be switched on one at a time (for the Phase 7 tuning loop, which starts from comments only):
-    tables        always on: the seven gold tables, described by their column comments
+    tables        always on: the nine gold tables, described by their column comments
     instructions  genie/instructions.md as text instructions
     examples      genie/examples.sql as example question-and-SQL pairs
     samples       sample questions shown to users

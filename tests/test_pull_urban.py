@@ -309,3 +309,34 @@ def test_an_empty_refresh_does_not_silently_keep_an_old_file(tmp_path):
     session = FakeSession([page([])])
     with pytest.raises(pu.PullError, match="returned no rows"):
         pu.pull_one(session, tmp_path, "directory", 51, 2022, pause=0, sleep=no_sleep)
+
+
+# --- MEPS and SAIPE (D-042) -------------------------------------------------------------------
+
+
+def test_meps_and_saipe_get_their_own_folders(tmp_path):
+    meps = pu.output_path(tmp_path, "meps", 51, 2022).relative_to(tmp_path).as_posix()
+    saipe = pu.output_path(tmp_path, "saipe", 11, 2024).relative_to(tmp_path).as_posix()
+    assert meps == "meps/schools/fips=51/year=2022/part.jsonl"
+    assert saipe == "saipe/districts/fips=11/year=2024/part.jsonl"
+
+
+def test_request_plan_meps_and_saipe_are_one_request_each():
+    assert [p["url"] for p in pu.request_plan("meps", 2022, 24)] == [f"{pu.BASE_URL}/schools/meps/2022/"]
+    assert [p["url"] for p in pu.request_plan("saipe", 2024, 11)] == [
+        f"{pu.BASE_URL}/school-districts/saipe/2024/"
+    ]
+
+
+def test_years_outside_a_source_are_skipped_not_pulled(tmp_path, capsys):
+    assert pu.has_year("meps", 2022) and not pu.has_year("meps", 2023)
+    assert pu.has_year("saipe", 2024) and pu.has_year(
+        "directory", 2031
+    )  # CCD lists no years: every year asked
+    code = pu.main(["--years", "2022-2023", "--datasets", "meps", "--out", str(tmp_path / "o"), "--dry-run"])
+    out = capsys.readouterr().out
+    assert (
+        code == 0
+        and "meps fips=51 year=2023: skipped" in out
+        and "total requests (before pagination): 1" in out
+    )
