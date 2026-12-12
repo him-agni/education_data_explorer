@@ -27,13 +27,16 @@
 --   prices), for the postal ZIP code with the ZIP area's code (every Zillow ZIP with a value in DC, MD and VA has
 --   one). zillow_status: complete, partial (12-59 months), too_few (under 12, no value), none, not_covered.
 -- Schools: school-years with students whose address ZIP code belongs to the ZIP area (silver.zip_zcta). Averages
---   are weighted by students: meps_poverty_pct_avg over school-years with an MEPS estimate (up to 2022-23),
---   tract_poverty_pct_avg from gold.school_neighborhood_poverty.
+--   are weighted by students: meps_poverty_pct_avg over school-years with an MEPS estimate (up to 2022-23;
+--   meps_students_covered_pct is the share of students with one in the school years MEPS publishes),
+--   tract_poverty_pct_avg from gold.school_neighborhood_poverty. students_*_pct: the students of those schools by
+--   race and ethnicity (CCD, all grades), summed over the period's school years, as a percent of students whose
+--   race is reported (D-045).
 -- Requires the silver layer and gold.school_year_profile, gold.school_year_measures, gold.dmv_jurisdiction and
 -- gold.school_neighborhood_poverty.
 
 CREATE OR REPLACE TABLE gold.area_profile
-COMMENT 'One row per ZIP area (2020 ZIP Code Tabulation Area) per period (2015-2019, 2020-2024) in DC, Maryland and Virginia: state, county, DMV region flag, ACS income, rent, home value, poverty, owners and renters and race shares (each with margin of error and reliability; dollars in 2024 dollars), Zillow home value (not adjusted for prices), and the schools in the ZIP area with their average MEPS and neighborhood poverty. 2015-2019 ACS values are converted from 2010 ZIP areas (D-044).'
+COMMENT 'One row per ZIP area (2020 ZIP Code Tabulation Area) per period (2015-2019, 2020-2024) in DC, Maryland and Virginia: state, county, DMV region flag, ACS income, rent, home value, poverty, owners and renters and race shares (each with margin of error and reliability; dollars in 2024 dollars), Zillow home value (not adjusted for prices), and the schools in the ZIP area with their average MEPS, neighborhood poverty and students by race and ethnicity. 2015-2019 ACS values are converted from 2010 ZIP areas (D-044).'
 AS
 WITH geo AS (
   SELECT zcta, state_fips, county_fips, population_2020, boundary_changed, same_code_share
@@ -328,6 +331,23 @@ pcts AS (
   FROM measured AS m
 ),
 
+school_race AS (
+  -- all-grades rows; race groups as CCD reports them (White, Black and Asian are not Hispanic, as in the ACS)
+  SELECT
+    ncessch,
+    year,
+    SUM(CASE WHEN race_code = 1 THEN enrollment END) AS white,
+    SUM(CASE WHEN race_code = 2 THEN enrollment END) AS black,
+    SUM(CASE WHEN race_code = 3 THEN enrollment END) AS hispanic,
+    SUM(CASE WHEN race_code = 4 THEN enrollment END) AS asian,
+    SUM(CASE WHEN race_code IN (5, 6, 7) THEN enrollment END) AS other_or_multiple,
+    SUM(CASE WHEN race_code BETWEEN 1 AND 7 THEN enrollment END) AS known_race
+  FROM silver.enrollment_race
+  WHERE grade_code = 99
+  GROUP BY ncessch, year
+  HAVING SUM(CASE WHEN race_code BETWEEN 1 AND 7 THEN enrollment END) > 0
+),
+
 school_years AS (
   SELECT
     z.zcta,
@@ -336,17 +356,29 @@ school_years AS (
     p.school_year,
     p.total_enrollment,
     m.meps_poverty_pct,
-    n.tract_poverty_pct
+    n.tract_poverty_pct,
+    r.white,
+    r.black,
+    r.hispanic,
+    r.asian,
+    r.other_or_multiple,
+    r.known_race
   FROM gold.school_year_profile AS p
   JOIN silver.zip_zcta AS z ON z.zip = p.zip
   LEFT JOIN gold.school_year_measures AS m ON m.ncessch = p.ncessch AND m.school_year = p.school_year
   LEFT JOIN gold.school_neighborhood_poverty AS n
     ON n.ncessch = p.ncessch AND n.period = CASE WHEN p.school_year <= 2019 THEN '2015-2019' ELSE '2020-2024' END
+  LEFT JOIN school_race AS r ON r.ncessch = p.ncessch AND r.year = p.school_year
   WHERE p.total_enrollment > 0 AND p.school_year BETWEEN 2015 AND 2024
 ),
 
 period_years AS (
   SELECT period, COUNT(DISTINCT school_year) AS years FROM school_years GROUP BY period
+),
+
+meps_span AS (
+  -- the last school year MEPS publishes (2022-23 when built)
+  SELECT MAX(CASE WHEN meps_poverty_pct IS NOT NULL THEN school_year END) AS last_year FROM school_years
 ),
 
 schools AS (
@@ -361,16 +393,22 @@ schools AS (
     ) AS meps_poverty_pct_avg,
     round(
       100.0 * coalesce(SUM(CASE WHEN y.meps_poverty_pct IS NOT NULL THEN y.total_enrollment END), 0)
-      / SUM(y.total_enrollment), 1
+      / SUM(CASE WHEN y.school_year <= ms.last_year THEN y.total_enrollment END), 1
     ) AS meps_students_covered_pct,
     MIN(CASE WHEN y.meps_poverty_pct IS NOT NULL THEN y.school_year END) AS meps_first_school_year,
     MAX(CASE WHEN y.meps_poverty_pct IS NOT NULL THEN y.school_year END) AS meps_last_school_year,
     round(
       SUM(y.tract_poverty_pct * y.total_enrollment)
       / SUM(CASE WHEN y.tract_poverty_pct IS NOT NULL THEN y.total_enrollment END), 1
-    ) AS tract_poverty_pct_avg
+    ) AS tract_poverty_pct_avg,
+    round(100.0 * SUM(y.white) / SUM(y.known_race), 1) AS students_white_pct,
+    round(100.0 * SUM(y.black) / SUM(y.known_race), 1) AS students_black_pct,
+    round(100.0 * SUM(y.hispanic) / SUM(y.known_race), 1) AS students_hispanic_pct,
+    round(100.0 * SUM(y.asian) / SUM(y.known_race), 1) AS students_asian_pct,
+    round(100.0 * SUM(y.other_or_multiple) / SUM(y.known_race), 1) AS students_other_or_multiple_pct
   FROM school_years AS y
   JOIN period_years AS py ON py.period = y.period
+  CROSS JOIN meps_span AS ms
   GROUP BY y.zcta, y.period
 )
 
@@ -504,7 +542,12 @@ SELECT
   s.meps_students_covered_pct,
   s.meps_first_school_year,
   s.meps_last_school_year,
-  s.tract_poverty_pct_avg
+  s.tract_poverty_pct_avg,
+  s.students_white_pct,
+  s.students_black_pct,
+  s.students_hispanic_pct,
+  s.students_asian_pct,
+  s.students_other_or_multiple_pct
 FROM geo AS g
 CROSS JOIN per
 LEFT JOIN county_names AS cn ON cn.county_fips = g.county_fips

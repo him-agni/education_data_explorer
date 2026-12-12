@@ -331,6 +331,8 @@ ZIP areas without an income are mostly PO-box, government and very small ones (2
 
 **Zillow.** `zillow_home_value` is nominal (dollars of each month), unlike the ACS dollars. ZIP areas with a value hold 98.0-99.3% of each state's residents in each period; DC has 22 ZIP areas with a value, the rest are PO-box and government ZIP areas (`not_covered`).
 
+**Students by race and ethnicity** (`students_*_pct`, D-045): the CCD all-grades counts of the ZIP area's schools over the period, beside the residents' ACS shares. **MEPS coverage** (`meps_students_covered_pct`) counts only the school years MEPS publishes (up to 2022-23).
+
 **Schools in a ZIP area** are matched by their address ZIP code: 99.8% of school-years with students match (Virginia 34 and Maryland 2 do not). Students attend schools by attendance zone, so a ZIP area's schools are not the schools its children attend.
 
 **Examples** (2015-2019 / 2020-2024, income in 2024 dollars):
