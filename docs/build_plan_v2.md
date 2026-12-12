@@ -12,7 +12,7 @@ This file is the v2 plan. The v1 plan stays in [`build_plan.md`](build_plan.md).
 | 1. Three states | Done 2026-12-11, approved by Himani. All rules pass (bronze 5, silver 25, gold 23), benchmark answers identical, outside checks done (D-041). |
 | 2. School measures | Done 2026-12-11, approved by Himani. All rules pass (bronze 7, silver 36, gold 32), outside checks done (D-042). |
 | 3. Neighborhood layer | Done and approved 2026-12-12, merged into main: step 1 (raw pulls) and step 2 (bronze, 20 rules pass with the geocoded schools) done 2026-12-11; step 3 (silver, 95 rules pass) done 2026-12-12 (D-043); step 4 (gold, 47 rules pass) done 2026-12-12 (D-044). |
-| 4. Correlations and findings | In progress on `v2/phase-4-correlations`: analysis plan (pairs chosen in advance) in `analysis_plan_v2.md`, approved by Himani 2026-12-12 (D-045); correlation script and `gold.area_correlations` (166 results) done 2026-12-12. Next: plots and `findings.md`. |
+| 4. Correlations and findings | Done (D-046), merged into main 2026-12-12: analysis plan (pairs chosen in advance) in `analysis_plan_v2.md`, approved by Himani 2026-12-12 (D-045); correlation script and `gold.area_correlations` (166 results), figures (`analysis/area_plots.py`, 24 PNGs in `docs/images/findings/`) and the `findings.md` draft done 2026-12-12. Approved by Himani 2026-12-12. |
 | 5. Genie and evaluation | Not started |
 | 6. App | Not started |
 | 7. Docs, demo and v2.0.0 | Not started |

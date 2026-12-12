@@ -308,6 +308,7 @@ Census income, poverty, housing and race by ZIP area, Zillow home values, and th
 | `dmv_jurisdiction` | 23 | county or independent city (DC counts as one) |
 | `school_neighborhood_poverty` | 7,830 (3,936 early, 3,894 late) | school, period |
 | `area_profile` | 2,874 | 2020 ZIP area, period |
+| `area_correlations` | 166 (150 main, 16 boundary checks) | pair, scope, period, variant (written by `analysis/area_correlations.py`, outside the gold_next and publish flow; D-045) |
 
 The two periods: `2015-2019` (ACS 2015-2019, Zillow 2015-2019, school years 2015-16 to 2019-20) and `2020-2024` (ACS 2020-2024, Zillow 2020-2024, school years 2020-21 to 2024-25).
 
@@ -334,6 +335,8 @@ ZIP areas without an income are mostly PO-box, government and very small ones (2
 **Students by race and ethnicity** (`students_*_pct`, D-045): the CCD all-grades counts of the ZIP area's schools over the period, beside the residents' ACS shares. **MEPS coverage** (`meps_students_covered_pct`) counts only the school years MEPS publishes (up to 2022-23).
 
 **Schools in a ZIP area** are matched by their address ZIP code: 99.8% of school-years with students match (Virginia 34 and Maryland 2 do not). Students attend schools by attendance zone, so a ZIP area's schools are not the schools its children attend.
+
+**Correlations** (`area_correlations`, Phase 4): Spearman's ρ between a neighborhood and a school column of `area_profile`, with a 95% bootstrap interval, the ZIP areas counted and left out by reason, and the plan's fixed words. Everything is fixed in `docs/analysis_plan_v2.md`; results and figures are in `docs/findings.md`. Genie does not compute or rank with it.
 
 **Examples** (2015-2019 / 2020-2024, income in 2024 dollars):
 
