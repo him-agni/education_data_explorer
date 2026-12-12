@@ -22,6 +22,8 @@ TABLES = [
     "bronze.ccd_district_directory",
     "bronze.ccd_enrollment",
     "bronze.ccd_enrollment_race",
+    "bronze.meps",
+    "bronze.saipe",
 ]
 LINEAGE = {
     "_source_file": "Lineage: path of the raw file this row was loaded from.",

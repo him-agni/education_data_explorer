@@ -96,7 +96,7 @@ def test_repo_space_has_no_benchmark_leaks_and_only_gold_tables():
     benchmark = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
     assert gs.leak_problems(examples, space["sample_questions"], benchmark) == []
     assert all(t.startswith("gold.") for t in space["tables"])
-    assert len(space["tables"]) == 7 and 8 <= len(examples) <= 12
+    assert len(space["tables"]) == 9 and 8 <= len(examples) <= 12
     for _, sql in examples:
         assert "silver." not in sql and "bronze." not in sql
 

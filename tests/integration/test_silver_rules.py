@@ -32,7 +32,15 @@ SILVER_FILES = [
     "030_school_year.sql",
     "040_enrollment.sql",
     "050_enrollment_race.sql",
+    "060_poverty.sql",
 ]
+# MEPS and SAIPE (D-042) are created from these columns, not copied from the real bronze, so the test does not
+# depend on which bronze (v1 or v2) the workspace holds. Bronze keeps every field as a string.
+MEPS_COLS = ["ncessch", "leaid", "year", "fips", "meps_poverty_pct", "meps_poverty_se", "meps_poverty_ptl",
+             "meps_mod_poverty_pct", "meps_mod_poverty_ptl", "gleaid", "ncessch_num"]  # fmt: skip
+SAIPE_COLS = ["leaid", "year", "fips", "district_id", "district_name", "est_population_total",
+              "est_population_5_17", "est_population_5_17_poverty", "est_population_5_17_poverty_pct",
+              "est_population_5_17_pct"]  # fmt: skip
 T_NEW, T_OLD = "2026-01-02 00:00:00", "2026-01-01 00:00:00"
 RUN = uuid.uuid4().hex[:8]
 SCRATCH = {"test_bronze": f"it_{RUN}_bronze", "test_silver": f"it_{RUN}_silver"}
@@ -89,6 +97,12 @@ def built(warehouse):
             created.append(schema)
         for table in ("ccd_directory", "ccd_district_directory", "ccd_enrollment", "ccd_enrollment_race"):
             run(warehouse, f"CREATE TABLE test_bronze.{table} AS SELECT * FROM bronze.{table} WHERE 1 = 0")
+        for table, cols in (("meps", MEPS_COLS), ("saipe", SAIPE_COLS)):
+            defs = ", ".join(f"{c} STRING" for c in cols)
+            run(
+                warehouse,
+                f"CREATE TABLE test_bronze.{table} ({defs}, _source_file STRING, _ingested_at TIMESTAMP)",
+            )
 
         # (ncessch, leaid, year, fips, grade, race, sex, enrollment, file, ingested_at)
         enrollment_cols = [
@@ -168,17 +182,48 @@ def built(warehouse):
 
         directory_cols = [
             "ncessch", "leaid", "year", "fips", "school_status", "school_level", "charter", "enrollment",
-            "_source_file",
+            "teachers_fte", "free_lunch", "direct_certification", "lunch_program", "zip_location", "latitude",
+            "longitude", "_source_file",
         ]  # fmt: skip
-        d_good = ("510000000001", "5100001", "2022", "51", "1", "1", "1", "-1", "f1")
+        # Measures (D-042): FTE kept as a decimal, a missing count (-1) becomes NULL, the lunch program is
+        # decoded, ZIP+4 is cut to 5 digits and coordinates are kept (longitude is negative, not a code).
+        measures = ("22.5", "-1", "40", "2", "22030-1234", "38.85", "-77.3")
+        d_good = ("510000000001", "5100001", "2022", "51", "1", "1", "1", "-1", *measures, "f1")
         insert(warehouse, "ccd_directory", [*directory_cols, "_ingested_at"], [(*d_good, T_NEW)])
         insert(warehouse, "ccd_directory", [*directory_cols, "_ingested_at"], [(*d_good[:-1], "f0", T_OLD)])
         insert(
             warehouse,
             "ccd_directory",
             [*directory_cols, "_ingested_at"],
-            [("510000000002", "5100001", "1999", "51", "1", "1", "0", "5", "f1", T_NEW)],
+            [("510000000002", "5100001", "1999", "51", "1", "1", "0", "5", *measures, "f1", T_NEW)],
         )
+
+        def m(n="510000000001", year="2022", pct="25.6", se="1.8", ptl="87.0", f="f1"):
+            return (n, n[:7] if n and len(n) == 12 else "5100001", year, n[:2] if n else "51", pct, se, ptl,
+                    pct, ptl, None, None, f)  # fmt: skip
+
+        meps_rows = [
+            (*m(), T_NEW),  # kept; percentile "87.0" becomes 87
+            (*m(pct="99.0", f="f0"), T_OLD),  # older copy: duplicate_loser
+            (*m(n="510000000005", pct="-1", se="-1", ptl="-1"), T_NEW),  # school with no students: kept, NULL
+            (*m(n="510000000006", pct="120"), T_NEW),  # out_of_range
+            (*m(n="510000000007", se="-5"), T_NEW),  # out_of_range: a negative standard error is not a code
+            ("240000000001", "2400001", "2022", "51", "10", "1", "50", "10", "50", None, None, "f1", T_NEW),
+        ]  # the last row is a state_mismatch (ID says 24, fips says 51)
+        insert(warehouse, "meps", [*MEPS_COLS, "_source_file", "_ingested_at"], meps_rows)
+
+        def sp(leaid="5100001", children="1000.0", poor="250.0", f="f1"):
+            return (leaid, "2022", leaid[:2] if leaid.isdigit() else "51", "1", "Area", "9000.0", children,
+                    poor, "0.25", "0.11", f, T_NEW)  # fmt: skip
+
+        saipe_rows = [
+            sp(),  # kept: counts arrive as "1000.0" and must become 1000, percent recomputed as 25.0
+            sp(
+                leaid="5100003", children="100.0", poor="150.0"
+            ),  # out_of_range: more poor children than children
+            sp(leaid="ABC"),  # bad_id_format
+        ]
+        insert(warehouse, "saipe", [*SAIPE_COLS, "_source_file", "_ingested_at"], saipe_rows)
 
         district_cols = ["leaid", "year", "fips", "agency_type", "_source_file"]
         insert(
@@ -366,3 +411,39 @@ def test_total_leaves_out_adult_education(built):
         ["110000000001", "25", "reported", "grades", "30", "55"],  # grade 9 + ungraded, not the 30 adults
         ["510000000003", "40", "reported", "reported_total", None, "40"],  # no grade rows: Urban's total
     ]
+
+
+def test_directory_brings_back_the_measure_fields(built):
+    result = rows(
+        built,
+        "SELECT teachers_fte, free_lunch, direct_certification, lunch_program, zip, latitude, longitude "
+        "FROM test_silver.school_year",
+    )
+    assert result == [
+        ["22.5", None, "40", "Yes under the Community Eligibility Provision (CEP)", "22030", "38.85", "-77.3"]
+    ]
+
+
+def test_meps_is_cleaned_and_bad_rows_are_quarantined(built):
+    result = rows(
+        built,
+        "SELECT ncessch, meps_poverty_pct, meps_poverty_se, meps_poverty_percentile "
+        "FROM test_silver.school_meps ORDER BY 1",
+    )
+    assert result == [["510000000001", "25.6", "1.8", "87"], ["510000000005", None, None, None]]
+    counts = quarantine_counts(built)
+    assert counts[("meps", "duplicate_loser")] == 1
+    assert counts[("meps", "out_of_range")] == 2
+    assert counts[("meps", "state_mismatch")] == 1
+
+
+def test_saipe_counts_are_whole_numbers_and_the_percent_is_recomputed(built):
+    result = rows(
+        built,
+        "SELECT leaid, children_5_17, children_5_17_poverty, children_5_17_poverty_pct "
+        "FROM test_silver.district_saipe",
+    )
+    assert result == [["5100001", "1000", "250", "25.00"]]
+    counts = quarantine_counts(built)
+    assert counts[("saipe", "out_of_range")] == 1
+    assert counts[("saipe", "bad_id_format")] == 1

@@ -204,6 +204,74 @@ Within 28 students (0.003%) every year.
 
 Sources: [MSDE enrollment publications](https://msde.maryland.gov/staff-and-students-publications), [OSSE enrollment audit](https://osse.dc.gov/page/2024-25-school-year-enrollment-audit-report-and-data), [OSSE 2024 enrollment release](https://osse.dc.gov/release/mayor-bowser-highlights-continued-growth-public-school-enrollment-ahead-2024-edfest), [DC PCSB data](http://dcpcsb.org/data/).
 
+## v2 school measures (built 2026-12-11, D-042)
+
+Teachers, students per teacher, MEPS school poverty and SAIPE child poverty for Virginia, Maryland and DC. Decisions: D-042.
+
+### Sources pulled
+
+| Source | Urban endpoint | Years | Rows (3 states) | Raw folder |
+|---|---|---|---|---|
+| MEPS, Model Estimates of Poverty in Schools (Urban Institute) | `schools/meps/{year}/` | 2015-2022 (2022 = 2022-23) | 28,083 | `meps/schools/` |
+| SAIPE, Small Area Income and Poverty Estimates (Census) | `school-districts/saipe/{year}/` | 2015-2024 | 1,617 | `saipe/districts/` |
+
+SAIPE areas per year: Virginia 137 (136 from 2022, after Covington merged into Alleghany Highlands), Maryland 24, DC 1 (DC Public Schools, covering all of DC).
+
+### Fields brought back from the directories
+
+| Silver column | Source field | Notes |
+|---|---|---|
+| `school_year.teachers_fte` | `teachers_fte` | School teacher FTE. Kept for the cross-check only; Virginia has about 150 schools a year without it. |
+| `school_year.free_lunch`, `reduced_price_lunch`, `free_or_reduced_price_lunch`, `direct_certification` | same | As reported; -1/-2/-3 become NULL. |
+| `school_year.lunch_program_code`, `lunch_program` | `lunch_program` | Decoded through `dim_lunch_program` (2 = CEP). |
+| `school_year.zip` | `zip_location` | First 5 digits. Every school has one. |
+| `school_year.latitude`, `longitude` | same | 7 school-years have none (schools listed the year before they opened); all others are inside the three states. |
+| `district_year.teachers_fte` | `teachers_total_fte` | The denominator of students per teacher. |
+
+### Reported lunch figures by state (schools reporting / schools)
+
+| | Free lunch | Direct certification |
+|---|---|---|
+| Virginia | about 1,830 of 2,150 every year except 2020 (none) | 2022 on only (about 1,830) |
+| Maryland | all years except 2016 (2 schools) | none in 2015, about 220 schools 2016-2018, nearly all from 2019 |
+| DC | 2015 only | 2016 on, nearly all schools |
+
+### Gold
+
+| Table | Rows | Grain |
+|---|---|---|
+| `district_year_measures` | 2,158 | district, school year (same rows as `district_year_enrollment`) |
+| `school_year_measures` | 38,158 | school, school year (same rows as `school_year_profile`) |
+
+Students per teacher, all districts combined (summed students / summed teachers, 2015-2024): Virginia 14.3, Maryland 14.5, DC Public Schools 11.6, DC charter districts 11.9. 12 district-years are flagged as suspect (outside 5-30), 26 have students but no teacher count.
+
+SAIPE child poverty, examples: DC Public Schools (all of DC) 28.8% in 2015, 24.6% in 2024; Montgomery County 8.4% and Prince George's County 11.9% in 2024; Fairfax County with Fairfax City 6.9% in 2015.
+
+MEPS, share of students in schools with an estimate, 2015-2022: Virginia 99.2-100% except 2020-21 (87.7%), Maryland 99.7-100%, DC 98.5-99.8%. Statewide MEPS weighted by students: Virginia 11.3-14.1%, Maryland 10.6-13.6%, DC 17.0-25.2%. Rows without an estimate are schools with no students.
+
+### SAIPE areas served by another district (`silver.saipe_area_district`)
+
+| SAIPE area | Served by |
+|---|---|
+| James City County (5100036) | Williamsburg-James City County Public Schools (5104020, which is Williamsburg City's area) |
+| Emporia City (5101190) | Greensville County Public Schools (5101740) |
+| Fairfax City (5101230) | Fairfax County Public Schools (5101260) |
+| Dahlgren (5100022), Quantico (5100023) | Department of Defense schools, not in the data |
+
+### Outside checks (2026-12-11)
+
+- **Teachers vs NCES** (Digest table 208.40, state totals, which also count state agencies). The district-file sums are 0.1-0.4% below NCES:
+
+  | | 2015 | 2017 | 2018 | 2019 |
+  |---|---|---|---|---|
+  | Virginia (ours / NCES) | 90,110 / 90,255 | 85,830 / 85,936 | 86,851 / 86,974 | 87,107 / 87,147 |
+  | Maryland | 59,364 / 59,414 | 60,124 / 60,175 | 60,644 / 60,699 | 61,429 / 61,485 |
+  | DC | 6,765 / 6,789 | 6,641 / 6,659 | 7,290 / 7,312 | 7,386 / 7,409 |
+
+  Virginia's drop between 2015 and 2017 is in NCES's figures too. Virginia 2022 (92,577, up from 86,898) could not be checked against a published total yet.
+- **SAIPE vs the Census SAIPE API** (`timeseries/poverty/saipe/schdist`): identical for DC Public Schools 2015 and 2024, the six Virginia areas in the mapping (2015), and Montgomery and Prince George's 2024.
+
+
 ## Divisions (resolved 2026-11-25)
 
 Virginia's 2024 directory lists 209 agencies, but only 131 are regular school divisions (`agency_type` 1). The rest are regional, specialized or state-operated programs (technical centers, Governor's Schools, hospitals, state-operated programs). Agency names change style across years (`ACCOMACK CO PBLC SCHS` became `Accomack County Public Schools`), so display the latest name and join on `leaid`. The district directory (`bronze.ccd_district_directory`) supplies `agency_type`. 132 agencies are regular school divisions in at least one year. Students counted outside those 132 agencies: 97 to 315 per year (0.005% to 0.024%).

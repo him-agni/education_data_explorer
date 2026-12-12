@@ -32,7 +32,7 @@ resources:
         - name: years
           default: "2015-2024"
         - name: datasets
-          default: directory,district_directory,enrollment,enrollment_race
+          default: directory,district_directory,enrollment,enrollment_race,meps,saipe
         - name: catalog
           default: ${var.catalog}
         - name: raw_root

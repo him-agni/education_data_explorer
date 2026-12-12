@@ -43,6 +43,8 @@ GENIE_TABLES = [
     "gold.district_year_grade_demographics",
     "gold.school_year_profile",
     "gold.school_openings_closings",
+    "gold.district_year_measures",  # D-042
+    "gold.school_year_measures",  # D-042
 ]
 ALLOWED_TABLES = {f"{CATALOG}.{name}".lower() for name in GENIE_TABLES}
 # Rows held per answer in the session; the table shows 25, charts at most a few hundred.
@@ -89,15 +91,23 @@ PRIVACY_NOTE = (
 
 # Scope guard: topics the data does not cover. Matching any of these answers at once, without a 15-second
 # round trip to Genie. Genie's own instructions decline the same topics, so this is a fast first line only.
+# Teachers and students per teacher are covered since v2 (D-042); class size is not, and is pointed to
+# students per teacher (CLASS_SIZE_HINT).
 OUT_OF_SCOPE = [
     (r"\b(sol|test scores?|exam|assessment|proficien\w*|naep)\b", "test scores"),
     (r"\b(graduation|graduates?|dropouts?)\b", "graduation rates"),  # "graduating seniors" is grade 12
-    (r"\b(teachers?|staff|salar\w*|class sizes?|ratio)\b", "teachers, staff, class sizes or ratios"),
+    (r"\b(salar\w*|wages?|(?<!teaching )staff)\b", "salaries or staff other than teachers"),
+    (r"\b(class sizes?|students per class|kids per class)\b", "class sizes"),
     (r"\b(spend\w*|budgets?|per[- ]pupil|funding|cost)\b", "spending or funding"),
     (r"\b(attendance|absent\w*|chronic absence)\b", "attendance"),
     (r"\b(english (language )?learners?|ell|esl|special education|iep|disabilit\w*)\b", "student programs"),
     (r"\b(forecast\w*|predict\w*|projection\w*|will .* be in 20[3-9]\d)\b", "forecasts"),
 ]
+
+CLASS_SIZE_HINT = (
+    " It has students per teacher for each school district instead: all students divided by all teachers, so "
+    'classes are usually larger. Try "students per teacher in Fairfax County".'
+)
 
 
 def scope_check(question: str) -> tuple[str, str] | None:
@@ -110,10 +120,11 @@ def scope_check(question: str) -> tuple[str, str] | None:
     lowered = text.lower()
     for pattern, topic in OUT_OF_SCOPE:
         if re.search(pattern, lowered):
+            hint = CLASS_SIZE_HINT if topic == "class sizes" else ""
             return (
                 "out_of_scope",
-                f"This data does not include {topic}. It covers enrollment headcounts only: totals by state, "
-                "division, school, grade and race or ethnicity, and school openings and closings, "
-                "for 2015-16 to 2024-25.",
+                f"This data does not include {topic}.{hint} It covers enrollment by state, district, "
+                "school, grade and race or ethnicity, school openings and closings, teachers and students "
+                "per teacher by district, and poverty estimates, for 2015-16 to 2024-25.",
             )
     return None

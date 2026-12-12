@@ -26,6 +26,8 @@ KEYS = {
     "gold.school_openings_closings": ["ncessch"],
     "gold.district_year_demographics": ["leaid", "school_year", "race_code"],
     "gold.district_year_grade_demographics": ["leaid", "school_year", "grade_code", "race_code"],
+    "gold.district_year_measures": ["leaid", "school_year"],  # D-042
+    "gold.school_year_measures": ["ncessch", "school_year"],  # D-042
 }
 
 # Districts leave out regional, specialized and state-operated agencies, so their total is a little below the

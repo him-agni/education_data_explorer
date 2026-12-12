@@ -10,7 +10,7 @@ This file is the v2 plan. The v1 plan stays in [`build_plan.md`](build_plan.md).
 |---|---|
 | 0. Feasibility and terms | Done 2026-12-11, approved by Himani. Gate met. Results in [`feasibility_v2.md`](feasibility_v2.md), decisions in D-040. |
 | 1. Three states | Done 2026-12-11, approved by Himani. All rules pass (bronze 5, silver 25, gold 23), benchmark answers identical, outside checks done (D-041). |
-| 2. School measures | Not started |
+| 2. School measures | Done 2026-12-11, approved by Himani. All rules pass (bronze 7, silver 36, gold 32), outside checks done (D-042). |
 | 3. Neighborhood layer | Not started |
 | 4. Correlations and findings | Not started |
 | 5. Genie and evaluation | Not started |
@@ -115,6 +115,7 @@ The week counts are estimates at 10-12 hours a week; v1 finished well ahead of i
 - **New Urban pulls:** MEPS (school level) and SAIPE (district level).
 - **Gold:** students per teacher and SAIPE poverty for each district and year; MEPS with its standard error, plus the reported lunch counts, for each school and year.
 - **Data quality rules:** a plausible range for students per teacher, a check that SAIPE joins to districts, and a check of MEPS coverage.
+- **Update (D-042):** students per teacher uses the district file's teacher FTE, with implausible ratios kept and flagged. SAIPE covers all 10 years; three Virginia SAIPE areas are served by another district and are added to it. MEPS and the measures go in two new gold tables (`district_year_measures`, `school_year_measures`). Lunch counts are missing for many states and years and stay "as reported".
 - **Scope guard and Genie instructions:**
   - Teachers and students per teacher become answerable.
   - Class size, salaries, spending and test scores are still declined. A class-size question is pointed to students per teacher instead.

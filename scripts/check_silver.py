@@ -18,6 +18,8 @@ BALANCES = {
         ["silver.enrollment_race", "silver.enrollment_race_total"],
         "bronze.ccd_enrollment_race",
     ),
+    "bronze.meps": (["silver.school_meps"], "bronze.meps"),  # D-042
+    "bronze.saipe": (["silver.district_saipe"], "bronze.saipe"),  # D-042
 }
 
 # silver table -> key columns that must be unique
@@ -28,6 +30,8 @@ KEYS = {
     "silver.enrollment_total": ["ncessch", "year"],
     "silver.enrollment_race": ["ncessch", "year", "grade_code", "race_code"],
     "silver.enrollment_race_total": ["ncessch", "year", "grade_code"],
+    "silver.school_meps": ["ncessch", "year"],
+    "silver.district_saipe": ["leaid", "year"],
 }
 
 # (silver table, id column, required length)
@@ -43,6 +47,9 @@ ID_LENGTHS = [
     ("silver.enrollment_race", "leaid", 7),
     ("silver.enrollment_race_total", "ncessch", 12),
     ("silver.enrollment_race_total", "leaid", 7),
+    ("silver.school_meps", "ncessch", 12),
+    ("silver.school_meps", "leaid", 7),
+    ("silver.district_saipe", "leaid", 7),
 ]
 
 

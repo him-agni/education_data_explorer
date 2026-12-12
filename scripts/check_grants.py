@@ -28,6 +28,8 @@ APP_TABLES = (
     "district_year_grade_demographics",
     "school_year_profile",
     "school_openings_closings",
+    "district_year_measures",
+    "school_year_measures",
     "dataset_info",
 )
 

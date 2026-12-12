@@ -142,6 +142,12 @@ QUARANTINE_FAIL_PCT = 1.0
 MISSING_TOTAL_WARN_PCT = 1.0
 MISSING_TOTAL_FAIL_PCT = 5.0
 
+# A box around Virginia, Maryland and DC (latitude from, to; longitude from, to). A school outside it has
+# wrong coordinates. 7 school-years have none: DC and Virginia schools listed the year before they opened
+# (D-042).
+STATES_BOX = (36.5, 39.8, -83.7, -75.0)
+KNOWN_SCHOOLS_WITHOUT_COORDINATES = 7
+
 # School-years whose race groups do not add up to the total. 8 are known (D-041): DC 2019-20, at the
 # all-grades level only, where Urban's race groups exceed the total by 1 or 2 students (9 in all; the grades
 # match). They are a source quirk and left as delivered. A new mismatch fails.
@@ -291,6 +297,45 @@ def silver_rules(prefix: str) -> list[Rule]:
             warn_above=MISSING_TOTAL_WARN_PCT,
         )
     )
+    saipe = q("silver.district_saipe")
+    rules.append(
+        count_rule(
+            "silver.saipe_counts_present",
+            "silver",
+            saipe,
+            "Every SAIPE row has its children and children-in-poverty counts (rows without, D-042)",
+            f"SELECT COUNT(*) FROM {saipe} WHERE children_5_17 IS NULL OR children_5_17_poverty IS NULL",
+        )
+    )
+    rules.append(
+        count_rule(
+            "silver.saipe_areas_have_a_district",
+            "silver",
+            saipe,
+            "Every SAIPE area is a school district or is listed in saipe_area_district "
+            "(area-years without, D-042)",
+            f"""SELECT COUNT(*) FROM {saipe} AS s
+                LEFT JOIN {q("silver.district_year")} AS d
+                  ON d.leaid = s.leaid AND d.year = s.year AND d.is_school_district
+                LEFT JOIN {q("silver.saipe_area_district")} AS m ON m.saipe_leaid = s.leaid
+                WHERE d.leaid IS NULL AND m.saipe_leaid IS NULL""",
+        )
+    )
+    school = q("silver.school_year")
+    rules.append(
+        count_rule(
+            "silver.school_location_in_states",
+            "silver",
+            school,
+            "School coordinates fall inside Virginia, Maryland and DC, and every school has a ZIP "
+            "(school-years outside or without, D-042)",
+            f"""SELECT COUNT(*) FROM {school}
+                WHERE zip IS NULL OR latitude IS NULL OR longitude IS NULL
+                   OR NOT (latitude BETWEEN {STATES_BOX[0]} AND {STATES_BOX[1]}
+                           AND longitude BETWEEN {STATES_BOX[2]} AND {STATES_BOX[3]})""",
+            fail_above=float(KNOWN_SCHOOLS_WITHOUT_COORDINATES),
+        )
+    )
     return rules
 
 
@@ -322,6 +367,21 @@ GRADE_RACE_MISMATCH_FAIL = float(KNOWN_DC_2019_RACE_DISTRICT_YEARS)
 GRADE_RACE_MISMATCH_WARN = None
 RACE_TOTAL_MISMATCH_FAIL = 4.0
 RACE_TOTAL_MISMATCH_WARN = None
+
+# School measures (D-042).
+# Students per teacher outside 5 to 30 comes from a misreported teacher count. Known: 11 small DC charter
+# district-years and Radford City (Virginia) 2022. Kept and flagged (students_per_teacher_suspect); a new one
+# fails.
+KNOWN_SUSPECT_RATIOS = 12
+# District-years with students but no teacher count (or 0): 25 DC charter districts in 2016-17 and Charlotte
+# County (Virginia) 2021-22. A new gap fails.
+KNOWN_DISTRICTS_WITHOUT_TEACHERS = 26
+# MEPS ends with school year 2022-23 (Urban's metadata). Each state-year up to then must have an estimate for
+# at least MEPS_MIN_COVERAGE_PCT of its students. Known below it: Virginia 2020-21 (87.7%), when Virginia
+# reported no free-lunch counts.
+MEPS_LAST_YEAR = 2022
+MEPS_MIN_COVERAGE_PCT = 98.0
+KNOWN_LOW_MEPS_COVERAGE = 1
 
 
 def gold_rules(
@@ -499,6 +559,74 @@ def gold_rules(
             warn_above=KNOWN_LARGE_SWINGS,
         )
     )
+    rules.extend(measure_rules(q, years, states))
+    return rules
+
+
+def measure_rules(q, years: list[int], states: list[int]) -> list[Rule]:
+    """Gold rules for teachers, students per teacher, SAIPE and MEPS (D-042)."""
+    district = q("gold.district_year_enrollment")
+    measures = q("gold.district_year_measures")
+    schools = q("gold.school_year_measures")
+    profile = q("gold.school_year_profile")
+    rules = [
+        count_rule(
+            "gold.measures_rows_match",
+            "gold",
+            measures,
+            "The measure tables have exactly the rows of the tables they extend (rows that differ)",
+            f"""SELECT ABS((SELECT COUNT(*) FROM {measures}) - (SELECT COUNT(*) FROM {district}))
+                     + ABS((SELECT COUNT(*) FROM {schools}) - (SELECT COUNT(*) FROM {profile}))""",
+        ),
+        count_rule(
+            "gold.students_per_teacher_suspect",
+            "gold",
+            measures,
+            "District-years with students per teacher outside 5 to 30 "
+            f"(fail above {KNOWN_SUSPECT_RATIOS} known)",
+            f"SELECT COUNT(*) FROM {measures} WHERE students_per_teacher_suspect",
+            fail_above=float(KNOWN_SUSPECT_RATIOS),
+        ),
+        count_rule(
+            "gold.districts_without_teachers",
+            "gold",
+            measures,
+            "District-years with students but no teacher count "
+            f"(fail above {KNOWN_DISTRICTS_WITHOUT_TEACHERS} known)",
+            f"SELECT COUNT(*) FROM {measures} WHERE total_enrollment > 0 AND teachers_fte IS NULL",
+            fail_above=float(KNOWN_DISTRICTS_WITHOUT_TEACHERS),
+        ),
+        count_rule(
+            "gold.saipe_matches_district_type",
+            "gold",
+            measures,
+            "Every regular district has SAIPE child poverty and no charter district has it "
+            "(district-years that break this)",
+            f"""SELECT COUNT(*) FROM {measures}
+                WHERE (district_type = 'Regular') <> (saipe_child_poverty_pct IS NOT NULL)""",
+        ),
+    ]
+    meps_years = [y for y in years if y <= MEPS_LAST_YEAR]
+    if meps_years:
+        pairs = ", ".join(f"({f}, {y})" for f in states for y in meps_years)
+        rules.append(
+            count_rule(
+                "gold.meps_coverage",
+                "gold",
+                schools,
+                f"State-years up to {MEPS_LAST_YEAR} where schools with an MEPS estimate hold under "
+                f"{MEPS_MIN_COVERAGE_PCT:g}% of students (fail above {KNOWN_LOW_MEPS_COVERAGE} known)",
+                f"""SELECT COUNT(*) FROM (VALUES {pairs}) AS want(state_fips, school_year)
+                    LEFT JOIN (
+                      SELECT state_fips, school_year,
+                        100.0 * SUM(CASE WHEN meps_poverty_pct IS NOT NULL THEN total_enrollment END)
+                          / SUM(total_enrollment) AS covered
+                      FROM {schools} GROUP BY state_fips, school_year
+                    ) AS c ON c.state_fips = want.state_fips AND c.school_year = want.school_year
+                    WHERE NOT COALESCE(c.covered, 0) >= {MEPS_MIN_COVERAGE_PCT}""",
+                fail_above=float(KNOWN_LOW_MEPS_COVERAGE),
+            )
+        )
     return rules
 
 

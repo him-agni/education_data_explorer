@@ -155,3 +155,22 @@ def test_checksum_rule_reads_the_ledger_and_counts_stale_files():
     stale = [row if "2016" not in row[0] or "directory" in row[0] else [row[0], "old"] for row in fresh]
     observed, detail = rule.measure(lambda sql: stale)
     assert observed == 1 and "enrollment/fips=51/year=2016" in detail
+
+
+@pytest.mark.parametrize(
+    "path, folder",
+    [
+        ("meps/schools/fips=51/year=2022/part.jsonl", "meps/schools/"),
+        ("saipe/districts/fips=11/year=2024/part.jsonl", "saipe/districts/"),
+    ],
+)
+def test_meps_and_saipe_paths_are_accepted(path, folder):  # D-042
+    assert bl.split_path(path) == (folder, path[len(folder) :])
+
+
+@pytest.mark.parametrize(
+    "path", ["meps/other/fips=51/year=2022/part.jsonl", "saipe/schools/fips=51/year=2022/part.jsonl"]
+)
+def test_other_folders_of_the_new_sources_are_refused(path):
+    with pytest.raises(ValueError):
+        bl.split_path(path)

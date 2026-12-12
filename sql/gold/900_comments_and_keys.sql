@@ -3,7 +3,7 @@
 -- Year meaning (Urban Institute codebook): school_year is the year the school year BEGINS, so 2023 means the
 -- 2023-24 school year (fall membership counted in fall 2023). school_year_label shows it as text.
 -- Informational keys are not enforced by Databricks. They document how tables join.
--- Run after the 010 to 060 gold files.
+-- Run after the 010 to 085 gold files.
 
 -- ===== gold.state_year_enrollment =====
 COMMENT ON COLUMN gold.state_year_enrollment.state_fips IS 'Federal FIPS code of the state: Virginia = 51, Maryland = 24, District of Columbia = 11. Join key.';
@@ -58,6 +58,9 @@ COMMENT ON COLUMN gold.school_year_profile.lowest_grade_offered IS 'Lowest grade
 COMMENT ON COLUMN gold.school_year_profile.highest_grade_offered IS 'Highest grade the school offers, for example Grade 5 or Grade 12.';
 COMMENT ON COLUMN gold.school_year_profile.total_enrollment IS 'Total students in the school that school year, all grades except adult education (pre-K to 12 and ungraded). Fall membership headcount. Empty when the school did not report. DC adult-education schools show 0.';
 COMMENT ON COLUMN gold.school_year_profile.enrollment_status IS 'reported when total_enrollment has a value, missing when the school did not report one.';
+COMMENT ON COLUMN gold.school_year_profile.zip IS 'Five-digit ZIP code of the school''s street address in that school year. Links schools to neighborhood (ZIP area) data.';
+COMMENT ON COLUMN gold.school_year_profile.latitude IS 'Latitude of the school in that school year (decimal degrees). Empty for a few schools listed before they opened.';
+COMMENT ON COLUMN gold.school_year_profile.longitude IS 'Longitude of the school in that school year (decimal degrees, negative = west).';
 
 -- ===== gold.district_year_grade =====
 COMMENT ON COLUMN gold.district_year_grade.leaid IS 'Federal 7-digit identifier of the school district. Join key.';
@@ -125,6 +128,42 @@ COMMENT ON COLUMN gold.district_year_grade_demographics.enrollment IS 'Students 
 COMMENT ON COLUMN gold.district_year_grade_demographics.schools_reporting IS 'Number of the district''s schools that reported students for this grade and group.';
 COMMENT ON COLUMN gold.district_year_grade_demographics.pct_of_grade_enrollment IS 'This group''s share of the district''s students in this one grade that year, as a percent from 0 to 100. For a band (for example elementary), do not average these: sum enrollment by race over the band''s grades and divide by the band''s total.';
 
+-- ===== gold.district_year_measures (D-042) =====
+COMMENT ON COLUMN gold.district_year_measures.leaid IS 'Federal 7-digit identifier of the school district. Join key, same as gold.district_year_enrollment.';
+COMMENT ON COLUMN gold.district_year_measures.district_name IS 'Official name of the school district (latest name). Some names exist in more than one state: filter on state_name too.';
+COMMENT ON COLUMN gold.district_year_measures.district_type IS 'Regular or Charter. Charter districts are DC public charter schools.';
+COMMENT ON COLUMN gold.district_year_measures.state_fips IS 'Federal FIPS code of the state: Virginia = 51, Maryland = 24, District of Columbia = 11.';
+COMMENT ON COLUMN gold.district_year_measures.state_name IS 'State name: Virginia, Maryland or District of Columbia.';
+COMMENT ON COLUMN gold.district_year_measures.school_year IS 'Year the school year begins as a number: 2023 means the 2023-24 school year. Also called year.';
+COMMENT ON COLUMN gold.district_year_measures.school_year_label IS 'The school year as text, for example 2023-24.';
+COMMENT ON COLUMN gold.district_year_measures.total_enrollment IS 'Total students in the district that school year (same as gold.district_year_enrollment.total_enrollment). The numerator of students_per_teacher.';
+COMMENT ON COLUMN gold.district_year_measures.teachers_fte IS 'Teachers in the district, in full-time equivalents (FTE: two half-time teachers count as one), as the district reported to the federal directory. Includes teachers not assigned to one school. Also called teachers, teaching staff, number of teachers. Not salaries or other staff. Empty when the district reported none (most DC charter districts in 2016-17).';
+COMMENT ON COLUMN gold.district_year_measures.students_per_teacher IS 'Students per full-time-equivalent teacher: total_enrollment divided by teachers_fte. Also called student-teacher ratio or pupil-teacher ratio. It is NOT class size: it counts all teachers, including specialists and special education teachers, so classes are usually larger. When asked about class size, say the data has no class sizes and offer this instead. Typical values are 11 to 17. For a state or group of districts, divide summed enrollment by summed teachers; do not average the ratios. Check students_per_teacher_suspect.';
+COMMENT ON COLUMN gold.district_year_measures.students_per_teacher_suspect IS 'True when students_per_teacher is below 5 or above 30, which comes from a misreported teacher count (mostly small DC charter districts). Mention it when quoting such a value, and leave these rows out of rankings.';
+COMMENT ON COLUMN gold.district_year_measures.saipe_children_5_17 IS 'Census estimate (SAIPE) of children aged 5 to 17 who live in the district''s area, wherever they go to school (public, private or home). Not the district''s students. Empty for charter districts, which have no area. The calendar year of the estimate is the year the school year begins.';
+COMMENT ON COLUMN gold.district_year_measures.saipe_children_5_17_in_poverty IS 'Census estimate (SAIPE) of children aged 5 to 17 living in the district''s area whose families are below the federal poverty line. Empty for charter districts.';
+COMMENT ON COLUMN gold.district_year_measures.saipe_child_poverty_pct IS 'Percent of children aged 5 to 17 living in the district''s area who are in poverty (Census SAIPE), from 0 to 100. Also called child poverty rate, school-age poverty. It describes the area''s children, not the district''s students. Empty for charter districts; for all of DC use District of Columbia Public Schools, whose area is the whole city. For a state or group, divide summed children in poverty by summed children; do not average the percents.';
+COMMENT ON COLUMN gold.district_year_measures.saipe_areas IS 'The Census SAIPE area or areas the poverty figures cover. Two areas where a district serves another city or county too, for example Fairfax County with Fairfax City, Greensville County with Emporia City, Williamsburg City with James City County.';
+
+-- ===== gold.school_year_measures (D-042) =====
+COMMENT ON COLUMN gold.school_year_measures.ncessch IS 'Federal 12-digit school identifier. Join key, same as gold.school_year_profile.';
+COMMENT ON COLUMN gold.school_year_measures.school_name IS 'School name as listed in that school year.';
+COMMENT ON COLUMN gold.school_year_measures.leaid IS 'Federal 7-digit identifier of the school''s district or agency in that year.';
+COMMENT ON COLUMN gold.school_year_measures.district_name IS 'Latest name of the school''s district or agency.';
+COMMENT ON COLUMN gold.school_year_measures.state_fips IS 'Federal FIPS code of the state: Virginia = 51, Maryland = 24, District of Columbia = 11.';
+COMMENT ON COLUMN gold.school_year_measures.state_name IS 'State name.';
+COMMENT ON COLUMN gold.school_year_measures.school_year IS 'Year the school year begins as a number: 2022 means the 2022-23 school year. Also called year.';
+COMMENT ON COLUMN gold.school_year_measures.school_year_label IS 'The school year as text, for example 2022-23.';
+COMMENT ON COLUMN gold.school_year_measures.total_enrollment IS 'Total students in the school that school year (same as gold.school_year_profile.total_enrollment).';
+COMMENT ON COLUMN gold.school_year_measures.meps_poverty_pct IS 'Estimated percent of the school''s students living in poverty (below the federal poverty line), from 0 to 100: MEPS, Model Estimates of Poverty in Schools, by the Urban Institute. Also called school poverty rate, low-income students, poor students. An estimate, comparable across states and years. Only for school years 2015 to 2022 (2015-16 to 2022-23); empty for 2023 and 2024. Empty for schools with no students. Use this, not the lunch counts, for poverty questions, and quote meps_poverty_se with it.';
+COMMENT ON COLUMN gold.school_year_measures.meps_poverty_se IS 'Standard error of meps_poverty_pct, in percentage points. The true value is likely within about 2 standard errors either way, so a difference smaller than that between two schools is not meaningful.';
+COMMENT ON COLUMN gold.school_year_measures.meps_poverty_percentile IS 'National percentile of meps_poverty_pct among all US public schools, weighted by students (0 to 100). 90 means more poverty than schools enrolling 90 percent of US students.';
+COMMENT ON COLUMN gold.school_year_measures.lunch_program IS 'National School Lunch Program status as reported, for example "Yes under the Community Eligibility Provision (CEP)". Under CEP every student eats free, so the school''s free-lunch counts no longer measure poverty.';
+COMMENT ON COLUMN gold.school_year_measures.free_lunch IS 'Students eligible for free lunch, as reported by the state. Not a poverty measure (CEP schools and changing rules) and missing for many states and years: Virginia 2020, Maryland 2016, DC after 2015. Use only to look up one school''s reported number; never for trends, rankings or comparisons. For poverty use meps_poverty_pct.';
+COMMENT ON COLUMN gold.school_year_measures.reduced_price_lunch IS 'Students eligible for reduced-price lunch, as reported by the state. Same limits as free_lunch.';
+COMMENT ON COLUMN gold.school_year_measures.free_or_reduced_price_lunch IS 'Students eligible for free or reduced-price lunch (FRL, FARMS), as reported by the state. Same limits as free_lunch.';
+COMMENT ON COLUMN gold.school_year_measures.direct_certification IS 'Students directly certified for free meals (through SNAP, TANF and similar programs), as reported by the state. Reported only in some years: Virginia from 2022, Maryland fully from 2019, DC from 2016. Never for trends or comparisons.';
+
 -- ===== informational primary keys (columns must be NOT NULL first) =====
 ALTER TABLE gold.state_year_enrollment ALTER COLUMN state_fips SET NOT NULL;
 ALTER TABLE gold.state_year_enrollment ALTER COLUMN school_year SET NOT NULL;
@@ -158,6 +197,14 @@ ALTER TABLE gold.district_year_grade_demographics ALTER COLUMN grade_code SET NO
 ALTER TABLE gold.district_year_grade_demographics ALTER COLUMN race_code SET NOT NULL;
 ALTER TABLE gold.district_year_grade_demographics ADD CONSTRAINT pk_district_year_grade_demographics PRIMARY KEY (leaid, school_year, grade_code, race_code);
 
+ALTER TABLE gold.district_year_measures ALTER COLUMN leaid SET NOT NULL;
+ALTER TABLE gold.district_year_measures ALTER COLUMN school_year SET NOT NULL;
+ALTER TABLE gold.district_year_measures ADD CONSTRAINT pk_district_year_measures PRIMARY KEY (leaid, school_year);
+
+ALTER TABLE gold.school_year_measures ALTER COLUMN ncessch SET NOT NULL;
+ALTER TABLE gold.school_year_measures ALTER COLUMN school_year SET NOT NULL;
+ALTER TABLE gold.school_year_measures ADD CONSTRAINT pk_school_year_measures PRIMARY KEY (ncessch, school_year);
+
 -- ===== informational foreign keys =====
 ALTER TABLE gold.district_year_enrollment ADD CONSTRAINT fk_district_year_state
   FOREIGN KEY (state_fips, school_year) REFERENCES gold.state_year_enrollment (state_fips, school_year);
@@ -167,3 +214,7 @@ ALTER TABLE gold.district_year_demographics ADD CONSTRAINT fk_district_year_demo
   FOREIGN KEY (leaid, school_year) REFERENCES gold.district_year_enrollment (leaid, school_year);
 ALTER TABLE gold.district_year_grade_demographics ADD CONSTRAINT fk_district_year_grade_demographics_district
   FOREIGN KEY (leaid, school_year) REFERENCES gold.district_year_enrollment (leaid, school_year);
+ALTER TABLE gold.district_year_measures ADD CONSTRAINT fk_district_year_measures_district
+  FOREIGN KEY (leaid, school_year) REFERENCES gold.district_year_enrollment (leaid, school_year);
+ALTER TABLE gold.school_year_measures ADD CONSTRAINT fk_school_year_measures_school
+  FOREIGN KEY (ncessch, school_year) REFERENCES gold.school_year_profile (ncessch, school_year);
