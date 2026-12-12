@@ -13,6 +13,10 @@ Usage:
     python scripts/genie_space.py show             # print the payload that would be deployed
     python scripts/genie_space.py deploy           # all sections
     python scripts/genie_space.py deploy --sections tables          # baseline: comments only
+    python scripts/genie_space.py deploy --schema-prefix v2_        # the v2 build space over v2_gold
+
+With --schema-prefix the space reads <prefix>gold, is titled "<title> (<prefix> build)", and its ID is not
+written for the app's bundle, so building v2 never touches the live space or app (v2 Phase 5).
 
 The leak check refuses any example or sample question that matches a benchmark question, and any example SQL
 that matches a benchmark gold SQL, after normalizing case, spacing and punctuation.
@@ -36,6 +40,9 @@ BENCHMARKS = [  # the leak check guards every question set: examples must teach,
     QUESTIONS_CSV,
     REPO / "eval" / "questions_v2.csv",
     REPO / "eval" / "questions_change_dev.csv",
+    REPO / "eval" / "questions_dmv.csv",  # v2 Phase 5: the three-state benchmark
+    REPO / "eval" / "questions_va.csv",  # v2 Phase 5: the Virginia sets adapted to three states
+    REPO / "eval" / "questions_change_dev_va.csv",
 ]
 SECTIONS = ("tables", "instructions", "examples", "samples")
 BUNDLE_OVERRIDES = REPO / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
@@ -88,9 +95,15 @@ def leak_problems(examples, samples, benchmark) -> list[str]:
     return problems
 
 
-def qualify(sql: str, catalog: str) -> str:
-    """gold.x -> <catalog>.gold.x, so Genie needs no default catalog. Qualified names are left alone."""
-    return TWO_PART_GOLD.sub(f"{catalog}.gold.", sql)
+def qualify(sql: str, catalog: str, prefix: str = "") -> str:
+    """gold.x -> <catalog>.<prefix>gold.x, so Genie needs no default catalog. Qualified names are left
+    alone."""
+    return TWO_PART_GOLD.sub(f"{catalog}.{prefix}gold.", sql)
+
+
+def space_title(space: dict, prefix: str = "") -> str:
+    """The live space keeps its title; a prefixed build gets its own, so it is a separate space."""
+    return f"{space['title']} ({prefix.rstrip('_')} build)" if prefix else space["title"]
 
 
 def stable_id(*parts: str) -> str:
@@ -103,7 +116,7 @@ def lines(text: str) -> list[str]:
     return text.splitlines(keepends=True)
 
 
-def build_space(space: dict, instructions: str, examples, catalog: str, sections) -> dict:
+def build_space(space: dict, instructions: str, examples, catalog: str, sections, prefix: str = "") -> dict:
     """The serialized_space document (version 2) for the chosen sections."""
     unknown = set(sections) - set(SECTIONS)
     if unknown:
@@ -111,7 +124,7 @@ def build_space(space: dict, instructions: str, examples, catalog: str, sections
     doc: dict = {
         "version": 2,
         "data_sources": {
-            "tables": [{"identifier": qualify(t, catalog)} for t in sorted(space["tables"])],
+            "tables": [{"identifier": qualify(t, catalog, prefix)} for t in sorted(space["tables"])],
         },
     }
     if "samples" in sections:
@@ -129,7 +142,7 @@ def build_space(space: dict, instructions: str, examples, catalog: str, sections
     if "examples" in sections:
         block["example_question_sqls"] = sorted(
             (
-                {"id": stable_id("example", q), "question": [q], "sql": lines(qualify(sql, catalog))}
+                {"id": stable_id("example", q), "question": [q], "sql": lines(qualify(sql, catalog, prefix))}
                 for q, sql in examples
             ),
             key=lambda item: item["id"],
@@ -139,11 +152,11 @@ def build_space(space: dict, instructions: str, examples, catalog: str, sections
     return doc
 
 
-def load(catalog: str, sections) -> tuple[dict, dict, list]:
+def load(catalog: str, sections, prefix: str = "") -> tuple[dict, dict, list]:
     space = json.loads((GENIE_DIR / "space.json").read_text(encoding="utf-8"))
     instructions = (GENIE_DIR / "instructions.md").read_text(encoding="utf-8")
     examples = parse_examples((GENIE_DIR / "examples.sql").read_text(encoding="utf-8"))
-    return space, build_space(space, instructions, examples, catalog, sections), examples
+    return space, build_space(space, instructions, examples, catalog, sections, prefix), examples
 
 
 def find_space(client, title: str):
@@ -186,13 +199,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--warehouse-id", default=None)
     parser.add_argument("--live", action="store_true", help="check: also run each example SQL")
+    parser.add_argument(
+        "--schema-prefix",
+        type=run_sql.schema_prefix,
+        default="",
+        help="v2_: a separate build space over v2_gold; the app's space ID is left alone",
+    )
     args = parser.parse_args(argv)
     sections = [s.strip() for s in args.sections.split(",") if s.strip()]
     if "tables" not in sections:
         sections.insert(0, "tables")
 
     try:
-        space, doc, examples = load(args.catalog, sections)
+        space, doc, examples = load(args.catalog, sections, args.schema_prefix)
         benchmark = [row for path in BENCHMARKS for row in csv.DictReader(path.open(encoding="utf-8"))]
         problems = leak_problems(examples, space["sample_questions"], benchmark)
         if problems:
@@ -205,8 +224,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(doc, indent=2))
         return 0
 
+    title = space_title(space, args.schema_prefix)
     print(
-        f"space {space['title']!r}: {len(space['tables'])} tables, {len(examples)} examples, "
+        f"space {title!r}: {len(space['tables'])} tables, {len(examples)} examples, "
         f"{len(space['sample_questions'])} sample questions, no benchmark leaks"
     )
     if args.action == "check" and not args.live:
@@ -221,7 +241,9 @@ def main(argv: list[str] | None = None) -> int:
         failed = False
         for question, sql in examples:
             try:
-                rows = run_sql.query_rows(client, warehouse_id, args.catalog, qualify(sql, args.catalog))
+                rows = run_sql.query_rows(
+                    client, warehouse_id, args.catalog, qualify(sql, args.catalog, args.schema_prefix)
+                )
                 print(f"   OK   {len(rows):4} row(s)  {question}")
                 failed = failed or not rows
             except run_sql.SqlError as exc:
@@ -230,12 +252,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if failed else 0
 
     serialized = json.dumps(doc)
-    existing = find_space(client, space["title"])
+    existing = find_space(client, title)
     if existing:
         client.genie.update_space(
             existing.space_id,
             serialized_space=serialized,
-            title=space["title"],
+            title=title,
             description=space["description"],
             warehouse_id=warehouse_id,
         )
@@ -243,10 +265,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"updated space {space_id} with sections: {', '.join(sections)}")
     else:
         created = client.genie.create_space(
-            warehouse_id, serialized, title=space["title"], description=space["description"]
+            warehouse_id, serialized, title=title, description=space["description"]
         )
         space_id = created.space_id
         print(f"created space {space_id} with sections: {', '.join(sections)}")
+    if args.schema_prefix:
+        print("build space: its ID is not recorded for the app (the live app keeps the live space)")
+        return 0
     record_space_id(BUNDLE_OVERRIDES, space_id)
     print(f"recorded genie_space_id in {BUNDLE_OVERRIDES.relative_to(REPO)} for the app's bundle resource")
     return 0

@@ -10,6 +10,7 @@ Usage:
     python eval/run_eval.py --label weekly --sections tables,instructions,examples,samples
     python eval/check_regression.py --set dev                   # checks the newest run of that set
     python eval/check_regression.py --set dev --run eval/runs/eval-20261203T202937Z.json
+    python eval/check_regression.py --set dmv_dev               # v2 sets carry "schema_prefix": "v2_"
 Exit code 0 when the run holds the baseline, 1 otherwise.
 """
 
@@ -18,12 +19,15 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 EVAL_DIR = pathlib.Path(__file__).resolve().parent
 BASELINE = EVAL_DIR / "baseline.json"
 RUNS_DIR = EVAL_DIR / "runs"
 MAX_PLATFORM_ERRORS = 2
+# the gold schema of the space a run asked: workspace.gold.x (v1) or workspace.v2_gold.x (the v2 build space)
+GOLD_SCHEMA = re.compile(r"\.([a-z0-9_]*)gold\.")
 
 
 def check(baseline_set: dict, records: list[dict]) -> list[str]:
@@ -54,9 +58,20 @@ def check(baseline_set: dict, records: list[dict]) -> list[str]:
     return problems
 
 
-def matches(baseline_set: dict, records: list[dict]) -> bool:
-    """True when a stored run asked exactly this set's questions."""
+def run_prefix(data) -> str:
+    """The schema prefix of the space a stored run asked ("" for v1, "v2_" for the v2 build space)."""
+    space = data.get("serialized_space") if isinstance(data, dict) else None
+    found = GOLD_SCHEMA.search(str(space or ""))
+    return found.group(1) if found else ""
+
+
+def matches(baseline_set: dict, records: list[dict], prefix: str = "") -> bool:
+    """True when a stored run asked exactly this set's questions, of the set's space (questions_va.csv reuses
+    the v1 question IDs, so the IDs alone do not tell a v1 run from a v2 one)."""
     import csv
+
+    if prefix != baseline_set.get("schema_prefix", ""):
+        return False
 
     path = EVAL_DIR.parent / baseline_set["questions"]
     ids = {
@@ -65,9 +80,10 @@ def matches(baseline_set: dict, records: list[dict]) -> bool:
     return {r["question_id"] for r in records} == ids
 
 
-def load_records(path: pathlib.Path) -> list[dict]:
+def load_run(path: pathlib.Path) -> tuple[list[dict], str]:
+    """(records, schema prefix) of a stored run: artifacts (D-035) or older record lists."""
     data = json.loads(path.read_text(encoding="utf-8"))
-    return data["records"] if isinstance(data, dict) else data  # artifacts (D-035) or older record lists
+    return (data["records"] if isinstance(data, dict) else data), run_prefix(data)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,13 +99,13 @@ def main(argv: list[str] | None = None) -> int:
     run = args.run
     if run is None:
         candidates = [
-            p for p in sorted(RUNS_DIR.glob("eval-*.json"), reverse=True) if matches(chosen, load_records(p))
+            p for p in sorted(RUNS_DIR.glob("eval-*.json"), reverse=True) if matches(chosen, *load_run(p))
         ]
         if not candidates:
             print(f"no stored run of set {args.set!r} in {RUNS_DIR}", file=sys.stderr)
             return 2
         run = candidates[0]
-    records = load_records(run)
+    records = load_run(run)[0]
     problems = check(chosen, records)
     passed = sum(r["outcome"] == "pass" for r in records)
     print(

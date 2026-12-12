@@ -17,3 +17,5 @@ CREATE SCHEMA IF NOT EXISTS ${catalog}.v2_ops
 COMMENT 'v2 build: run log and data-quality results of v2 runs (D-041).';
 CREATE VOLUME IF NOT EXISTS ${catalog}.v2_bronze.raw
 COMMENT 'v2 build: raw Urban files for Virginia, Maryland and DC with manifest.json, as pulled (D-041).';
+CREATE VOLUME IF NOT EXISTS ${catalog}.v2_ops.eval_artifacts
+COMMENT 'v2 build: full record of each Genie evaluation run of the v2 build space (D-035, v2 Phase 5).';

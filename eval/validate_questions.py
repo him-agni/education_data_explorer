@@ -6,6 +6,7 @@ requires at least one row, which proves each question can be answered from the g
 Usage:
     python eval/validate_questions.py            # structure only
     python eval/validate_questions.py --live     # also run every gold SQL
+    python eval/validate_questions.py --file eval/questions_dmv.csv --live --schema-prefix v2_   # on v2_gold
 """
 
 from __future__ import annotations
@@ -125,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="also run every gold SQL on the warehouse")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
+    parser.add_argument("--schema-prefix", type=run_sql.schema_prefix, default="", help="v2_: run on v2_gold")
     args = parser.parse_args(argv)
 
     rows = load_rows(args.file)
@@ -143,7 +145,9 @@ def main(argv: list[str] | None = None) -> int:
         print("live: running each distinct gold SQL")
         for group, sql in sorted(distinct_gold_sql(rows).items()):
             try:
-                result = run_sql.query_rows(client, warehouse_id, args.catalog, sql)
+                result = run_sql.query_rows(
+                    client, warehouse_id, args.catalog, run_sql.redirect(sql, args.schema_prefix)
+                )
             except run_sql.SqlError as exc:
                 print(f"  FAIL {group}: {str(exc)[:150]}")
                 failed = True

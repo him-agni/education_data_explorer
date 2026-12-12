@@ -196,3 +196,40 @@ Tuned on `eval/questions_change_dev.csv` (12 new dev questions); every run is re
 | **Final:** narrowed line + example + growth rule clarified (2 runs) | **10, 12** | **1 of 24** | **27** | q010 2 of 3 in spot checks |
 
 Seen re-check (questions_v2 had already been used once, so this is not a held-out figure): the change questions q105 to q108 passed 4 of 4 (1 of 4 when held out). The demo's kindergarten change question was correct 3 of 3 (reversed 2 of 4 times before).
+
+## v2: the three-state space (v2 Phase 5, 2026-12-12)
+
+The v2 build space ("Virginia School Enrollment Explorer (v2 build)") reads `v2_gold`: the nine v1 tables plus `dmv_jurisdiction`, `school_neighborhood_poverty` and `area_profile` (12 tables). `area_correlations` is left out: Genie declines correlation questions. Runs are recorded in `v2_ops.genie_eval_runs`, with artifacts in the volume `v2_ops.eval_artifacts`.
+
+Benchmarks: `eval/questions_dmv.csv` (96 questions, 48 groups, 54 dev and 42 test; reviewed and approved by Himani before any was asked), and the Virginia sets adapted to three states as regression checks: `eval/questions_va.csv` (32 dev, 19 test) and `eval/questions_change_dev_va.csv` (12 dev).
+
+The starting point was the v1 tuned space, with its instructions extended before the first run: ZIP areas and periods, the DMV region, Census margins of error and reliability, ACS against Zillow dollars, the schools of a ZIP area, tract poverty around a school, apostrophes in SQL names, and a "Questions to decline" section (rating places, ranking places by race, causes, correlations). 22 examples (10 new). No comments-only baseline this time: the v1 log already measured that step.
+
+| # | Run | Change | Three-state dev (54) | Virginia dev (32) | Change dev (12) |
+|---|---|---|---|---|---|
+| 0 | eval-20261212T203509Z | Starting space | 48 (88.9%) | | |
+| 1 | eval-20261212T205122Z, …210417Z, …211402Z | Count every school for a state (`in_school_district` only by district); statewide kindergarten from `state_year_enrollment`; the race-ranking decline spelled out. Scorer: half-up rounding | 52 (96.3%) | 29 | 10 |
+| 2 | eval-20261212T211847Z, …213149Z, …214511Z, …215402Z | "All three states" limited to questions comparing the states; a name shared by two states is always asked about. Scorer: empty replies labeled | 54, 53 | 29 | 11 |
+
+**Run 0 failures:** d18 once (DC kindergarten as 376 unsummed district rows), d20 twice (242 schools, not 245: the `in_school_district` filter copied from an example dropped DC's youth-services and jail programs), o28 once (ranked ZIP areas by Black residents' share), d24 twice (a scorer fault, below).
+
+**Scorer change (half-up rounding).** Numbers are compared after rounding to 1 decimal. Python's `round()` on a float turned the gold 1.65 (Montgomery Blair's MEPS standard error) into 1.6, while Genie's `ROUND(x, 1)` showed 1.7. Values are now rounded half up from the exact text, as SQL does. Stored answer rows cannot be re-scored (gold rows were not stored), so this applies from run 1; it only matters for values ending in exactly 5 at the second decimal.
+
+**Run 1 regression:** d08 ("Montgomery County") failed twice: one reply listed both counties with numbers (the new "include all three states" line invited it), the other was empty (Genie sent only suggested questions). Fixed by narrowing the line; the scorer now labels an empty reply as such instead of "answered".
+
+**Remaining dev failures** are the v1 ones: top-five questions answered with all 131 divisions (q006, q009), the four-division comparison with two years instead of every year (q011), and change questions answered as two rows (q201, q204, q211; the numbers in the text are right). One empty reply in run 2b (q353, passed in the other three runs).
+
+**Held-out test, asked once (2026-12-12, final space):**
+
+| Set | Run | Passed | Groups fully passed |
+|---|---|---|---|
+| Three-state test (42) | eval-20261212T215735Z | **38 of 42 (90.5%)** (37 as first scored) | 17 of 21 |
+| Virginia test (19) | eval-20261212T220812Z | **16 of 19 (84.2%)** | |
+
+Three-state failures: d03 twice (shape: the right state, DC at +12.80%, but listed with the other two instead of alone), d22 (period: asked for 2023-24, Genie used the latest year and left out the suspect districts: 14.14, not 14.19), d37 (measure: counted schools by postal ZIP from `school_year_profile`, 9, instead of `area_profile.schools`, 7). o27 declined correctly but repeated the ZIP code from the question; the scorer counted 22201 as a stated number. **Scorer change:** numbers that the question itself contains are not claims. `eval/rescore_runs.py --schema-prefix v2_` re-scored all 365 stored v2 answers: only this one changed (fail to pass). v1's stored runs are not re-scored: their gold SQL names the v1 tables (`division_*`), and the new rule can only turn a fail into a pass.
+
+Virginia failures: q022 and q023 (charter schools: Genie filtered `district_type = 'Charter'`, the DC charter-district idea, and found 0 Virginia charter schools; new in v2), o09 (Title I in 2023: said the data stops at 2021-22, then gave the 2021-22 counts instead of only declining). v1's test split scored 17 of 19 on the v1 space.
+
+This test set is now used: tune further on dev only.
+
+**Regression floors** (`eval/baseline.json`, sets with `schema_prefix` v2_): three-state dev floor 50 of 54, Virginia dev 27 of 32, Virginia change 9 of 12. `eval/check_regression.py` now tells a v2 run from a v1 one by the gold schema in its space, since `questions_va.csv` reuses the v1 question IDs.

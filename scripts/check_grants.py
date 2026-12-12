@@ -30,6 +30,9 @@ APP_TABLES = (
     "school_openings_closings",
     "district_year_measures",
     "school_year_measures",
+    "dmv_jurisdiction",  # D-044
+    "school_neighborhood_poverty",  # D-044
+    "area_profile",  # D-044
     "dataset_info",
 )
 

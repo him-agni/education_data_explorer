@@ -125,5 +125,56 @@
     [
       "change_in_students"
     ]
+  ],
+  "d03": [
+    [
+      "state_name"
+    ]
+  ],
+  "d05": [
+    [
+      "district_name"
+    ]
+  ],
+  "d06": [
+    [
+      "district_name"
+    ]
+  ],
+  "d14": [
+    [
+      "change_in_students"
+    ]
+  ],
+  "d15": [
+    [
+      "district_name"
+    ]
+  ],
+  "d17": [
+    [
+      "race",
+      "pct_of_district_enrollment"
+    ]
+  ],
+  "d23": [
+    [
+      "district_name"
+    ]
+  ],
+  "d25": [
+    [
+      "meps_poverty_pct"
+    ]
+  ],
+  "d32": [
+    [
+      "jurisdiction_name"
+    ]
+  ],
+  "d34": [
+    [
+      "tract_poverty_pct"
+    ]
   ]
 }

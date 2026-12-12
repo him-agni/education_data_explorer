@@ -45,6 +45,9 @@ GENIE_TABLES = [
     "gold.school_openings_closings",
     "gold.district_year_measures",  # D-042
     "gold.school_year_measures",  # D-042
+    "gold.dmv_jurisdiction",  # D-044, v2 Phase 5
+    "gold.school_neighborhood_poverty",  # D-044, v2 Phase 5
+    "gold.area_profile",  # D-044, v2 Phase 5
 ]
 ALLOWED_TABLES = {f"{CATALOG}.{name}".lower() for name in GENIE_TABLES}
 # Rows held per answer in the session; the table shows 25, charts at most a few hundred.
