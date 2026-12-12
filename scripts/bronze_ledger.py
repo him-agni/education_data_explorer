@@ -21,9 +21,30 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+import check_bronze
+
 LEDGER_TABLE = "ops.bronze_loads"
-# pull_urban.output_path: ccd/<dataset>/..., meps/schools/... or saipe/districts/... (D-042)
-RAW_FILE = re.compile(r"(?:ccd/[a-z_]+|meps/schools|saipe/districts)/fips=\d{1,2}/year=\d{4}/part\.jsonl")
+# The only raw paths accepted, per source, relative to the source's folder: a dataset folder, then the file
+# inside it. Ledger keys of the other sources carry the source in front (check_bronze.ledger_key, D-043).
+RAW_FILES = {
+    # pull_urban.output_path: ccd/<dataset>/..., meps/schools/..., saipe/districts/... (D-042),
+    # nhgis/census-2010/... and nhgis/census-2020/... (D-043)
+    "urban": re.compile(
+        r"(?P<folder>(?:ccd/[a-z_]+|meps/schools|saipe/districts|nhgis/census-20[12]0)/)"
+        r"(?P<inner>fips=\d{1,2}/year=\d{4}/part\.jsonl)"
+    ),
+    # pull_census.pulls
+    "census": re.compile(
+        r"(?P<folder>(?:acs_zcta|acs_tract|blocks_20[12]0|block_rel|zcta_block_2020|zcta_state_20[12]0)/)"
+        r"(?P<inner>(?:period=\d{4}-\d{4}/)?(?:fips=\d{1,2}/)?part\.jsonl)"
+    ),
+    "hrsa": re.compile(r"(?P<folder>zip_zcta/)(?P<inner>part\.jsonl)"),  # pull_hrsa
+    "zillow": re.compile(r"(?P<folder>)(?P<inner>Zip_zhvi_[A-Za-z0-9_.]+_month\.csv)"),  # by hand
+}
+FORMAT_OPTIONS = {
+    "JSON": "('primitivesAsString' = 'true')",
+    "CSV": "('header' = 'true', 'inferSchema' = 'false')",
+}
 
 
 @dataclass
@@ -65,17 +86,20 @@ def plan_loads(files: dict[str, dict], ledger: dict[str, str], bronze_rows: dict
 
 
 def split_path(path: str) -> tuple[str, str]:
-    """Split a raw path into its dataset folder and the path inside it.
+    """Split a raw path (a ledger key) into its dataset folder and the path inside it.
 
     'ccd/enrollment/fips=51/year=2022/part.jsonl' -> ('ccd/enrollment/', 'fips=51/year=2022/part.jsonl')
+    'census/acs_zcta/period=2015-2019/part.jsonl' -> ('acs_zcta/', 'period=2015-2019/part.jsonl'): the folder
+    is relative to the source's own raw folder.
 
-    The path comes from manifest.json in the Volume and is pasted into SQL, so only the exact layout that
-    pull_urban.py writes is accepted (no quotes, spaces or '..' can get through).
+    The path comes from manifest.json in the Volume and is pasted into SQL, so only the exact layouts that the
+    pulls write are accepted (no quotes, spaces or '..' can get through).
     """
-    if not RAW_FILE.fullmatch(path or ""):
+    source, file = check_bronze.split_key(path or "")
+    match = RAW_FILES[source].fullmatch(file)
+    if not match:
         raise ValueError(f"unexpected raw file path: {path!r}")
-    parts = path.split("/")
-    return "/".join(parts[:2]) + "/", "/".join(parts[2:])
+    return match.group("folder"), match.group("inner")
 
 
 @dataclass
@@ -88,14 +112,17 @@ class Reload:
     cleanup: str  # drop the staging table (run whatever happened)
 
 
-def reload_plan(table: str, raw_root: str, path: str) -> Reload:
+def reload_plan(table: str, raw_root: str, path: str, fmt: str = "JSON") -> Reload:
     """Reload one file even though COPY INTO has seen its path, without a moment where its rows are missing.
 
-    raw_root is the configured raw folder (already checked to be a plain /Volumes path); the file is matched
-    by its full path under it, so another raw root can never be touched.
+    raw_root is the configured Urban raw folder (already checked to be a plain /Volumes path); another
+    source's folder is the one beside it (D-043). The file is matched by its full path under its source's
+    folder, so another raw root can never be touched. fmt is the table's COPY INTO format
+    (check_bronze.BRONZE).
     """
     folder, inner = split_path(path)
-    root = raw_root.rstrip("/")
+    source, file = check_bronze.split_key(path)
+    root = check_bronze.source_root(raw_root, source)
     staging = f"{table}__reload"
     return Reload(
         stage=[
@@ -105,14 +132,14 @@ FROM (
   SELECT *, _metadata.file_path AS _source_file, current_timestamp() AS _ingested_at
   FROM '{root}/{folder}'
 )
-FILEFORMAT = JSON
+FILEFORMAT = {fmt}
 FILES = ('{inner}')
-FORMAT_OPTIONS ('primitivesAsString' = 'true')
+FORMAT_OPTIONS {FORMAT_OPTIONS[fmt]}
 COPY_OPTIONS ('force' = 'true')""",
         ],
         count_sql=f"SELECT COUNT(*) FROM {staging}",
         replace=(
-            f"INSERT INTO {table} REPLACE WHERE endswith(_source_file, '{root}/{path}') "
+            f"INSERT INTO {table} REPLACE WHERE endswith(_source_file, '{root}/{file}') "
             f"SELECT * FROM {staging}"
         ),
         cleanup=f"DROP TABLE IF EXISTS {staging}",

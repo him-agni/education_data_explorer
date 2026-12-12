@@ -6,6 +6,11 @@
              schema gold_next (D-035)
     publish  copy the checked gold_next into gold, the tables the app and Genie read (after check_gold)
 
+--sources (default urban) names the raw sources to load (D-043). Urban's files are in --raw-root and its SQL
+in sql/bronze/*.sql. Each other source's files are in the folder of its name beside --raw-root, with its
+manifest, and its SQL in sql/bronze/<source>/*.sql. Pass the same --sources to every step, so the row counts
+in ops.run_log cover the same tables.
+
 Every step writes one row to ops.run_log with rows in, rows quarantined and rows out, also when it fails.
 Exit code 1 on failure, so the job stops.
 
@@ -13,12 +18,14 @@ Usage:
     python scripts/run_step.py --step silver
     python scripts/run_step.py --step bronze --raw-root /Volumes/workspace/bronze/raw/urban
     python scripts/run_step.py --step gold --schema-prefix test_ --run-id test-1
+    python scripts/run_step.py --step bronze --schema-prefix v2_ \
+        --raw-root /Volumes/workspace/v2_bronze/raw/urban --manifest raw/v2/urban/manifest.json \
+        --sources urban,census,hrsa,zillow
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import pathlib
 import sys
@@ -39,7 +46,6 @@ import ops_log  # noqa: E402
 import run_sql  # noqa: E402
 
 STEPS = ("bronze", "silver", "gold", "publish")
-BRONZE_TABLES = list(check_bronze.TABLES)
 SILVER_TABLES = [t for silvers, _ in check_silver.BALANCES.values() for t in silvers]
 GOLD_TABLES = list(check_gold.KEYS)
 PUBLISHED = [*GOLD_TABLES, "gold.dataset_info"]  # what publish copies from gold_next to gold (D-035)
@@ -62,6 +68,15 @@ def pulled_on(manifest: dict) -> str:
 
 def manifest_rows(manifest: dict) -> int:
     return sum(int(entry["rows"]) for entry in manifest["files"].values() if entry.get("file"))
+
+
+def bronze_sql(repo_root: pathlib.Path, sources: list[str]) -> list[tuple[str, pathlib.Path]]:
+    """(source, SQL file) in run order: Urban's sql/bronze/*.sql, then sql/bronze/<source>/ of each other."""
+    return [
+        (source, path)
+        for source in sources
+        for path in sql_files(repo_root, "bronze" if source == "urban" else f"bronze/{source}")
+    ]
 
 
 def sql_files(repo_root: pathlib.Path, step: str) -> list[pathlib.Path]:
@@ -87,7 +102,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="default /Volumes/<catalog>/bronze/raw/urban",
     )
-    parser.add_argument("--manifest", default=None, help="default <raw-root>/manifest.json")
+    parser.add_argument("--manifest", default=None, help="Urban's manifest, default <raw-root>/manifest.json")
+    parser.add_argument(
+        "--sources",
+        type=check_bronze.parse_sources,
+        default=["urban"],
+        help=f"raw sources to load, from {','.join(check_bronze.SOURCES)} (default urban)",
+    )
     parser.add_argument("--states", default="", help="recorded in ops.run_log")
     parser.add_argument("--years", default="", help="recorded in ops.run_log")
     parser.add_argument("--repo-root", default=str(SCRIPTS.parent))
@@ -104,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     prefix = args.schema_prefix
     run_id = args.run_id or "manual-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     raw_root = (args.raw_root or f"/Volumes/{args.catalog}/bronze/raw/urban").rstrip("/")
+    bronze_tables = check_bronze.tables_for(args.sources)
 
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse_id = args.warehouse_id or run_sql.find_warehouse(client)
@@ -162,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def bronze_file_rows() -> dict[str, int]:
         found: dict[str, int] = {}
-        for table in BRONZE_TABLES:
+        for table in bronze_tables:
             try:
                 rows = run_sql.query_rows(
                     client,
@@ -174,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
             except run_sql.SqlError:
                 continue  # first run: the table does not exist yet
             for source, count in rows:
-                key = check_bronze.relative_file_key(source)
+                key = check_bronze.relative_file_key(source, check_bronze.BRONZE[table].source)
                 found[key] = found.get(key, 0) + int(count)
         return found
 
@@ -191,13 +213,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         variables = {"catalog": args.catalog, "raw_root": raw_root}
         if args.step in ("bronze", "gold"):  # bronze comments and gold.dataset_info carry the pull date
-            manifest_path = pathlib.Path(args.manifest or f"{raw_root}/manifest.json")
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            variables["pulled_on"] = pulled_on(manifest)
+            manifest_path = args.manifest or f"{raw_root}/manifest.json"
+            manifest = check_bronze.load_manifests(manifest_path, args.sources)
+            variables["pulled_on"] = manifest["pulled_on"]["urban"]
         if args.step == "bronze":
             row["rows_in"] = manifest_rows(manifest)
         elif args.step == "silver":
-            row["rows_in"] = count(BRONZE_TABLES)
+            row["rows_in"] = count(bronze_tables)
         elif args.step == "publish":
             row["rows_in"] = count(PUBLISHED, staged=True)
         else:
@@ -215,14 +237,24 @@ def main(argv: list[str] | None = None) -> int:
         if args.step == "publish":
             publish()
         stage = (lambda sql: run_sql.stage_gold(sql, prefix)) if args.step == "gold" else None
-        for path in sql_files(repo_root, args.step) if args.step != "publish" else []:
+        if args.step == "bronze":  # each source's SQL reads its own folder and names its own pull date
+            for source, path in bronze_sql(repo_root, args.sources):
+                own = {
+                    **variables,
+                    "raw_root": check_bronze.source_root(raw_root, source),
+                    "pulled_on": manifest["pulled_on"][source],
+                }
+                run_sql.run_file(client, warehouse_id, args.catalog, path, own, prefix)
+        for path in sql_files(repo_root, args.step) if args.step not in ("bronze", "publish") else []:
             run_sql.run_file(client, warehouse_id, args.catalog, path, variables, prefix, transform=stage)
 
         if args.step == "bronze":
             table_for = {dataset: table for table, dataset in check_bronze.TABLES.items()}
             for path in plan.revised:  # COPY INTO skipped these (same path): replace their rows
-                table = run_sql.redirect(table_for[files[path]["dataset"]], prefix)
-                reload = bronze_ledger.reload_plan(table, raw_root, path)
+                bronze_table = table_for[files[path]["dataset"]]
+                table = run_sql.redirect(bronze_table, prefix)
+                fmt = check_bronze.BRONZE[bronze_table].fmt
+                reload = bronze_ledger.reload_plan(table, raw_root, path, fmt)
                 try:
                     for statement in reload.stage:
                         execute(statement)
@@ -247,17 +279,19 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
         if args.step == "bronze":
-            labels = comment_bronze.load_labels(repo_root / "docs" / "codebook" / "api-variables.json")
-            for table in BRONZE_TABLES:
+            labels = comment_bronze.all_labels(repo_root / "docs" / "codebook")
+            for table in bronze_tables:
+                source = check_bronze.BRONZE[table].source
                 commented = comment_bronze.comment_table(
                     execute,
                     lambda sql: run_sql.query_rows(client, warehouse_id, args.catalog, sql),
                     run_sql.redirect(table, prefix),
-                    labels,
-                    variables["pulled_on"],
+                    labels[source],
+                    manifest["pulled_on"][source],
+                    source,
                 )
                 print(f"commented {commented} columns on {run_sql.redirect(table, prefix)}")
-            row["rows_out"] = count(BRONZE_TABLES)
+            row["rows_out"] = count(bronze_tables)
         elif args.step == "silver":
             row["rows_quarantined"] = count(["silver.quarantine"])
             row["rows_out"] = count(SILVER_TABLES)

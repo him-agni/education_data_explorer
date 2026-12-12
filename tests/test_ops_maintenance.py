@@ -93,7 +93,7 @@ def test_snapshot_names():
 
 def test_first_backup_snapshots_everything():
     create, drop = om.snapshot_plan([], om.BACKED_UP, TODAY, 7, 5)
-    assert len(create) == len(om.BACKED_UP) == 10 and drop == []
+    assert len(create) == len(om.BACKED_UP) == 22 and drop == []  # 4 ops tables + 18 bronze tables (D-043)
     assert ("ops.run_log", "ops__run_log__20261202") in create
     assert not any("app_events" in source for source, _ in create)  # left out: retention (D-032)
 

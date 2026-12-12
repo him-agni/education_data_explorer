@@ -32,11 +32,15 @@ resources:
         - name: years
           default: "2015-2024"
         - name: datasets
-          default: directory,district_directory,enrollment,enrollment_race,meps,saipe
+          default: directory,district_directory,enrollment,enrollment_race,meps,saipe,nhgis_2010,nhgis_2020
         - name: catalog
           default: ${var.catalog}
         - name: raw_root
           default: /Volumes/${var.catalog}/bronze/raw/urban
+        # raw sources loaded into bronze (D-043): the others sit beside raw_root. v2 (Phase 6) sets
+        # urban,census,hrsa,zillow; their pulls are run from the laptop until then.
+        - name: sources
+          default: urban
         - name: schema_prefix
           default: ""
 
@@ -87,6 +91,7 @@ resources:
               - "--run-id={{job.run_id}}"
               - "--catalog={{job.parameters.catalog}}"
               - "--raw-root={{job.parameters.raw_root}}"
+              - "--sources={{job.parameters.sources}}"
               - "--schema-prefix={{job.parameters.schema_prefix}}"
               - "--states={{job.parameters.states}}"
               - "--years={{job.parameters.years}}"
@@ -104,6 +109,7 @@ resources:
               - "--run-id={{job.run_id}}"
               - "--catalog={{job.parameters.catalog}}"
               - "--manifest={{job.parameters.raw_root}}/manifest.json"
+              - "--sources={{job.parameters.sources}}"
               - "--schema-prefix={{job.parameters.schema_prefix}}"
               - "--repo-root=${workspace.file_path}"
 
@@ -117,6 +123,7 @@ resources:
             parameters:
               - "--step=silver"
               - "--run-id={{job.run_id}}"
+              - "--sources={{job.parameters.sources}}"
               - "--catalog={{job.parameters.catalog}}"
               - "--schema-prefix={{job.parameters.schema_prefix}}"
               - "--states={{job.parameters.states}}"

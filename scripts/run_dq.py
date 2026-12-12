@@ -8,12 +8,15 @@ Usage:
     python scripts/run_dq.py --layer bronze --no-record          # check only, write nothing
     python scripts/run_dq.py --layer gold --years 2015-2024 --run-id 1234
 In the job, the manifest is read from the Volume: --manifest /Volumes/<catalog>/bronze/raw/urban/manifest.json
+With --sources the bronze rules also check the other raw sources (D-043); their manifests are read from the
+folders beside the Urban manifest's folder:
+    python scripts/run_dq.py --layer bronze --schema-prefix v2_ --manifest raw/v2/urban/manifest.json \
+        --sources urban,census,hrsa,zillow
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import pathlib
 import sys
@@ -25,6 +28,7 @@ except NameError:
     SCRIPTS = pathlib.Path(sys.argv[0]).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
+import check_bronze  # noqa: E402
 import dq  # noqa: E402
 import ops_log  # noqa: E402
 import run_sql  # noqa: E402
@@ -62,6 +66,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--schema-prefix", type=run_sql.schema_prefix, default="", help="check prefixed schemas, e.g. test_"
     )
     parser.add_argument("--manifest", default="manifests/urban_manifest.json", help="pull manifest (bronze)")
+    parser.add_argument(
+        "--sources",
+        type=check_bronze.parse_sources,
+        default=["urban"],
+        help=f"raw sources to check in bronze, from {','.join(check_bronze.SOURCES)} (default urban)",
+    )
     parser.add_argument("--years", default="2015-2024", help="years expected in gold, e.g. 2015-2024")
     parser.add_argument("--states", default="51", help="state FIPS codes expected in gold, e.g. 51,24,11")
     parser.add_argument(
@@ -84,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     run_id = args.run_id or "manual-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     manifest = None
     if args.layer == "bronze":
-        manifest = json.loads(pathlib.Path(args.manifest).read_text(encoding="utf-8"))
+        manifest = check_bronze.load_manifests(args.manifest, args.sources)
     rules = dq.build_rules(
         args.layer,
         args.schema_prefix,

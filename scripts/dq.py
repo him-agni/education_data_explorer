@@ -86,14 +86,16 @@ def short(name: str) -> str:
 
 
 def bronze_rules(prefix: str, manifest: dict) -> list[Rule]:
+    """Rules for the bronze tables of the manifest's sources (check_bronze.load_manifests; default Urban)."""
     rules = []
-    for table, dataset in check_bronze.TABLES.items():
+    for table in check_bronze.tables_for(manifest.get("sources", ["urban"])):
         name = qualify(table, prefix)
+        spec = check_bronze.BRONZE[table]
 
-        def measure(query: Query, name=name, dataset=dataset):
+        def measure(query: Query, name=name, dataset=spec.dataset, source=spec.source):
             expected = check_bronze.expected_counts(manifest, dataset)
             rows = query(f"SELECT _source_file, COUNT(*) FROM {name} GROUP BY _source_file")
-            loaded = {check_bronze.relative_file_key(path): int(count) for path, count in rows}
+            loaded = {check_bronze.relative_file_key(path, source): int(count) for path, count in rows}
             problems = check_bronze.compare_counts(expected, loaded)
             if problems:
                 return float(len(problems)), "; ".join(problems[:5])
