@@ -3,7 +3,8 @@
 #   should_pull -> pull -> bronze -> check_bronze -> silver -> check_silver -> gold -> check_gold -> publish_gold
 #
 # gold builds into the staging schema gold_next and check_gold checks it there; only then does publish_gold copy
-# it into gold, the tables the app and Genie read. A failed gold rule leaves the published gold as it was (D-035).
+# it into gold, the tables the app and Genie read, in one transaction (D-052). A failed gold rule leaves the
+# published gold as it was (D-035).
 #
 # A failed data-quality rule makes its check task fail, so the next layer is never built on bad data and the
 # failure email goes out. Every step writes ops.run_log; every check writes ops.dq_results.
@@ -181,7 +182,7 @@ resources:
         - task_key: publish_gold
           depends_on:
             - task_key: check_gold
-          max_retries: 1  # publishing repeats safely: each table is replaced whole
+          max_retries: 1  # publishing repeats safely: one transaction, every table replaced whole
           environment_key: default
           spark_python_task:
             python_file: ../scripts/run_step.py

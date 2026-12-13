@@ -221,7 +221,9 @@ What changes in a rebuild:
 
 Each pipeline run builds gold in `gold_next`, checks it there, and only then publishes it to `gold`, the schema the app and Genie read. A failed gold rule leaves the published gold untouched; look at `gold_next` to see what failed.
 
-To roll back a published table, use Delta time travel:
+**Publishing is one transaction (D-052):** `scripts/publish.py` overwrites all 13 gold tables inside one `BEGIN ATOMIC ... END` block, so readers see the old gold or the new one, never a mix, and a failure changes nothing. Databricks allows this only on tables with the `catalogManaged` feature; publish switches it on where missing (it needs the table owner, the pipeline's service principal). A release that adds a table or changes columns or keys is published table by table as before (`DEEP CLONE`), and the run log's message says which way it went and why (`ops.run_log`, step `publish`).
+
+To roll back, use Delta time travel. A transactional publish is one version of each table, shown as `TRANSACTION` in the history:
 ```sql
 DESCRIBE HISTORY gold.district_year_enrollment;                       -- find the version before the bad publish
 RESTORE TABLE gold.district_year_enrollment TO VERSION AS OF <version>;
