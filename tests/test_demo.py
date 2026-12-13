@@ -88,3 +88,23 @@ def test_a_recorded_school_list_draws_a_map(demo_app):
     demo_app.run()
     assert not demo_app.exception, demo_app.exception
     assert demo_app.get("deck_gl_json_chart"), "no map for the recorded school list"
+
+
+def test_the_public_demo_entry_point_needs_no_settings(monkeypatch):
+    """v2 Phase 8: app/demo_app.py is what the public demo host runs. It must open in demo mode with no
+    environment variables at all, so nothing can reach Databricks from the public page."""
+    from streamlit.testing.v1 import AppTest
+
+    for name in ("DEMO_MODE", "GENIE_SPACE_ID", "DATABRICKS_WAREHOUSE_ID", "DATABRICKS_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    sys.path.insert(0, str(APP))
+    for name in APP_MODULES + ("citations",):
+        sys.modules.pop(name, None)
+    at = AppTest.from_file(str(APP / "demo_app.py"), default_timeout=90).run()
+    try:
+        assert not at.exception, at.exception
+        assert any("Demo mode" in i.value for i in at.info)
+        assert any(b.key == "example_0" for b in at.button)
+    finally:
+        for name in APP_MODULES + ("citations",):
+            sys.modules.pop(name, None)
