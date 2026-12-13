@@ -585,9 +585,11 @@ Himani's choices (2026-12-12): a new app `dmv-school-explorer` (the old one dele
 - **Scope guard:** crime and safety, and school ratings (best, worst, good schools, GreatSchools, Niche), answered at once. Rankings by race, causes and correlations stay with Genie's declines (D-047): patterns would block covered questions.
 - **Credits:** the footer and `gold.dataset_info.source` credit Urban (CCD, MEPS, SAIPE), the Census Bureau (with its API notice), Zillow and HRSA.
 - **`GOLD_SCHEMA`** (gold or v2_gold only) sets the schema the app's allow-list and data line use, so the new app can be tested on the v2 build space before the switch-over. Found by the live test: a variable name reused by the rate-limit step dropped the picked scope from answers; fixed.
-- **Switch-over** written as a staged runbook with checks and rollbacks: `docs/switchover_v2.md`. Not run yet.
+- **Switch-over** written as a staged runbook with checks and rollbacks: `docs/switchover_v2.md`. Run 2026-12-12/13, stages 1 to 4, every check recorded there. A bundle allows one app per source folder, so the old app was unbound from the bundle (stage 3) and deleted with the CLI (stage 4).
+- **Approved by Himani on 2026-12-13**, after the switch-over and her browser check (with D-050). Phase 6 was merged before approval because the switch-over deploys only from main.
 
 ## D-050: Location columns for the map (2026-12-13)
 - **Problem:** the app draws a map only from location columns (`latitude`/`longitude`, or a ZIP code). Genie listed schools without them, so a list of schools got no map (Himani's browser check, switch-over stage 3).
 - **Decision:** the ZIP 20852 example now selects `latitude, longitude`, and a short "Places on the map" instruction asks for them on every school list (and `zcta` on ZIP-area lists), keeping the columns the question asks for. The instruction alone did nothing; the example did the work. A live headless test now checks that a school list carries coordinates and gets a map.
 - **Checked:** all four v2 dev sets on the build space hold their floors (54, 29, 9, 13; `docs/eval/changelog.md`), then deployed to the live space.
+- **Follow-up (2026-12-13, Himani):** Genie then wrote the coordinates into its reply text too. One more instruction line keeps them out (the map and table show them). Dev sets 54, 27, 10, 13, all at or above their floors; on the live space no reply text carried coordinates in 10 school lists.

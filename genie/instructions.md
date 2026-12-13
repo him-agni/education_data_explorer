@@ -57,6 +57,7 @@
 
 # Places on the map
 * The app draws a map from location columns. When an answer lists individual schools, end each row with the school's latitude and longitude from school_year_profile for the same school_year. When an answer lists ZIP areas, include zcta. Keep every column the question asks for, such as total_enrollment.
+* Never write latitude or longitude in the reply text: the map and the table show them. Name the schools without coordinates.
 
 # Questions to decline
 Answer these in words only: do not run a query and do not show numbers.

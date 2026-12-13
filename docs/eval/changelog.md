@@ -261,3 +261,12 @@ Himani's browser check of the new app (switch-over stage 3) found no map under "
 | **Build space, instruction + example** | …051631Z, …052915Z, …053740Z, …054059Z | **54** | **29** | **9** | **13** |
 
 Every set holds its floor. Virginia dev missed q006, q009 and q011, as in both earlier v2 runs; the change set missed q204 and q211 (each missed once before) and q209 (statewide kindergarten change: every year listed instead of one row), none of them a school list; charter and Title I missed q411, the known miss. Then deployed to the live space; the live headless tests, with a new one for a school list, pass 8 of 8.
+
+**Follow-up, 2026-12-13: coordinates out of the reply text.** With the location columns, Genie also wrote each school's coordinates into its reply ("Arlington Community High (38.865279, -77.08804)"). One more line under "Places on the map": never write latitude or longitude in the reply text; the map and table show them.
+
+| Space | Run | Three-state dev (54) | Virginia dev (32) | Change dev (12) | Charter and Title I (14) |
+|---|---|---|---|---|---|
+| **Build space, + reply-text line** | eval-20261213T134818Z, …140127Z, …141003Z, …141321Z | **54** | **27** | **10** | **13** |
+
+Every set holds its floor. Virginia dev missed q006, q009, q011 and q020 (the known layout misses) and q037 (an empty reply, Genie's own glitch); the change set missed q209 and q211; charter and Title I missed q411. On the live space, 10 school-list answers carried no coordinates in the text; 9 of 10 had the coordinate columns (one Maryland charter list did not, so it would show no map). Live headless tests 8 of 8.
+
