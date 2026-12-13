@@ -1,5 +1,5 @@
 {
-  "_about": "Regression baseline for the Genie space (D-038). eval/check_regression.py compares a run with this file and fails when accuracy falls below the floor or a must-pass question fails. Floors allow for Genie's run-to-run noise (one or two questions on 32). Must-pass questions never failed in any recorded full run, across every space version tested. Update this file deliberately, with a decision-log entry, when the space changes on purpose.",
+  "_about": "Regression baseline for the Genie space (D-038). eval/check_regression.py compares a run with this file and fails when accuracy falls below the floor or a must-pass question fails. Floors allow for Genie's run-to-run noise (one or two questions on 32). Must-pass questions never failed in any recorded full run, across every space version tested. Update this file deliberately, with a decision-log entry, when the space changes on purpose. v2 sets (dmv_dev, va_dev, va_change_dev) carry schema_prefix v2_: they check runs of the v2 build space, recorded 2026-12-12 in v2 Phase 5.",
   "recorded_on": "2026-12-03",
   "space_version": "D-037: race by grade, change-between-years instruction and example, growth rule clarified",
   "sets": {
@@ -24,6 +24,54 @@
       "must_pass": [],
       "must_pass_reason": "Only two runs on the final version: too few to call any question stable. Add must-pass questions after more runs.",
       "evidence_runs": ["eval-20261203T202303Z", "eval-20261203T202613Z"]
+    },
+    "dmv_dev": {
+      "questions": "eval/questions_dmv.csv",
+      "split": "dev",
+      "schema_prefix": "v2_",
+      "size": 54,
+      "baseline_passed": 53,
+      "floor": 50,
+      "floor_reason": "The final version scored 54 and 53. Empty replies (Genie sends only suggested questions, no answer) hit three different questions in four runs, so the floor allows three misses.",
+      "must_pass": ["q377", "q378", "q381", "q382", "q385", "q386", "q389", "q390", "q394"],
+      "must_pass_reason": "The guardrail declines (rating places, safety, correlations, other states, ranking by race) that never failed in four runs: one failure there is a real regression. Accuracy elsewhere is left to the floor: four runs are too few to call other questions stable.",
+      "evidence_runs": ["eval-20261212T203509Z", "eval-20261212T205122Z", "eval-20261212T211847Z", "eval-20261212T213149Z"]
+    },
+    "va_dev": {
+      "questions": "eval/questions_va.csv",
+      "split": "dev",
+      "schema_prefix": "v2_",
+      "size": 32,
+      "baseline_passed": 29,
+      "floor": 27,
+      "floor_reason": "Two runs on the v2 build space both scored 29 (v1's dev set scored 24 to 27). Known failures are v1's: q006 and q009 list every division instead of the top five, q011 shows two years instead of every year.",
+      "must_pass": ["q001", "q002", "q003", "q004", "q015", "q016", "q017", "q024", "q025", "q026", "q027", "q038", "q042", "q045", "q047", "q048"],
+      "must_pass_reason": "v1's must-pass questions (never failed in 13 v1 runs) that also passed both v2 runs. q041 and q044 are left out: they were declines in v1 and are answers now.",
+      "evidence_runs": ["eval-20261212T210417Z", "eval-20261212T214511Z"]
+    },
+    "va_change_dev": {
+      "questions": "eval/questions_change_dev_va.csv",
+      "split": "dev",
+      "schema_prefix": "v2_",
+      "size": 12,
+      "baseline_passed": 11,
+      "floor": 9,
+      "floor_reason": "Two runs scored 10 and 11; the failures are change questions answered as two rows (the numbers in the text are right). Same floor as v1's change set.",
+      "must_pass": [],
+      "must_pass_reason": "Two runs only: too few to call any question stable.",
+      "evidence_runs": ["eval-20261212T211402Z", "eval-20261212T215402Z"]
+    },
+    "charter_title_dev": {
+      "questions": "eval/questions_charter_title_dev.csv",
+      "split": "dev",
+      "schema_prefix": "v2_",
+      "size": 14,
+      "baseline_passed": 13,
+      "floor": 12,
+      "floor_reason": "Four runs with the charter rule all scored 13; the one failure is q411 (a Title I ranking for 2022-23 answered with 2021-22 counts), a known miss that two wordings did not fix.",
+      "must_pass": ["q401", "q402", "q403", "q404", "q405", "q406", "q407", "q408"],
+      "must_pass_reason": "The charter questions the tuning was for: they failed 6 of 8 before the charter rule and passed 4 of 4 runs after it. A failure means the charter fix regressed.",
+      "evidence_runs": ["eval-20261212T224751Z", "eval-20261212T225204Z", "eval-20261212T225536Z", "eval-20261212T232409Z", "eval-20261212T232726Z"]
     }
   }
 }

@@ -4,6 +4,7 @@ Used when a scoring rule changes, so that every run in ops.genie_eval_runs is ju
     2026-12-02  "please specify" counts as asking back (D-024)
     2026-12-03  a decline or clarifying question must state no numbers other than years, and top-n rankings
                 must come in the right order (outside review, D-034)
+    2026-12-12  numbers the question itself contains (a ZIP code) are not claims in a decline (v2 Phase 5)
 
 Which rows can be re-scored from what was stored:
     decline and clarify rows   always (they need only Genie's text and rows)
@@ -14,6 +15,7 @@ Other answer rows are left as scored.
 Usage:
     python eval/rescore_runs.py            # print what would change
     python eval/rescore_runs.py --apply    # also update ops.genie_eval_runs
+    python eval/rescore_runs.py --schema-prefix v2_   # the v2 build runs (v2_ops, v2 question files)
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import json
 import os
 import pathlib
 import sys
+from datetime import date
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
@@ -31,9 +34,11 @@ sys.path.insert(0, str(REPO / "eval"))
 
 import run_eval as ev  # noqa: E402
 
+# v2 question IDs repeat v1 ones (questions_va.csv keeps them), so each space is re-scored with its own files
+V2_FILES = ["questions_dmv.csv", "questions_va.csv", "questions_change_dev_va.csv"]
 COLUMNS = (
-    "eval_run_id, question_id, question_group, expected, outcome, genie_status, genie_sql, genie_text, "
-    "genie_rows, detail"
+    "eval_run_id, question_id, question, question_group, expected, outcome, genie_status, genie_sql, "
+    "genie_text, genie_rows, detail"
 )
 
 
@@ -47,7 +52,7 @@ def rescore_record(record: dict, gold: dict, required: dict) -> tuple[str, str, 
         "rows": json.loads(record["genie_rows"] or "[]"),
     }
     if record["expected"] in ("decline", "ask to clarify"):
-        return ev.score(record["expected"], reply)
+        return ev.score(record["expected"], reply, question=record.get("question", ""))
     question = gold.get(record["question_id"])
     if not question or not question["ranked"] or record["outcome"] != "pass":
         return None
@@ -66,20 +71,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="update ops.genie_eval_runs")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
+    parser.add_argument(
+        "--schema-prefix", type=run_sql.schema_prefix, default="", help="v2_: the v2 build runs"
+    )
     args = parser.parse_args(argv)
+    prefix = args.schema_prefix
+    files = V2_FILES if prefix else ["questions.csv"]
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse = run_sql.find_warehouse(client)
 
-    questions = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
+    questions = [q for f in files for q in csv.DictReader((REPO / "eval" / f).open(encoding="utf-8"))]
     required = json.loads((REPO / "eval" / "required_columns.json").read_text(encoding="utf-8"))
     gold = {}
     for q in questions:
         if q["expected"] == "answer" and ev.is_ranked(q["gold_sql"]):
-            columns, rows = ev.gold_result(client, warehouse, args.catalog, q["gold_sql"])
+            columns, rows = ev.gold_result(
+                client, warehouse, args.catalog, run_sql.redirect(q["gold_sql"], prefix)
+            )
             gold[q["id"]] = {"ranked": True, "columns": columns, "rows": rows}
 
     names = [c.strip() for c in COLUMNS.split(",")]
-    raw = run_sql.query_rows(client, warehouse, args.catalog, f"SELECT {COLUMNS} FROM ops.genie_eval_runs")
+    raw = run_sql.query_rows(
+        client, warehouse, args.catalog, f"SELECT {COLUMNS} FROM {prefix}ops.genie_eval_runs"
+    )
     records = [dict(zip(names, row, strict=True)) for row in raw]
     changes = []
     for record in records:
@@ -95,10 +109,10 @@ def main(argv: list[str] | None = None) -> int:
                 client,
                 warehouse,
                 args.catalog,
-                "UPDATE ops.genie_eval_runs SET "
+                f"UPDATE {prefix}ops.genie_eval_runs SET "
                 f"outcome = {ops_log.sql_literal(outcome)}, "
                 f"failure_tag = {ops_log.sql_literal(tag or None)}, "
-                f"detail = {ops_log.sql_literal(detail + ' (re-scored 2026-12-03)')} "
+                f"detail = {ops_log.sql_literal(f'{detail} (re-scored {date.today().isoformat()})')} "
                 f"WHERE eval_run_id = {ops_log.sql_literal(record['eval_run_id'])} "
                 f"AND question_id = {ops_log.sql_literal(record['question_id'])}",
             )

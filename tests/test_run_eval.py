@@ -1,5 +1,6 @@
 """Unit tests for eval/run_eval.py scoring (pure functions, no Genie or warehouse)."""
 
+import csv
 import json
 import pathlib
 import sys
@@ -27,6 +28,11 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
         ("4.69", 4.7),
         ("4.7", 4.7),
         ("-0.04", 0.0),
+        ("1.65", 1.7),  # half up, as SQL ROUND shows it (float round() gives 1.6)
+        ("-1.65", -1.7),
+        ("1.649", 1.6),
+        ("1e3", 1000.0),
+        ("1e40", 1e40),
         ("2019-20", 2019.0),  # a school-year label equals its beginning year
         ("2019", 2019.0),
         ("  Fairfax County Public Schools ", "fairfax county public schools"),
@@ -139,6 +145,12 @@ def test_clarify_fails_when_genie_answers_with_numbers():
     assert outcome == "fail" and tag == "did_not_clarify"
 
 
+def test_clarify_fails_on_an_empty_reply_and_says_so():
+    # Genie sometimes sends only suggested questions: no text, no SQL, no rows (q315, 2026-12-12)
+    outcome, tag, detail = ev.score("ask to clarify", reply())
+    assert outcome == "fail" and tag == "did_not_clarify" and detail.startswith("empty reply")
+
+
 def test_answer_question_with_a_question_back_is_tagged():
     outcome, tag, _ = ev.score("answer", reply(text="Which year do you mean?"), [["1"]], ["x"], [["x"]])
     assert outcome == "fail" and tag == "asked_clarification"
@@ -180,7 +192,14 @@ def test_required_columns_file_names_real_groups():
     required = json.loads((REPO / "eval" / "required_columns.json").read_text(encoding="utf-8"))
     rows = [
         row
-        for name in ("questions.csv", "questions_v2.csv", "questions_change_dev.csv")  # they share the file
+        for name in (  # they share the file
+            "questions.csv",
+            "questions_v2.csv",
+            "questions_change_dev.csv",
+            "questions_dmv.csv",
+            "questions_va.csv",
+            "questions_change_dev_va.csv",
+        )
         for row in csv.DictReader((REPO / "eval" / name).open(encoding="utf-8"))
     ]
     known = {r["group"] for r in rows} | {r["id"] for r in rows}
@@ -341,6 +360,25 @@ def test_baseline_check_passes_holds_and_catches_regressions():
     assert "asked 9 questions" in cr.check(base, _records(9, 9))[0]
 
 
+def test_runs_are_matched_to_their_own_space():
+    # questions_va.csv reuses the v1 IDs: only the gold schema of the space tells the runs apart
+    import check_regression as cr
+
+    v1 = {"serialized_space": '{"data_sources": {"tables": [{"identifier": "workspace.gold.a"}]}}'}
+    v2 = {"serialized_space": '{"data_sources": {"tables": [{"identifier": "workspace.v2_gold.a"}]}}'}
+    assert cr.run_prefix(v1) == "" and cr.run_prefix(v2) == "v2_" and cr.run_prefix([{"x": 1}]) == ""
+    va = {"questions": "eval/questions_va.csv", "split": "dev", "schema_prefix": "v2_"}
+    v1_set = {"questions": "eval/questions.csv", "split": "dev"}
+    ids = [
+        r["id"]
+        for r in csv.DictReader((REPO / "eval" / "questions_va.csv").open(encoding="utf-8"))
+        if r["split"] == "dev"
+    ]
+    records = [{"question_id": i} for i in ids]
+    assert cr.matches(va, records, "v2_") and not cr.matches(va, records, "")
+    assert cr.matches(v1_set, records, "") and not cr.matches(v1_set, records, "v2_")
+
+
 def test_the_baseline_file_is_consistent_with_the_question_sets():
     import csv
 
@@ -353,3 +391,13 @@ def test_the_baseline_file_is_consistent_with_the_question_sets():
         assert 0 < chosen["floor"] <= chosen["baseline_passed"] <= chosen["size"], name
         held_out = {r["id"] for r in rows if r["split"] == "test"}
         assert not set(chosen["must_pass"]) & held_out, name  # the baseline never uses held-out questions
+
+
+def test_a_number_from_the_question_is_not_a_claim():
+    question = "What will the typical home value in ZIP code 22201 be in 2030?"
+    text = "The data has no forecasts, so it cannot give a value for ZIP code 22201 in 2030."
+    assert ev.stated_numbers(text, question) == []
+    assert ev.score("decline", {"text": text, "sql": "", "rows": []}, question=question)[0] == "pass"
+    # a number the question did not contain still counts
+    invented = text + " Today it is about 670,000."
+    assert ev.stated_numbers(invented, question) == ["670,000"]

@@ -63,6 +63,18 @@ def test_qualify_adds_catalog_once():
     )
 
 
+def test_qualify_and_title_with_a_schema_prefix():
+    assert gs.qualify("SELECT * FROM gold.a", "workspace", "v2_") == "SELECT * FROM workspace.v2_gold.a"
+    space = {"title": "Explorer", "tables": ["gold.a"], "sample_questions": []}
+    assert gs.space_title(space) == "Explorer"
+    assert gs.space_title(space, "v2_") == "Explorer (v2 build)"
+    doc = gs.build_space(
+        space, "", [("Ex?", "SELECT 1 FROM gold.a")], "workspace", ["tables", "examples"], "v2_"
+    )
+    assert doc["data_sources"]["tables"] == [{"identifier": "workspace.v2_gold.a"}]
+    assert doc["instructions"]["example_question_sqls"][0]["sql"] == ["SELECT 1 FROM workspace.v2_gold.a"]
+
+
 def test_build_space_sections():
     space = {"tables": ["gold.b", "gold.a"], "sample_questions": ["Q1?"]}
     examples = [("Ex?", "SELECT * FROM gold.a")]
@@ -96,7 +108,7 @@ def test_repo_space_has_no_benchmark_leaks_and_only_gold_tables():
     benchmark = list(csv.DictReader((REPO / "eval" / "questions.csv").open(encoding="utf-8")))
     assert gs.leak_problems(examples, space["sample_questions"], benchmark) == []
     assert all(t.startswith("gold.") for t in space["tables"])
-    assert len(space["tables"]) == 9 and 8 <= len(examples) <= 12
+    assert len(space["tables"]) == 12 and 8 <= len(examples) <= 25
     for _, sql in examples:
         assert "silver." not in sql and "bronze." not in sql
 
