@@ -1,7 +1,7 @@
 """DMV School Explorer: ask Genie plain-English questions about the gold tables (VA, MD and DC).
 
-Run on Databricks Apps (see app.yaml and resources/explorer.app.yml). Free Edition stops the app 24 hours
-after it starts: restart it with `databricks bundle run explorer` from the repo folder.
+Run on Databricks Apps (see app.yaml and resources/dmv_explorer.app.yml). Free Edition stops the app 24 hours
+after it starts: restart it with `databricks bundle run dmv_explorer` from the repo folder.
 The app's service principal needs "Can run" on the Genie space, "Can use" on the SQL warehouse, SELECT on
 the gold tables, and WRITE plus READ VOLUME on ops.app_event_files (sql/governance/grants.sql).
 Locally: set GENIE_SPACE_ID, DATABRICKS_WAREHOUSE_ID and a Databricks CLI profile, then
