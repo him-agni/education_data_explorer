@@ -60,6 +60,18 @@
       "must_pass": [],
       "must_pass_reason": "Two runs only: too few to call any question stable.",
       "evidence_runs": ["eval-20261212T211402Z", "eval-20261212T215402Z"]
+    },
+    "charter_title_dev": {
+      "questions": "eval/questions_charter_title_dev.csv",
+      "split": "dev",
+      "schema_prefix": "v2_",
+      "size": 14,
+      "baseline_passed": 13,
+      "floor": 12,
+      "floor_reason": "Four runs with the charter rule all scored 13; the one failure is q411 (a Title I ranking for 2022-23 answered with 2021-22 counts), a known miss that two wordings did not fix.",
+      "must_pass": ["q401", "q402", "q403", "q404", "q405", "q406", "q407", "q408"],
+      "must_pass_reason": "The charter questions the tuning was for: they failed 6 of 8 before the charter rule and passed 4 of 4 runs after it. A failure means the charter fix regressed.",
+      "evidence_runs": ["eval-20261212T224751Z", "eval-20261212T225204Z", "eval-20261212T225536Z", "eval-20261212T232409Z", "eval-20261212T232726Z"]
     }
   }
 }

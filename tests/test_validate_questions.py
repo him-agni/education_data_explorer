@@ -48,6 +48,7 @@ def test_the_v2_question_files_are_valid():
     assert vq.validate_rows(vq.load_rows(eval_dir / "questions_dmv.csv")) == []
     assert vq.validate_rows(vq.load_rows(eval_dir / "questions_va.csv")) == []
     assert vq.validate_rows(vq.load_rows(eval_dir / "questions_change_dev_va.csv"), standalone=True) == []
+    assert vq.validate_rows(vq.load_rows(eval_dir / "questions_charter_title_dev.csv"), standalone=True) == []
 
 
 def test_duplicate_ids_are_reported():

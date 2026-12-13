@@ -233,3 +233,20 @@ Virginia failures: q022 and q023 (charter schools: Genie filtered `district_type
 This test set is now used: tune further on dev only.
 
 **Regression floors** (`eval/baseline.json`, sets with `schema_prefix` v2_): three-state dev floor 50 of 54, Virginia dev 27 of 32, Virginia change 9 of 12. `eval/check_regression.py` now tells a v2 run from a v1 one by the gold schema in its space, since `questions_va.csv` reuses the v1 question IDs.
+
+## v2: charter schools and Title I after 2021-22 (2026-12-12)
+
+The test split showed two misses with no dev question behind them: Virginia charter schools (Genie filtered `district_type = 'Charter'`, DC's charter districts, and found none) and Title I for a year after 2021-22 (said there was no data, then gave the 2021-22 counts). The test questions are used, so a new dev-only tuning set was written, as for D-037: `eval/questions_charter_title_dev.csv`, 14 questions in 7 groups (charter schools in Maryland and Virginia, the Maryland charter share, DC charter schools as schools rather than districts, Title I counts and rankings for 2022-23 and later as declines, and Title I with no year named, which must still answer with 2021-22).
+
+| Space | Run(s) | Tuning set (14) | Three-state dev (54) | Virginia dev (32) | Change dev (12) |
+|---|---|---|---|---|---|
+| Before (D-047 space) | eval-20261212T224751Z | 6 | | | |
+| **Charter rule; Title I line: say only that there is no data, no 2021-22 numbers unless asked** | …225204Z, …225536Z, …225859Z, …231143Z, …232027Z | **13, 13** | 54 | 27 (2 platform errors) | 11 |
+| + Title I also listed under "Questions to decline" (reverted) | …232409Z, …232726Z, …233108Z, …234347Z | 13, 13 | 53 | 27 | |
+| **Final** (the reverted space, = the charter rule) | …235233Z | | | **28** | |
+
+**Charter rule:** charter schools in every state are `is_charter` in `school_year_profile`; in Virginia and Maryland they belong to regular districts, and `district_type = 'Charter'` is only for DC's charter districts (LEAs); a state's charter share divides by `state_year_enrollment`; never answer 0 without a query (Genie had twice returned `SELECT 0`). Charter questions: 2 of 8 before, 8 of 8 in all four runs after.
+
+**Title I:** counts for 2023-24, 2024-25 and 2024 now decline (4 of 4 runs each). The ranking "Which Virginia divisions had the most Title I schools in 2022-23?" (q411) still runs the 2021-22 ranking in every run. Listing the case under "Questions to decline" did not change that, and in the same run Virginia's q019 (Title I by locale, no year) counted all years up to 2021-22 instead of 2021-22 alone (it passed in the three runs before and the one after), so that change was reverted. q411 is a known miss.
+
+Floors: `charter_title_dev` in `eval/baseline.json`, floor 12 of 14, with the eight charter questions as must-pass.

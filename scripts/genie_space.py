@@ -43,6 +43,7 @@ BENCHMARKS = [  # the leak check guards every question set: examples must teach,
     REPO / "eval" / "questions_dmv.csv",  # v2 Phase 5: the three-state benchmark
     REPO / "eval" / "questions_va.csv",  # v2 Phase 5: the Virginia sets adapted to three states
     REPO / "eval" / "questions_change_dev_va.csv",
+    REPO / "eval" / "questions_charter_title_dev.csv",  # v2 Phase 5: charter and Title I tuning
 ]
 SECTIONS = ("tables", "instructions", "examples", "samples")
 BUNDLE_OVERRIDES = REPO / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
