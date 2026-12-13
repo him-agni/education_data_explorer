@@ -97,7 +97,7 @@ def test_demo_mode_groups_only_recorded_questions_and_keeps_the_rest():
     groups = config.examples_by_topic(recorded)
     assert groups == [
         ("Schools and students", [recorded[2]]),
-        ("Questions it handles with care", [recorded[0]]),
+        ("Handled with care", [recorded[0]]),
         (config.MORE_QUESTIONS, [recorded[1]]),
     ]
     assert config.examples_by_topic([]) == []
@@ -705,3 +705,47 @@ def test_coordinates_are_never_the_charted_measure():
     assert chart is None or chart["y"] == ["total_enrollment"]
     only_places = results.typed_rows([["A High", "38.88", "-77.11"], ["B High", "38.86", "-77.08"]])
     assert results.choose_chart(["school_name", "latitude", "longitude"], only_places) is None
+
+
+def test_quality_flags_and_margins_of_error_are_never_charted():
+    """Found in the Phase 8 demo answers: DC incomes by ZIP code were drawn as their margins of error summed
+    by reliability flag, and a trend was split into a line per 'suspect' flag."""
+    income = "median_household_income"
+    cols = ["zcta", income, f"{income}_moe", f"{income}_reliability"]
+    rows = results.typed_rows(
+        [["20001", "138059.0", "8211.0", "reliable"], ["20006", "35011.0", "32229.0", "unreliable"]]
+    )
+    assert results.choose_chart(cols, rows) == {
+        "type": "bar",
+        "x": "zcta",
+        "y": [income],
+        "color": None,
+    }
+    cols = ["school_year_label", "students_per_teacher", "students_per_teacher_suspect"]
+    rows = results.typed_rows([["2015-16", "13.1", "false"], ["2016-17", "15.0", "false"]])
+    assert results.choose_chart(cols, rows) == {
+        "type": "line",
+        "x": "school_year_label",
+        "y": ["students_per_teacher"],
+        "color": None,
+    }
+    cols = ["school_name", "meps_poverty_pct", "meps_poverty_se"]
+    rows = results.typed_rows([["A High", "19.3", "1.1"], ["B High", "3.3", "0.6"]])
+    assert results.choose_chart(cols, rows)["y"] == ["meps_poverty_pct"]
+
+
+def test_a_column_with_one_value_is_not_a_category():
+    """One ZIP code over two periods is one line, not a series named 20814; a district's schools are bars."""
+    cols = ["zcta", "period", "median_household_income"]
+    rows = results.typed_rows([["20814", "2015-2019", "156937"], ["20814", "2020-2024", "150996"]])
+    assert results.choose_chart(cols, rows)["color"] is None
+    cols = ["school_name", "district_name", "school_year_label", "meps_poverty_pct", "meps_poverty_se"]
+    rows = results.typed_rows(
+        [["A HIGH", "Arlington", "2022-23", "19.3", "1.1"], ["B HIGH", "Arlington", "2022-23", "3.3", "0.6"]]
+    )
+    assert results.choose_chart(cols, rows) == {
+        "type": "bar",
+        "x": "school_name",
+        "y": ["meps_poverty_pct"],
+        "color": None,
+    }

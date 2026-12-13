@@ -107,29 +107,51 @@ WELCOME = (
     "Hi! Ask me about public schools in Virginia, Maryland and DC, or about the neighborhoods around them. "
     "Pick a question to see how it works, or type your own below."
 )
-EXAMPLE_GROUPS = [
+EXAMPLE_GROUPS = [  # one tab each on the start page; demo mode shows the recorded ones (v2 Phase 8)
     (
         "Schools and students",
         [
             "How many students did Howard County Public Schools in Maryland have in each school year?",
+            "Compare total enrollment in Virginia, Maryland and DC in 2024-25.",
             "Which five Maryland school districts had the most students in 2024-25?",
-            "List the high schools in Arlington in 2023-24.",
+            "How did Prince George's County Public Schools enrollment change from 2015-16 to 2024-25?",
+            "What share of Montgomery County Public Schools students in Maryland were Asian "
+            "in each school year?",
             "What share of Prince William County students were Hispanic in each school year?",
+            "How many kindergarten students did DC have in each school year?",
             "How many public charter schools operated in DC in each school year?",
+            "How many schools opened and closed in Maryland in each school year?",
+            "List the high schools in Arlington in 2023-24.",
+        ],
+    ),
+    (
+        "Teachers and poverty",
+        [
+            "What was the student-teacher ratio in Fairfax County Public Schools in each school year?",
+            "Which five Virginia school districts had the highest child poverty in 2024-25?",
+            "What was the estimated student poverty at each Arlington high school in 2022-23?",
         ],
     ),
     (
         "Neighborhoods",
         [
             "What was the median household income in ZIP code 20814 in each period?",
+            "Show the median household income of each DC ZIP code in 2020-2024.",
+            "Compare the median home value from the Census and Zillow in ZIP code 22201 in each period.",
+            "What was the median gross rent in ZIP code 20001 in each period?",
             "What was the poverty rate in the neighborhood around Annandale High School?",
+            "How many ZIP areas are in the DMV region in each state?",
         ],
     ),
     (
-        "Questions it handles with care",
+        "Handled with care",
         [
             "How many students are in Montgomery County?",
+            "How many students are in Richmond?",
+            "How many students are in Prince George's County?",
             "Which DMV neighborhood is the best place to buy a house?",
+            "Which ZIP codes in Maryland have the highest share of Black residents?",
+            "Do higher home prices cause lower school poverty?",
         ],
     ),
 ]

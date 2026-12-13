@@ -211,8 +211,9 @@ What changes in a rebuild:
 
 ## Demo mode and screenshots (D-036)
 
-- **Offline demo:** `DEMO_MODE=1 streamlit run app/app.py`. It replays `app/demo_answers.json`; nothing is sent or logged.
+- **Offline demo:** `streamlit run app/demo_app.py` (or `DEMO_MODE=1 streamlit run app/app.py`). It replays `app/demo_answers.json`; nothing is sent or logged. `app/demo_app.py` forces demo mode and drops the Databricks settings, so a public host can never reach the workspace; it is the file the public demo runs.
 - **Re-record after changing the space or the data:** `python scripts/record_demo.py`. Then check each answer, its numbers and its wording, against gold before committing; Genie can be wrong, and in v1 one recording was. The v2 recording (2026-12-13) keeps the clearest of two takes for each question.
+- **Add questions without re-recording the checked ones:** add them to `QUESTIONS` in `scripts/record_demo.py` and to a topic in `config.EXAMPLE_GROUPS` (a test requires both), then run `python scripts/record_demo.py --add`. To retake one answer, delete it from `app/demo_answers.json` and run `--add` again.
 - **Screenshots:** start the demo with `--server.port 8599 --theme.base light --client.toolbarMode viewer`, then run `python scripts/take_screenshots.py` in an environment with Playwright 1.65.2. The PNG files go to `docs/images/`.
 - **Video:** follow `docs/demo_video_script.md`.
 

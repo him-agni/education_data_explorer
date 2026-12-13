@@ -313,6 +313,9 @@ def show_table_and_chart(entry: dict, index: int) -> None:
     columns = entry["columns"] or [f"column_{i + 1}" for i in range(len(rows[0]) if rows else 0)]
     chart = results.choose_chart(columns, rows)
     frame = pd.DataFrame(rows, columns=columns)
+    for name in columns:  # a ZIP code is a label: 20001, not 20,001 on a number scale
+        if name.lower() in results.ZIP_COLUMNS:
+            frame[name] = frame[name].map(results.zip_text)
     if chart:
         if chart["type"] == "line":
             st.line_chart(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
@@ -449,16 +452,19 @@ def show_how_it_works() -> None:
 
 
 def show_welcome(groups: list[tuple[str, list[str]]]) -> None:
-    """The first message, with example questions as buttons grouped by topic, one per row so the whole
-    question shows. Keys run example_0, example_1, ... in the order shown."""
+    """The first message, with example questions as buttons, one tab per topic and one button per row so the
+    whole question shows. Keys run example_0, example_1, ... in the order of the groups."""
     with st.chat_message("assistant"):
         st.write(config.WELCOME)
+        if not groups:
+            return
         index = 0
-        for topic, questions in groups:
-            st.markdown(f"**{topic}**")
-            for question in questions:
-                st.button(question, key=f"example_{index}", on_click=ask, args=(question,), width="stretch")
-                index += 1
+        for tab, (_, questions) in zip(st.tabs([topic for topic, _ in groups]), groups, strict=True):
+            with tab:
+                for question in questions:
+                    key = f"example_{index}"
+                    st.button(question, key=key, on_click=ask, args=(question,), width="stretch")
+                    index += 1
 
 
 def main() -> None:

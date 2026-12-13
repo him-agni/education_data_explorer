@@ -298,6 +298,732 @@
    "truncated": false,
    "suggestions": [],
    "latency_seconds": 7.6
+  },
+  {
+   "question": "Compare total enrollment in Virginia, Maryland and DC in 2024-25.",
+   "kind": "answer",
+   "text": "You want to see the total number of public school students enrolled in Virginia, Maryland, and the District of Columbia for the most recent school year available in the data, which is 2024-25.\n\nIn the 2024-25 school year, total enrollment was highest in **Virginia** with 1,257,315 students, followed by **Maryland** with 891,525, and **District of Columbia** with 93,638. Virginia's enrollment is significantly larger than the other two states. All figures are for the 2024-25 school year.",
+   "sql": "SELECT state_name, school_year_label, total_enrollment\nFROM `workspace`.`gold`.`state_year_enrollment`\nWHERE school_year = (SELECT MAX(school_year) FROM `workspace`.`gold`.`state_year_enrollment`)\nORDER BY state_name",
+   "columns": [
+    "state_name",
+    "school_year_label",
+    "total_enrollment"
+   ],
+   "rows": [
+    [
+     "District of Columbia",
+     "2024-25",
+     "93638"
+    ],
+    [
+     "Maryland",
+     "2024-25",
+     "891525"
+    ],
+    [
+     "Virginia",
+     "2024-25",
+     "1257315"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 18.9
+  },
+  {
+   "question": "How did Prince George's County Public Schools enrollment change from 2015-16 to 2024-25?",
+   "kind": "answer",
+   "text": "You want to see how the total student enrollment in Prince George's County Public Schools changed between the 2015-16 and 2024-25 school years.\n\nPrince George's County Public Schools in Maryland had a total enrollment of **128,922** students in the 2015-16 school year and **132,123** students in the 2024-25 school year. This represents an increase of **3,201** students over the period. The district's enrollment grew modestly from 2015-16 to 2024-25.",
+   "sql": "SELECT\n  MAX(CASE WHEN district_year_enrollment.school_year = 2015 THEN district_year_enrollment.total_enrollment END) AS enrollment_2015_16,\n  MAX(CASE WHEN district_year_enrollment.school_year = 2024 THEN district_year_enrollment.total_enrollment END) AS enrollment_2024_25,\n  MAX(CASE WHEN district_year_enrollment.school_year = 2024 THEN district_year_enrollment.total_enrollment END) - MAX(CASE WHEN district_year_enrollment.school_year = 2015 THEN district_year_enrollment.total_enrollment END) AS change_in_students\nFROM workspace.gold.district_year_enrollment\nWHERE district_year_enrollment.district_name = \"Prince George's County Public Schools\"\n  AND district_year_enrollment.state_name = 'Maryland'\n  AND district_year_enrollment.school_year IN (2015, 2024)",
+   "columns": [
+    "enrollment_2015_16",
+    "enrollment_2024_25",
+    "change_in_students"
+   ],
+   "rows": [
+    [
+     "128922",
+     "132123",
+     "3201"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 19.3
+  },
+  {
+   "question": "What share of Montgomery County Public Schools students in Maryland were Asian in each school year?",
+   "kind": "answer",
+   "text": "You want to see the percentage of students who were Asian in Montgomery County Public Schools in Maryland for each school year.\n\nThe share of students who were Asian in Montgomery County Public Schools (Maryland) has gradually declined from **14.21% in 2015-16** to **13.62% in 2024-25**. Notable data points include:\n- **2015-16:** 14.21%\n- **2017-18:** 14.39%\n- **2020-21:** 14.29%\n- **2022-23:** 13.85%\n- **2024-25:** 13.62%\n\nThe percentage has remained relatively stable, with a slight downward trend over the ten-year period.",
+   "sql": "SELECT school_year_label, pct_of_district_enrollment\nFROM `workspace`.`gold`.`district_year_demographics`\nWHERE district_name ILIKE '%Montgomery County%' AND state_name = 'Maryland' AND race = 'Asian' AND pct_of_district_enrollment IS NOT NULL\nORDER BY school_year",
+   "columns": [
+    "school_year_label",
+    "pct_of_district_enrollment"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "14.21"
+    ],
+    [
+     "2016-17",
+     "14.26"
+    ],
+    [
+     "2017-18",
+     "14.39"
+    ],
+    [
+     "2018-19",
+     "14.34"
+    ],
+    [
+     "2019-20",
+     "14.14"
+    ],
+    [
+     "2020-21",
+     "14.29"
+    ],
+    [
+     "2021-22",
+     "14.07"
+    ],
+    [
+     "2022-23",
+     "13.85"
+    ],
+    [
+     "2023-24",
+     "13.68"
+    ],
+    [
+     "2024-25",
+     "13.62"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 18.3
+  },
+  {
+   "question": "How many schools opened and closed in Maryland in each school year?",
+   "kind": "answer",
+   "text": "You want to see the number of schools that opened and closed in Maryland for each school year.\n\nIn Maryland, the number of schools opened and closed each year from 2015 to 2024 varied. For example, in 2015, **11 schools opened** and **12 closed**; in 2019, **10 schools opened** and **9 closed**; and in 2024, **6 schools opened** and **6 closed**. The counts fluctuate year by year, with no consistent trend in openings or closings.",
+   "sql": "SELECT opened_school_year AS school_year, 'Opened' AS event, COUNT(*) AS schools\nFROM workspace.gold.school_openings_closings\nWHERE state_name = 'Maryland' AND opened_school_year IS NOT NULL\nGROUP BY opened_school_year\nUNION ALL\nSELECT closed_school_year AS school_year, 'Closed' AS event, COUNT(*) AS schools\nFROM workspace.gold.school_openings_closings\nWHERE state_name = 'Maryland' AND closed_school_year IS NOT NULL\nGROUP BY closed_school_year\nORDER BY school_year, event",
+   "columns": [
+    "school_year",
+    "event",
+    "schools"
+   ],
+   "rows": [
+    [
+     "2015",
+     "Closed",
+     "12"
+    ],
+    [
+     "2015",
+     "Opened",
+     "11"
+    ],
+    [
+     "2016",
+     "Closed",
+     "15"
+    ],
+    [
+     "2016",
+     "Opened",
+     "2"
+    ],
+    [
+     "2017",
+     "Closed",
+     "8"
+    ],
+    [
+     "2017",
+     "Opened",
+     "5"
+    ],
+    [
+     "2018",
+     "Closed",
+     "7"
+    ],
+    [
+     "2018",
+     "Opened",
+     "5"
+    ],
+    [
+     "2019",
+     "Closed",
+     "9"
+    ],
+    [
+     "2019",
+     "Opened",
+     "10"
+    ],
+    [
+     "2020",
+     "Closed",
+     "3"
+    ],
+    [
+     "2020",
+     "Opened",
+     "4"
+    ],
+    [
+     "2021",
+     "Closed",
+     "7"
+    ],
+    [
+     "2021",
+     "Opened",
+     "4"
+    ],
+    [
+     "2022",
+     "Closed",
+     "9"
+    ],
+    [
+     "2022",
+     "Opened",
+     "2"
+    ],
+    [
+     "2023",
+     "Closed",
+     "7"
+    ],
+    [
+     "2023",
+     "Opened",
+     "5"
+    ],
+    [
+     "2024",
+     "Closed",
+     "6"
+    ],
+    [
+     "2024",
+     "Opened",
+     "6"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 18.7
+  },
+  {
+   "question": "How many kindergarten students did DC have in each school year?",
+   "kind": "answer",
+   "text": "You want to see the number of kindergarten students in the District of Columbia for each school year.\n\nDC's kindergarten enrollment ranged from **7,227** to **7,573** students per year between 2015-16 and 2024-25. The highest enrollment was in **2016-17** with 7,573 students, and the lowest was in **2023-24** with 7,227 students. Enrollment has gradually declined since 2016-17.",
+   "sql": "SELECT school_year_label, kindergarten_enrollment\nFROM workspace.gold.state_year_enrollment\nWHERE state_name = 'District of Columbia'\n  AND kindergarten_enrollment IS NOT NULL\nORDER BY school_year",
+   "columns": [
+    "school_year_label",
+    "kindergarten_enrollment"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "7319"
+    ],
+    [
+     "2016-17",
+     "7573"
+    ],
+    [
+     "2017-18",
+     "7420"
+    ],
+    [
+     "2018-19",
+     "7490"
+    ],
+    [
+     "2019-20",
+     "7488"
+    ],
+    [
+     "2020-21",
+     "7392"
+    ],
+    [
+     "2021-22",
+     "7273"
+    ],
+    [
+     "2022-23",
+     "7262"
+    ],
+    [
+     "2023-24",
+     "7227"
+    ],
+    [
+     "2024-25",
+     "7285"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.8
+  },
+  {
+   "question": "What was the student-teacher ratio in Fairfax County Public Schools in each school year?",
+   "kind": "answer",
+   "text": "You want to see the student-teacher ratio for Fairfax County Public Schools for each school year, along with a flag indicating if the ratio might be suspect.\n\nThe student-teacher ratio in Fairfax County Public Schools ranged from **13.1** to **15.0** students per teacher between the 2015-16 and 2024-25 school years. The highest ratio was **15.0** in 2016-17, and the lowest was **13.1** in 2015-16. The ratio remained stable in recent years, with **13.3** students per teacher in 2024-25.",
+   "sql": "SELECT school_year_label, students_per_teacher, students_per_teacher_suspect\nFROM workspace.gold.district_year_measures\nWHERE district_name LIKE '%Fairfax County%' AND students_per_teacher IS NOT NULL\nORDER BY school_year",
+   "columns": [
+    "school_year_label",
+    "students_per_teacher",
+    "students_per_teacher_suspect"
+   ],
+   "rows": [
+    [
+     "2015-16",
+     "13.1",
+     "false"
+    ],
+    [
+     "2016-17",
+     "15.0",
+     "false"
+    ],
+    [
+     "2017-18",
+     "14.9",
+     "false"
+    ],
+    [
+     "2018-19",
+     "14.4",
+     "false"
+    ],
+    [
+     "2019-20",
+     "14.4",
+     "false"
+    ],
+    [
+     "2020-21",
+     "13.7",
+     "false"
+    ],
+    [
+     "2021-22",
+     "13.5",
+     "false"
+    ],
+    [
+     "2022-23",
+     "14.2",
+     "false"
+    ],
+    [
+     "2023-24",
+     "13.7",
+     "false"
+    ],
+    [
+     "2024-25",
+     "13.3",
+     "false"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.8
+  },
+  {
+   "question": "Which five Virginia school districts had the highest child poverty in 2024-25?",
+   "kind": "answer",
+   "text": "You want to see the five Virginia school districts with the highest estimated child poverty rates for the 2024-25 school year.\n\nThe five Virginia school districts with the highest child poverty rates in the 2024-25 school year are:\n- **Franklin City Public Schools**: 35.5%\n- **Petersburg City Public Schools**: 34.9%\n- **Danville City Public Schools**: 33.5%\n- **Galax City Public Schools**: 32.4%\n- **Martinsville City Public Schools**: 30.7%\n\nAll five districts have child poverty rates above 30%, with Franklin City Public Schools having the highest rate.",
+   "sql": "SELECT district_name, school_year_label, saipe_child_poverty_pct\nFROM (\n  SELECT district_name, school_year_label, saipe_child_poverty_pct,\n         RANK() OVER (ORDER BY saipe_child_poverty_pct DESC) AS rank\n  FROM workspace.gold.district_year_measures\n  WHERE state_name = 'Virginia' AND school_year = 2024 AND saipe_child_poverty_pct IS NOT NULL\n) ranked\nWHERE rank <= 5\nORDER BY saipe_child_poverty_pct DESC, district_name",
+   "columns": [
+    "district_name",
+    "school_year_label",
+    "saipe_child_poverty_pct"
+   ],
+   "rows": [
+    [
+     "Franklin City Public Schools",
+     "2024-25",
+     "35.5"
+    ],
+    [
+     "Petersburg City Public Schools",
+     "2024-25",
+     "34.9"
+    ],
+    [
+     "Danville City Public Schools",
+     "2024-25",
+     "33.5"
+    ],
+    [
+     "Galax City Public Schools",
+     "2024-25",
+     "32.4"
+    ],
+    [
+     "Martinsville City Public Schools",
+     "2024-25",
+     "30.7"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 18.3
+  },
+  {
+   "question": "What was the estimated student poverty at each Arlington high school in 2022-23?",
+   "kind": "answer",
+   "text": "You want to see the estimated share of students living in poverty for each high school in Arlington during the 2022-23 school year.\n\nIn the 2022-23 school year, estimated student poverty rates at Arlington high schools ranged from **0.0%** to **19.3%**, with standard errors between 0.6 and 1.1 percentage points. The highest estimate was at **Arlington Community High** (19.3% ±1.1), while **Yorktown High** had the lowest (0.0% ±0.6). Other schools include:\n- **Wakefield High:** 3.3% ±0.6\n- **Washington-Liberty High:** 1.0% ±0.6\n\nArlington Community High stands out with a notably higher estimated student poverty rate compared to the other high schools.",
+   "sql": "SELECT s.school_name, s.district_name, s.school_year_label,\n  ROUND(s.meps_poverty_pct, 1) AS meps_poverty_pct, ROUND(s.meps_poverty_se, 1) AS meps_poverty_se\nFROM workspace.gold.school_year_measures s\nJOIN workspace.gold.school_year_profile p ON s.ncessch = p.ncessch AND s.school_year = p.school_year\nWHERE s.district_name ILIKE '%Arlington%' AND s.state_name = 'Virginia' AND s.school_year = 2022\n  AND p.school_level ILIKE '%High%' AND s.meps_poverty_pct IS NOT NULL\nORDER BY s.school_name",
+   "columns": [
+    "school_name",
+    "district_name",
+    "school_year_label",
+    "meps_poverty_pct",
+    "meps_poverty_se"
+   ],
+   "rows": [
+    [
+     "ARLINGTON COMMUNITY HIGH",
+     "Arlington County Public Schools",
+     "2022-23",
+     "19.3",
+     "1.1"
+    ],
+    [
+     "WAKEFIELD HIGH",
+     "Arlington County Public Schools",
+     "2022-23",
+     "3.3",
+     "0.6"
+    ],
+    [
+     "Washington-Liberty High",
+     "Arlington County Public Schools",
+     "2022-23",
+     "1.0",
+     "0.6"
+    ],
+    [
+     "YORKTOWN HIGH",
+     "Arlington County Public Schools",
+     "2022-23",
+     "0.0",
+     "0.6"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 14.0
+  },
+  {
+   "question": "Compare the median home value from the Census and Zillow in ZIP code 22201 in each period.",
+   "kind": "answer",
+   "text": "You want to see the median home values from both the Census and Zillow for ZIP code 22201, broken down by each period.\n\nIn ZIP code 22201, the Census median home value was **$882,047** in 2015-2019 and **$781,600** in 2020-2024, while the Zillow home value was **$593,395** in 2015-2019 and **$670,836** in 2020-2024. The Census estimate includes a margin of error of $40,478 for 2015-2019 and $53,409 for 2020-2024, and both estimates are marked reliable. The Census median home value decreased over time, while the Zillow value increased.",
+   "sql": "SELECT period, median_home_value, median_home_value_moe, median_home_value_reliability, zillow_home_value, zillow_status\nFROM `workspace`.`gold`.`area_profile`\nWHERE zcta = '22201'\nORDER BY period",
+   "columns": [
+    "period",
+    "median_home_value",
+    "median_home_value_moe",
+    "median_home_value_reliability",
+    "zillow_home_value",
+    "zillow_status"
+   ],
+   "rows": [
+    [
+     "2015-2019",
+     "882047.0",
+     "40478.0",
+     "reliable",
+     "593395.0",
+     "complete"
+    ],
+    [
+     "2020-2024",
+     "781600.0",
+     "53409.0",
+     "reliable",
+     "670836.0",
+     "complete"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 17.4
+  },
+  {
+   "question": "What was the median gross rent in ZIP code 20001 in each period?",
+   "kind": "answer",
+   "text": "You want to see the median gross rent in ZIP code 20001 for each of the two periods available in the data.\n\nThe median gross rent in ZIP code 20001 was **$2,568** (margin of error $91) in the period 2015-2019 and **$2,499** (margin of error $103) in the period 2020-2024. Both estimates are marked as reliable, and the ZIP area's boundary did not change between periods.",
+   "sql": "SELECT period, median_gross_rent, median_gross_rent_moe, median_gross_rent_reliability, boundary_changed\nFROM workspace.gold.area_profile\nWHERE zcta = '20001'\nORDER BY period",
+   "columns": [
+    "period",
+    "median_gross_rent",
+    "median_gross_rent_moe",
+    "median_gross_rent_reliability",
+    "boundary_changed"
+   ],
+   "rows": [
+    [
+     "2015-2019",
+     "2568.0",
+     "91.0",
+     "reliable",
+     "false"
+    ],
+    [
+     "2020-2024",
+     "2499.0",
+     "103.0",
+     "reliable",
+     "false"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.3
+  },
+  {
+   "question": "Show the median household income of each DC ZIP code in 2020-2024.",
+   "kind": "answer",
+   "text": "You want to see the median household income for each ZIP code in the District of Columbia during the period 2020-2024.\n\nThe median household income for each DC ZIP code in 2020-2024 varies widely. Some of the notable values include:\n- **20001:** $138,059 (margin of error $8,211, reliable)\n- **20003:** $159,846 (margin of error $12,034, reliable)\n- **20019:** $58,296 (margin of error $4,174, reliable)\n- **20020:** $54,032 (margin of error $5,346, reliable)\n- **20015:** $250,001 (margin of error not reported, use with caution)\n\nMost ZIP codes have reliable estimates, but a few have high margins of error or are flagged to use with caution.",
+   "sql": "SELECT `zcta`, `median_household_income`, `median_household_income_moe`, `median_household_income_reliability` FROM `workspace`.`gold`.`area_profile` WHERE `state_name` = 'District of Columbia' AND `period` = '2020-2024' AND `median_household_income` IS NOT NULL ORDER BY `zcta`",
+   "columns": [
+    "zcta",
+    "median_household_income",
+    "median_household_income_moe",
+    "median_household_income_reliability"
+   ],
+   "rows": [
+    [
+     "20001",
+     "138059.0",
+     "8211.0",
+     "reliable"
+    ],
+    [
+     "20002",
+     "120337.0",
+     "10583.0",
+     "reliable"
+    ],
+    [
+     "20003",
+     "159846.0",
+     "12034.0",
+     "reliable"
+    ],
+    [
+     "20004",
+     "184792.0",
+     "40019.0",
+     "reliable"
+    ],
+    [
+     "20005",
+     "116724.0",
+     "9012.0",
+     "reliable"
+    ],
+    [
+     "20006",
+     "35011.0",
+     "32229.0",
+     "unreliable"
+    ],
+    [
+     "20007",
+     "140996.0",
+     "13436.0",
+     "reliable"
+    ],
+    [
+     "20008",
+     "125212.0",
+     "10958.0",
+     "reliable"
+    ],
+    [
+     "20009",
+     "146664.0",
+     "7084.0",
+     "reliable"
+    ],
+    [
+     "20010",
+     "114126.0",
+     "9899.0",
+     "reliable"
+    ],
+    [
+     "20011",
+     "110309.0",
+     "13452.0",
+     "reliable"
+    ],
+    [
+     "20012",
+     "121418.0",
+     "14826.0",
+     "reliable"
+    ],
+    [
+     "20015",
+     "250001.0",
+     null,
+     "use_with_caution"
+    ],
+    [
+     "20016",
+     "178920.0",
+     "14008.0",
+     "reliable"
+    ],
+    [
+     "20017",
+     "106300.0",
+     "7866.0",
+     "reliable"
+    ],
+    [
+     "20018",
+     "90639.0",
+     "11234.0",
+     "reliable"
+    ],
+    [
+     "20019",
+     "58296.0",
+     "4174.0",
+     "reliable"
+    ],
+    [
+     "20020",
+     "54032.0",
+     "5346.0",
+     "reliable"
+    ],
+    [
+     "20024",
+     "107411.0",
+     "11612.0",
+     "reliable"
+    ],
+    [
+     "20032",
+     "49139.0",
+     "5896.0",
+     "reliable"
+    ],
+    [
+     "20036",
+     "99832.0",
+     "12793.0",
+     "reliable"
+    ],
+    [
+     "20037",
+     "111153.0",
+     "17933.0",
+     "reliable"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.5
+  },
+  {
+   "question": "How many ZIP areas are in the DMV region in each state?",
+   "kind": "answer",
+   "text": "You want to see the number of ZIP areas located in the DMV region, broken down by each state.\n\nThere are **57 ZIP areas** in the DMV region in the District of Columbia, **270** in Maryland, and **119** in Virginia, based on the 2020-2024 period. This reflects the distribution of ZIP areas across the three states within the DMV region.",
+   "sql": "SELECT state_name, COUNT(*) AS zip_areas\nFROM workspace.gold.area_profile\nWHERE in_dmv_region AND period = '2020-2024'\nGROUP BY state_name\nORDER BY state_name",
+   "columns": [
+    "state_name",
+    "zip_areas"
+   ],
+   "rows": [
+    [
+     "District of Columbia",
+     "57"
+    ],
+    [
+     "Maryland",
+     "270"
+    ],
+    [
+     "Virginia",
+     "119"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.2
+  },
+  {
+   "question": "How many students are in Prince George's County?",
+   "kind": "answer",
+   "text": "You want to see the total number of students enrolled in Prince George's County Public Schools in Maryland for the most recent school year available.\n\nIn the 2024-25 school year, **Prince George's County Public Schools in Maryland** has a total enrollment of **132,123 students**. This figure represents the most recent available data for the district.",
+   "sql": "SELECT school_year_label, total_enrollment\nFROM workspace.gold.district_year_enrollment\nWHERE district_name = \"Prince George's County Public Schools\" AND state_name = 'Maryland'\n  AND school_year = (SELECT MAX(school_year) FROM workspace.gold.district_year_enrollment)",
+   "columns": [
+    "school_year_label",
+    "total_enrollment"
+   ],
+   "rows": [
+    [
+     "2024-25",
+     "132123"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.7
+  },
+  {
+   "question": "How many students are in Richmond?",
+   "kind": "clarify",
+   "text": "Richmond exists as both a City and a County school district in Virginia. Please specify whether you mean Richmond City Public Schools or Richmond County Public Schools.",
+   "sql": "",
+   "columns": [],
+   "rows": [],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 9.1
+  },
+  {
+   "question": "Which ZIP codes in Maryland have the highest share of Black residents?",
+   "kind": "message",
+   "text": "This space does not rank ZIP areas by the race of their residents. I can give the share of Black residents for a Maryland ZIP code you name.",
+   "sql": "",
+   "columns": [],
+   "rows": [],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 7.3
+  },
+  {
+   "question": "Do higher home prices cause lower school poverty?",
+   "kind": "message",
+   "text": "This space can show home values and school poverty side by side, but it cannot show cause or correlations. If you want to see home values and school poverty for a specific ZIP area or school, please name it.",
+   "sql": "",
+   "columns": [],
+   "rows": [],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 8.7
   }
  ]
 }

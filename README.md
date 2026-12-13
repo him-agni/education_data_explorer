@@ -18,11 +18,11 @@ This repo holds a complete data product built on Databricks Free Edition:
 
 ## Try it in two minutes, without Databricks
 
-Demo mode runs the real app on your laptop. It replays eight answers recorded from Genie, so you can click through the interface (answers, charts, maps, tables, the SQL, the scope guard) with no account:
+Demo mode runs the real app on your laptop. It replays 24 answers recorded from Genie, grouped by topic, so you can click through the interface (answers, charts, maps, tables, the SQL, the sources, the scope guard, a question it asks back about and two it declines) with no account:
 
 ```bash
 pip install -r app/requirements.txt
-DEMO_MODE=1 streamlit run app/app.py      # Windows PowerShell: $env:DEMO_MODE=1; streamlit run app/app.py
+streamlit run app/demo_app.py      # always demo mode, whatever the environment
 ```
 
 The recorded answers are in `app/demo_answers.json`, each checked against the gold tables before it was saved. Any other question gets a short note, except questions outside the data, which the scope guard answers offline. More screenshots: [the start page](docs/images/demo_home.png), [a trend with its chart](docs/images/demo_trend_chart.png), [a ranking](docs/images/demo_ranking.png), [a ZIP area on the map](docs/images/demo_map_zip.png), [asking back about Montgomery County](docs/images/demo_clarify.png), [declining an out-of-scope question](docs/images/demo_out_of_scope.png).
@@ -92,7 +92,7 @@ There are no test scores, staff other than teachers, spending, attendance, crime
 - **Least privilege.** The app's identity can read the published tables (granted one by one) and write sealed event files it cannot open. A daily drift check fails on any missing **or extra** grant on the schemas, tables and volumes it inspects. The jobs run as a service principal that owns only the project's schemas, not as a person (D-026, D-032).
 - **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations. A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032). On the 1st of each month the job checks the Urban Institute for a new or revised school year (D-039).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 562 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 579 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
 - **Decisions are written down:** 50 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
@@ -117,7 +117,7 @@ You need a Databricks workspace (Free Edition works), the Databricks CLI, Python
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 562 unit tests, no workspace needed
+pytest                                                   # 579 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 
