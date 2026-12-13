@@ -1,20 +1,20 @@
 {
- "recorded_on": "2026-12-03",
+ "recorded_on": "2026-12-13",
  "dataset_info": {
-  "state_name": "Virginia",
+  "states": "District of Columbia, Maryland, Virginia",
   "first_school_year": "2015",
   "first_school_year_label": "2015-16",
   "latest_school_year": "2024",
   "latest_school_year_label": "2024-25",
-  "source_pulled_on": "2026-12-03",
-  "source": "NCES Common Core of Data (CCD), via the Urban Institute Education Data Portal (ODC-By 1.0)"
+  "source_pulled_on": "2026-12-12",
+  "source": "NCES Common Core of Data (CCD), MEPS and SAIPE, via the Urban Institute Education Data Portal (ODC-By 1.0); U.S. Census Bureau, ACS 5-year estimates and geography files; Home values: Zillow Home Value Index (ZHVI), Zillow Research; ZIP-to-ZCTA crosswalk: HRSA GeoCare Navigator (formerly UDS Mapper)"
  },
  "answers": [
   {
-   "question": "How many students did Virginia Beach have in each school year?",
+   "question": "How many students did Howard County Public Schools in Maryland have in each school year?",
    "kind": "answer",
-   "text": "You want to see the total number of students enrolled in Virginia Beach public schools for each school year.\n\nVirginia Beach's student enrollment for each school year from 2015-16 to 2024-25 is as follows:\n- **2015-16:** 69,777 students\n- **2016-17:** 69,085 students\n- **2017-18:** 68,986 students\n- **2018-19:** 68,624 students\n- **2019-20:** 68,706 students\n- **2020-21:** 65,612 students\n- **2021-22:** 65,444 students\n- **2022-23:** 65,456 students\n- **2023-24:** 64,986 students\n- **2024-25:** 64,731 students\n\nEnrollment declined steadily over the period, with the largest drop occurring between 2019-20 and 2020-21.",
-   "sql": "SELECT `school_year_label`, `total_enrollment`\nFROM `workspace`.`gold`.`district_year_enrollment`\nWHERE `district_name` ILIKE '%Virginia Beach%'\nORDER BY `school_year`",
+   "text": "You want to see the number of students enrolled in Howard County Public Schools in Maryland for each school year.\n\nHoward County Public Schools in Maryland had between **54,870** and **58,868** students each year from 2015-16 to 2024-25. Enrollment peaked in 2019-20 and then declined, with the latest figure at **57,565** students in 2024-25. The largest increase occurred between 2015-16 and 2019-20, followed by a drop in 2020-21.",
+   "sql": "SELECT school_year_label, total_enrollment\nFROM workspace.gold.district_year_enrollment\nWHERE district_name LIKE '%Howard County%' AND state_name = 'Maryland'\nORDER BY school_year",
    "columns": [
     "school_year_label",
     "total_enrollment"
@@ -22,43 +22,84 @@
    "rows": [
     [
      "2015-16",
-     "69777"
+     "54870"
     ],
     [
      "2016-17",
-     "69085"
+     "55626"
     ],
     [
      "2017-18",
-     "68986"
+     "56784"
     ],
     [
      "2018-19",
-     "68624"
+     "57907"
     ],
     [
      "2019-20",
-     "68706"
+     "58868"
     ],
     [
      "2020-21",
-     "65612"
+     "57293"
     ],
     [
      "2021-22",
-     "65444"
+     "57325"
     ],
     [
      "2022-23",
-     "65456"
+     "57676"
     ],
     [
      "2023-24",
-     "64986"
+     "57633"
     ],
     [
      "2024-25",
-     "64731"
+     "57565"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.3
+  },
+  {
+   "question": "Which five Maryland school districts had the most students in 2024-25?",
+   "kind": "answer",
+   "text": "You want to see the five Maryland school districts with the highest student enrollment in the 2024-25 school year.\n\nThe five Maryland school districts with the highest student enrollment in the 2024-25 school year are:\n- **Montgomery County Public Schools**: 159,181 students\n- **Prince George's County Public Schools**: 132,123 students\n- **Baltimore County Public Schools**: 110,024 students\n- **Anne Arundel County Public Schools**: 85,029 students\n- **Baltimore City Public Schools**: 76,807 students.\nMontgomery County Public Schools had the largest enrollment among all Maryland districts in 2024-25.",
+   "sql": "SELECT district_name, total_enrollment, school_year_label\nFROM (\n  SELECT district_name, total_enrollment, school_year_label,\n    RANK() OVER (ORDER BY total_enrollment DESC) AS rank\n  FROM workspace.gold.district_year_enrollment\n  WHERE state_name = 'Maryland' AND school_year = 2024 AND total_enrollment IS NOT NULL\n)\nWHERE rank <= 5\nORDER BY total_enrollment DESC",
+   "columns": [
+    "district_name",
+    "total_enrollment",
+    "school_year_label"
+   ],
+   "rows": [
+    [
+     "Montgomery County Public Schools",
+     "159181",
+     "2024-25"
+    ],
+    [
+     "Prince George's County Public Schools",
+     "132123",
+     "2024-25"
+    ],
+    [
+     "Baltimore County Public Schools",
+     "110024",
+     "2024-25"
+    ],
+    [
+     "Anne Arundel County Public Schools",
+     "85029",
+     "2024-25"
+    ],
+    [
+     "Baltimore City Public Schools",
+     "76807",
+     "2024-25"
     ]
    ],
    "truncated": false,
@@ -66,265 +107,197 @@
    "latency_seconds": 13.8
   },
   {
-   "question": "Show pre-kindergarten enrollment by year for Arlington County.",
+   "question": "List the high schools in Arlington in 2023-24.",
    "kind": "answer",
-   "text": "You want to see the number of pre-kindergarten students enrolled in Arlington County for each school year.\n\nPre-kindergarten enrollment in Arlington County ranged from **987** students in 2015-16 to **826** students in 2024-25. Enrollment peaked at **1077** in 2019-20 and saw its lowest point at **654** in 2020-21. Over the period, enrollment generally declined after 2019-20, with a notable drop in 2020-21.",
-   "sql": "SELECT `school_year_label`, `enrollment`\nFROM `workspace`.`gold`.`district_year_grade`\nWHERE `district_name` ILIKE '%Arlington%' AND `grade` ILIKE '%Pre-K%'\n  AND `enrollment` IS NOT NULL AND `school_year_label` IS NOT NULL\nORDER BY `school_year`",
-   "columns": [
-    "school_year_label",
-    "enrollment"
-   ],
-   "rows": [
-    [
-     "2015-16",
-     "987"
-    ],
-    [
-     "2016-17",
-     "1048"
-    ],
-    [
-     "2017-18",
-     "1052"
-    ],
-    [
-     "2018-19",
-     "934"
-    ],
-    [
-     "2019-20",
-     "1077"
-    ],
-    [
-     "2020-21",
-     "654"
-    ],
-    [
-     "2021-22",
-     "901"
-    ],
-    [
-     "2022-23",
-     "997"
-    ],
-    [
-     "2023-24",
-     "881"
-    ],
-    [
-     "2024-25",
-     "826"
-    ]
-   ],
-   "truncated": false,
-   "suggestions": [],
-   "latency_seconds": 18.4
-  },
-  {
-   "question": "What share of Prince William County students were Hispanic in each school year?",
-   "kind": "answer",
-   "text": "You want to see the percentage share of Hispanic students in Prince William County for each school year.\n\nThe share of **Hispanic students in Prince William County** increased each year from **32.21% in 2015-16** to **37.12% in 2024-25**. This represents a steady rise over the ten-year period. The largest year-over-year increase occurred between 2018-19 and 2019-20, when the share grew by 1.03 percentage points.",
-   "sql": "SELECT district_year_demographics.school_year_label, district_year_demographics.pct_of_district_enrollment\nFROM workspace.gold.district_year_demographics\nWHERE district_year_demographics.district_name LIKE '%Prince William%' AND district_year_demographics.race = 'Hispanic' AND district_year_demographics.pct_of_district_enrollment IS NOT NULL\nORDER BY district_year_demographics.school_year",
-   "columns": [
-    "school_year_label",
-    "pct_of_district_enrollment"
-   ],
-   "rows": [
-    [
-     "2015-16",
-     "32.21"
-    ],
-    [
-     "2016-17",
-     "33.13"
-    ],
-    [
-     "2017-18",
-     "34.06"
-    ],
-    [
-     "2018-19",
-     "34.40"
-    ],
-    [
-     "2019-20",
-     "35.43"
-    ],
-    [
-     "2020-21",
-     "35.74"
-    ],
-    [
-     "2021-22",
-     "36.21"
-    ],
-    [
-     "2022-23",
-     "36.62"
-    ],
-    [
-     "2023-24",
-     "36.91"
-    ],
-    [
-     "2024-25",
-     "37.12"
-    ]
-   ],
-   "truncated": false,
-   "suggestions": [],
-   "latency_seconds": 19.1
-  },
-  {
-   "question": "Which schools in Henrico County opened after 2018?",
-   "kind": "answer",
-   "text": "You want to see the list of schools in Henrico County that opened after the year 2018.\n\nThe only school in Henrico County that opened after 2018 is **An Achievable Dream Middle and High School Oak Avenue Comple**, which opened in the **2023** school year. No other schools in Henrico County are listed as opening after 2018 in the data provided.",
-   "sql": "SELECT `school_name`, `opened_school_year`\nFROM `workspace`.`gold`.`school_openings_closings`\nWHERE `district_name` ILIKE '%Henrico%'\n  AND `opened_school_year` > 2018\n  AND `opened_school_year` IS NOT NULL\nORDER BY `opened_school_year`, `school_name`",
+   "text": "You want to see a list of high schools located in Arlington, Virginia, for the 2023-24 school year that are currently operating.\n\nIn the 2023-24 school year, Arlington County Public Schools in Virginia had four operating high schools. These are **Arlington Community High**, **Wakefield High**, **Washington-Liberty High**, and **Yorktown High**. All are listed as open and active for that year.",
+   "sql": "SELECT school_name, district_name, school_level, latitude, longitude\nFROM workspace.gold.school_year_profile\nWHERE school_level = 'High'\n  AND district_name ILIKE '%Arlington%'\n  AND state_name = 'Virginia'\n  AND school_year = 2023\n  AND school_status IN ('Open', 'New', 'Reopened')\nORDER BY school_name",
    "columns": [
     "school_name",
-    "opened_school_year"
-   ],
-   "rows": [
-    [
-     "An Achievable Dream Middle and High School Oak Avenue Comple",
-     "2023"
-    ]
-   ],
-   "truncated": false,
-   "suggestions": [],
-   "latency_seconds": 13.2
-  },
-  {
-   "question": "What percentage of Fairfax County elementary students were Asian in 2024-25?",
-   "kind": "answer",
-   "text": "You want to see the percentage of elementary students in Fairfax County who were Asian in the 2024-25 school year.\n\nIn the 2024-25 school year, **17.22%** of Fairfax County elementary (K-5) students were Asian. This percentage is based on all reported elementary enrollment for Fairfax County in that year.",
-   "sql": "SELECT school_year_label, ROUND(try_divide(100.0 * SUM(CASE WHEN district_year_grade_demographics.race = 'Asian' THEN district_year_grade_demographics.enrollment END),SUM(district_year_grade_demographics.enrollment)), 2) AS pct_asian_elementary\nFROM workspace.gold.district_year_grade_demographics\nWHERE district_year_grade_demographics.district_name LIKE '%Fairfax%' AND district_year_grade_demographics.grade_band = 'Elementary (K-5)' AND district_year_grade_demographics.school_year = 2024 AND district_year_grade_demographics.enrollment IS NOT NULL\nGROUP BY district_year_grade_demographics.school_year_label",
-   "columns": [
-    "school_year_label",
-    "pct_asian_elementary"
-   ],
-   "rows": [
-    [
-     "2024-25",
-     "17.22"
-    ]
-   ],
-   "truncated": false,
-   "suggestions": [],
-   "latency_seconds": 13.2
-  },
-  {
-   "question": "Which five school divisions gained the most students from 2015-16 to 2024-25?",
-   "kind": "answer",
-   "text": "You want to see the five school divisions in Virginia that gained the most students between the 2015-16 and the latest 2024-25 school years, showing their enrollment numbers at both points and the increase in student count.\n\nThe five school divisions that gained the most students from 2015-16 to 2024-25 are:\n- **Loudoun County Public Schools**: 5,284 more students\n- **Chesterfield County Public Schools**: 4,535 more students\n- **Stafford County Public Schools**: 3,971 more students\n- **Arlington County Public Schools**: 2,586 more students\n- **Prince William County Public Schools**: 2,449 more students\n\nLoudoun County Public Schools saw the largest increase in student enrollment over this period.",
-   "sql": "WITH start_year AS (\n  SELECT leaid, district_name, total_enrollment AS students_2015_16\n  FROM workspace.gold.district_year_enrollment\n  WHERE school_year = 2015\n),\nend_year AS (\n  SELECT leaid, total_enrollment AS students_2024_25\n  FROM workspace.gold.district_year_enrollment\n  WHERE school_year = (SELECT MAX(school_year) FROM workspace.gold.district_year_enrollment)\n)\nSELECT s.district_name, s.students_2015_16, e.students_2024_25,\n  e.students_2024_25 - s.students_2015_16 AS change_in_students\nFROM start_year AS s\nINNER JOIN end_year AS e ON e.leaid = s.leaid\nWHERE s.students_2015_16 IS NOT NULL AND e.students_2024_25 IS NOT NULL\nQUALIFY RANK() OVER (ORDER BY (e.students_2024_25 - s.students_2015_16) DESC) <= 5\nORDER BY change_in_students DESC",
-   "columns": [
     "district_name",
-    "students_2015_16",
-    "students_2024_25",
-    "change_in_students"
+    "school_level",
+    "latitude",
+    "longitude"
    ],
    "rows": [
     [
-     "Loudoun County Public Schools",
-     "76202",
-     "81486",
-     "5284"
-    ],
-    [
-     "Chesterfield County Public Schools",
-     "59659",
-     "64194",
-     "4535"
-    ],
-    [
-     "Stafford County Public Schools",
-     "27841",
-     "31812",
-     "3971"
-    ],
-    [
+     "Arlington Community High",
      "Arlington County Public Schools",
-     "25364",
-     "27950",
-     "2586"
+     "High",
+     "38.865279",
+     "-77.08804"
     ],
     [
-     "Prince William County Public Schools",
-     "87793",
-     "90242",
-     "2449"
+     "Wakefield High",
+     "Arlington County Public Schools",
+     "High",
+     "38.847656",
+     "-77.11175"
+    ],
+    [
+     "Washington-Liberty High",
+     "Arlington County Public Schools",
+     "High",
+     "38.8878",
+     "-77.1103"
+    ],
+    [
+     "Yorktown High",
+     "Arlington County Public Schools",
+     "High",
+     "38.902846",
+     "-77.140447"
     ]
    ],
    "truncated": false,
    "suggestions": [],
-   "latency_seconds": 18.6
+   "latency_seconds": 13.4
   },
   {
-   "question": "Show statewide kindergarten enrollment for each school year.",
+   "question": "What was the median household income in ZIP code 20814 in each period?",
    "kind": "answer",
-   "text": "You want to see the number of kindergarten students enrolled statewide in Virginia for each school year, showing the school year label and the enrollment count, ordered by the school year.\n\nStatewide kindergarten enrollment in Virginia ranged from a high of **92,359** in 2019-20 to a low of **80,542** in 2020-21. Enrollment has gradually declined since 2019-20, with the most recent figure at **84,312** for the 2024-25 school year. Some of the yearly values are:\n- **2015-16:** 90,942\n- **2019-20:** 92,359\n- **2020-21:** 80,542\n- **2023-24:** 85,411\n- **2024-25:** 84,312",
-   "sql": "SELECT `school_year_label`, `kindergarten_enrollment`\nFROM `workspace`.`gold`.`state_year_enrollment`\nWHERE `kindergarten_enrollment` IS NOT NULL\nORDER BY `school_year`",
+   "text": "You want to see the median household income in ZIP code 20814 for each of the two periods available in the data.\n\nThe median household income in ZIP code 20814 was **$156,937** (margin of error $5,445) for 2015-2019 and **$150,996** (margin of error $8,322) for 2020-2024. Both estimates are marked as reliable. The income decreased slightly from the earlier to the later period.",
+   "sql": "SELECT `zcta`, `period`, `median_household_income`, `median_household_income_moe`, `median_household_income_reliability`, `boundary_changed`\nFROM `workspace`.`gold`.`area_profile`\nWHERE `zcta` = '20814'\nORDER BY `period`",
+   "columns": [
+    "zcta",
+    "period",
+    "median_household_income",
+    "median_household_income_moe",
+    "median_household_income_reliability",
+    "boundary_changed"
+   ],
+   "rows": [
+    [
+     "20814",
+     "2015-2019",
+     "156937.0",
+     "5445.0",
+     "reliable",
+     "false"
+    ],
+    [
+     "20814",
+     "2020-2024",
+     "150996.0",
+     "8322.0",
+     "reliable",
+     "false"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.2
+  },
+  {
+   "question": "What was the poverty rate in the neighborhood around Annandale High School?",
+   "kind": "answer",
+   "text": "You want to see the poverty rate in the neighborhood around Annandale High School for each period available in the data.\n\nThe poverty rate in the neighborhood around **Annandale High School** was **8.1%** (margin of error 6.8%) for 2015-2019 and **14.2%** (margin of error 8.0%) for 2020-2024. Both estimates are marked \"use with caution\" due to reliability concerns. The neighborhood is Census Tract 4522 in Fairfax County, Virginia.",
+   "sql": "SELECT school_name, period, tract_name, tract_poverty_pct, tract_poverty_pct_moe, tract_poverty_reliability\nFROM workspace.gold.school_neighborhood_poverty\nWHERE school_name ILIKE '%Annandale High%'\nORDER BY period",
+   "columns": [
+    "school_name",
+    "period",
+    "tract_name",
+    "tract_poverty_pct",
+    "tract_poverty_pct_moe",
+    "tract_poverty_reliability"
+   ],
+   "rows": [
+    [
+     "ANNANDALE HIGH",
+     "2015-2019",
+     "Census Tract 4522, Fairfax County, Virginia",
+     "8.1",
+     "6.8",
+     "use_with_caution"
+    ],
+    [
+     "Annandale High",
+     "2020-2024",
+     "Census Tract 4522; Fairfax County; Virginia",
+     "14.2",
+     "8.0",
+     "use_with_caution"
+    ]
+   ],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 13.8
+  },
+  {
+   "question": "How many public charter schools operated in DC in each school year?",
+   "kind": "answer",
+   "text": "You want to see the number of public charter schools that were operating in the District of Columbia for each school year.\n\nThe number of operating public charter schools in DC ranged from **110** in 2016-17 to **126** in 2022-23. The count increased steadily in recent years, reaching **125** in both 2023-24 and 2024-25. This shows a growth of 10 charter schools from 2015-16 to the latest school year.",
+   "sql": "SELECT school_year_label, COUNT(*) AS operating_charter_schools\nFROM workspace.gold.school_year_profile\nWHERE state_name = 'District of Columbia'\n  AND is_charter\n  AND school_status IN ('Open', 'New', 'Reopened')\nGROUP BY school_year, school_year_label\nORDER BY school_year",
    "columns": [
     "school_year_label",
-    "kindergarten_enrollment"
+    "operating_charter_schools"
    ],
    "rows": [
     [
      "2015-16",
-     "90942"
+     "115"
     ],
     [
      "2016-17",
-     "90672"
+     "110"
     ],
     [
      "2017-18",
-     "91002"
+     "111"
     ],
     [
      "2018-19",
-     "91017"
+     "114"
     ],
     [
      "2019-20",
-     "92359"
+     "114"
     ],
     [
      "2020-21",
-     "80542"
+     "119"
     ],
     [
      "2021-22",
-     "86656"
+     "123"
     ],
     [
      "2022-23",
-     "86364"
+     "126"
     ],
     [
      "2023-24",
-     "85411"
+     "125"
     ],
     [
      "2024-25",
-     "84312"
+     "125"
     ]
    ],
    "truncated": false,
    "suggestions": [],
-   "latency_seconds": 13.1
+   "latency_seconds": 13.7
   },
   {
-   "question": "How many students are in Richmond?",
-   "kind": "clarify",
-   "text": "Richmond has both a City and a County school division: Richmond City Public Schools and Richmond County Public Schools. Please specify whether you mean Richmond City or Richmond County before I provide the enrollment numbers.",
+   "question": "Which DMV neighborhood is the best place to buy a house?",
+   "kind": "message",
+   "text": "This space describes DMV-region neighborhoods but does not rate them or say which is best to buy a house in. If you name a ZIP area, I can give facts about its home values and other measures.",
    "sql": "",
    "columns": [],
    "rows": [],
    "truncated": false,
    "suggestions": [],
-   "latency_seconds": 8.7
+   "latency_seconds": 8.3
+  },
+  {
+   "question": "How many students are in Montgomery County?",
+   "kind": "clarify",
+   "text": "Montgomery County exists in both Maryland and Virginia. Could you specify which state you mean: Maryland or Virginia?",
+   "sql": "",
+   "columns": [],
+   "rows": [],
+   "truncated": false,
+   "suggestions": [],
+   "latency_seconds": 7.6
   }
  ]
 }

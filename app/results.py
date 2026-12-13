@@ -77,15 +77,20 @@ def choose_chart(columns: list[str], rows: list[list]) -> dict | None:
     """
     if len(rows) < 2:
         return None
-    measures = numeric_columns(columns, rows)
+    places = {i for i, name in enumerate(columns) if name.lower() in LATITUDE_COLUMNS + LONGITUDE_COLUMNS}
+    measures = [i for i in numeric_columns(columns, rows) if i not in places]  # coordinates go on the map
     if not measures:
         return None
     year = year_column(columns, rows)
+    label = None  # a ranking within one year (Phase 7): its year column is a label, not an axis
+    if year is not None and len({row[year] for row in rows}) < 2:
+        year, label = None, year
     text_columns = [
         i
         for i, name in enumerate(columns)
-        if i != year
+        if i not in (year, label)
         and i not in measures
+        and i not in places
         and name.lower() not in ID_COLUMNS
         and any(isinstance(row[i], str) for row in rows)
     ]
