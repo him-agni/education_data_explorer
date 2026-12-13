@@ -125,8 +125,8 @@ databricks auth login --profile <your-profile>
 
 Then follow **"Rebuilding from nothing"** in the [runbook](docs/runbook.md). In short:
 1. create the schemas and Volume, the `education-pipeline` service principal, and the Census key as a Databricks secret; set the alert email in a local settings file
-2. pull the raw files: the Urban pull runs in the job; the Census, geocoder and HRSA pulls run from your laptop; download the Zillow file by hand and register it
-3. `databricks bundle deploy`, then run the pipeline (`databricks bundle run education_pipeline`)
+2. download the Zillow file by hand and register it (Zillow's terms allow no script)
+3. `databricks bundle deploy`, then run the pipeline with `pull=true` (`databricks bundle run education_pipeline --params pull=true`): it pulls Urban, Census, geocoder and HRSA data, then builds and checks every layer
 4. create the Genie space (`python scripts/genie_space.py deploy`)
 5. deploy the app (`databricks bundle run dmv_explorer`) and apply its grants
 6. check everything with `python scripts/smoke_test.py`
@@ -144,7 +144,7 @@ Choices made on purpose, and what was given up:
 - **One development target, no production target.** A real production setup needs a paid workspace: a `prod` target deployed by a service principal. The jobs already run as a service principal.
 - **The answers vary between runs, so accuracy is a range.** 38 of 42 held out means roughly 78% to 96%, and both test splits are now used. A regression baseline (`eval/baseline.json`) catches drops beyond normal variation.
 - **Known gaps:**
-  - Only the Urban pull runs in the job. The Census, geocoder and HRSA pulls run from a laptop, and Zillow is downloaded by hand.
+  - Zillow's file is downloaded by hand (its terms allow no script); every other source is pulled by the job.
   - ZIP areas are not school attendance zones: "the schools of a ZIP area" means the schools located in it, not the schools its children attend.
   - Census figures are 5-year estimates for two periods; MEPS ends with 2022-23 and Title I with 2021-22. Zillow values are not adjusted for prices.
   - About 1 school list in 10 comes back without coordinates, so the app shows the table without a map.

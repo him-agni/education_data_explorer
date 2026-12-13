@@ -39,7 +39,7 @@ How each number was measured: `docs/evaluation_report.md` and `docs/metrics.md`.
 ### Known limitations
 
 - **Free Edition.** The app stops 24 hours after it starts; restart it with `databricks bundle run dmv_explorer`. Only people with access to the workspace can reach it.
-- **Not everything is automated.** Only the Urban pull runs in the job. The Census, geocoder and HRSA pulls run from a laptop, and the Zillow file is downloaded by hand.
+- **One source is a hand download.** The job pulls Urban, Census, geocoder and HRSA data; the Zillow file is downloaded by hand, as Zillow's terms require.
 - **ZIP areas are not attendance zones.** The schools of a ZIP area are the schools located in it, not the schools its children attend.
 - **Source limits.** Census figures are 5-year estimates for two periods; MEPS ends with 2022-23 and Title I with 2021-22; Zillow values are not adjusted for prices.
 - **Genie is not deterministic.** About 1 school list in 10 comes back without coordinates, so it shows a table without a map, and answers can vary in shape between runs.
