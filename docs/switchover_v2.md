@@ -21,19 +21,21 @@ The switch-over makes v2 the live product: the live `gold` schema gets the three
 
 Each stage ends with a check. Stop at a failed check; the rollback for each stage is beside it.
 
-### 1. Archive v1 (no user-visible change)
-1. `CREATE SCHEMA v1_gold` and `DEEP CLONE` each live `gold` table into it. Check: row counts equal.
-2. Grant the current app's identity SELECT on the `v1_gold` tables. Point the v1 space at `v1_gold` (its v1.0.0 definition, qualified to `v1_gold`) and retitle it "Virginia School Enrollment Explorer (v1, archived)". Check: the v1 smoke question (Fairfax 2019-20: 188,887) answers from `v1_gold` through the old app.
+### 1. Archive v1 (no user-visible change) — done 2026-12-12
+1. `python scripts/run_sql.py sql/switchover/010_archive_v1_gold.sql`: the schema `v1_gold` with a `DEEP CLONE` of each of the 8 live `gold` tables, and the volume `v1_gold.raw`. Check: every table identical to its source row for row (`EXCEPT ALL` both ways: 0 and 0). **Passed.**
+2. `python scripts/copy_volume_files.py --source /Volumes/workspace/bronze/raw/urban --target /Volumes/workspace/v1_gold/raw/urban`: the 41 v1 raw files, each checked by SHA-256 after copying. **Passed.**
 
-Rollback: point the space back at `gold`; drop `v1_gold`.
+The v1 Genie space is **not** pointed at `v1_gold` here, as first planned: the deployed old app only accepts `workspace.gold` tables (its allow-list, D-034), so it would withhold every answer. The space moves at stage 4, after the old app is deleted. Until then the v1-only `division_*` tables stay in `gold`, so restarting the old app remains a rollback. (The old app was stopped anyway: Free Edition stops apps after 24 hours.)
+
+Rollback: drop `v1_gold`.
 
 ### 2. Load v2 into the live schemas
 1. Copy the v2 raw files and manifests from `v2_bronze.raw` to `bronze.raw` (each source folder; the Urban folder replaces the Virginia-only one, which stays in `v2_bronze.raw` and in the weekly `ops_backup`).
-2. Merge Phase 6 into main and `databricks bundle deploy` from main: the job gets the v2 defaults (states 51,24,11; sources urban,census,hrsa,zillow; MEPS, SAIPE and NHGIS datasets). Run it with pull off. It builds bronze, silver and `gold_next`, runs every rule, and publishes to `gold`.
+2. Merge Phase 6 into main and `databricks bundle deploy` from main: the job gets the v2 defaults (states 51,24,11; sources urban,census,hrsa,zillow; MEPS, SAIPE and NHGIS datasets). Run it with pull off. It builds bronze, silver and `gold_next`, runs every rule, and publishes to `gold`. Shared table names (`state_year_enrollment`, `school_year_profile`, `school_openings_closings`, `dataset_info`) then hold three states for the old app too.
 3. Check: rules pass (bronze 20, silver 95, gold 47); `python scripts/compare_tables.py` finds `gold` equal to `v2_gold` apart from load-time columns; `dataset_info.source` credits every source.
-4. Drop the v1-only tables left in `gold` and `gold_next` (the `division_*` names, archived in `v1_gold`).
+4. Apply `sql/governance/grants.sql` for the current app identity, so the daily grant check (6 AM Eastern) finds the new tables granted.
 
-Rollback: the old app reads `v1_gold` since stage 1, so users are unaffected; rerun the v1 job definition from the `v1.0.0` tag to restore v1 `gold`.
+Rollback: copy the `v1_gold` tables back over `gold` (DEEP CLONE) and the v1 raw files back from `v1_gold.raw`, and redeploy the job from the `v1.0.0` tag.
 
 ### 3. New Genie space and new app
 1. `python scripts/genie_space.py deploy` (no prefix): creates "DMV School Explorer" over `gold` and writes its ID for the bundle.
@@ -44,7 +46,7 @@ Rollback: the old app reads `v1_gold` since stage 1, so users are unaffected; re
 Rollback: users stay on the old app; delete the new app and space.
 
 ### 4. Retire the old app
-1. Remove the `explorer` resource and deploy (this deletes `enrollment-explorer`); revoke its identity's grants. Rename the remaining defaults (`smoke_test.py`, `check_grants.py`, `setup_tracing.py`, `cost_report.py`, the `ops_maintenance` job's `--app`).
+1. Remove the `explorer` resource and deploy (this deletes `enrollment-explorer`); revoke its identity's grants. Drop the v1-only `division_*` tables from `gold` and `gold_next` (archived in `v1_gold`). Point the v1 space at `v1_gold` and retitle it "(v1, archived)". Rename the remaining defaults (`smoke_test.py`, `check_grants.py`, `setup_tracing.py`, `cost_report.py`, the `ops_maintenance` job's `--app`).
 2. Check: the next scheduled job and `ops-maintenance` runs succeed; the smoke test passes.
 
 Rollback: none needed for users (the new app is live); the archived v1 space remains in `v1_gold` for the v1 numbers.
