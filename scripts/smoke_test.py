@@ -5,7 +5,9 @@
     2. genie      three known questions, parsed with the app's own client (app/genie_client.py): a number
                   (Fairfax 2019-20 = 188,887), a clarifying question (Richmond), a decline (class size)
     3. pipeline   the latest job run is complete: bronze, silver, gold and publish all succeeded, and every
-                  layer recorded its full rule count with none failed (D-035); gold.dataset_info has its row
+                  layer recorded its full rule count with none failed (D-035); gold.dataset_info has its row.
+                  The full counts come from the job's own defaults (jobs/education_pipeline.job.yml: states,
+                  years, sources) and the pull manifests in the raw volume, as the job's checks build them
     3b. daily job ops-maintenance ran its tasks and monitor rules within the last 26 hours (a heartbeat)
     4. grants     the app's identity holds exactly the grants in sql/governance/grants.sql
 
@@ -81,6 +83,34 @@ def heartbeat_problems(hours_since: dict[str, float | None], limit: float = HEAR
     return "; ".join(late)
 
 
+JOB_FILE = REPO / "jobs" / "education_pipeline.job.yml"
+
+
+def job_defaults(job_yaml: str, catalog: str) -> dict[str, str]:
+    """The pipeline job's parameter defaults, with ${var.catalog} filled in. Pure (unit-tested)."""
+    import yaml
+
+    job = yaml.safe_load(job_yaml)["resources"]["jobs"]["education_pipeline"]
+    return {p["name"]: str(p["default"]).replace("${var.catalog}", catalog) for p in job["parameters"]}
+
+
+def volume_manifests(client, raw_root: str, sources: list[str]) -> dict:
+    """The combined pull manifest the job's bronze check reads: each source's manifest.json in the volume,
+    copied into a temporary folder with the same layout."""
+    import tempfile
+
+    import check_bronze
+
+    with tempfile.TemporaryDirectory() as folder:
+        local_urban = pathlib.Path(folder, "urban")
+        for source in sources:
+            remote = check_bronze.source_root(raw_root, source) + "/manifest.json"
+            local = pathlib.Path(folder, source, "manifest.json")
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_bytes(client.files.download(remote).contents.read())
+        return check_bronze.load_manifests(str(local_urban / "manifest.json"), sources)
+
+
 def check_reply(result, expected_kind: str, must_contain: str) -> str:
     """'' when the Genie result is as expected, else what is wrong. Pure (unit-tested)."""
     if result.kind != expected_kind:
@@ -120,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     state = app.app_status.state.value if app.app_status and app.app_status.state else "UNKNOWN"
     report(
         "app status",
-        "" if state == "RUNNING" else f"{state} (restart: databricks bundle run explorer)",
+        "" if state == "RUNNING" else f"{state} (restart: databricks bundle run dmv_explorer)",
         state,
     )
     if state == "RUNNING":
@@ -146,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     print("3. pipeline")
+    import check_bronze
     import dq
     import pull_urban
 
@@ -171,11 +202,19 @@ def main(argv: list[str] | None = None) -> int:
             f"WHERE run_id = '{run_id}' GROUP BY layer"
         )
     }
-    manifest = json.loads((REPO / "manifests" / "urban_manifest.json").read_text(encoding="utf-8"))
+    job = job_defaults(JOB_FILE.read_text(encoding="utf-8"), args.catalog)
+    sources = check_bronze.parse_sources(job["sources"])
+    manifest = volume_manifests(client, job["raw_root"], sources)
     expected = {
         "bronze": len(dq.build_rules("bronze", manifest=manifest)),
         "silver": len(dq.build_rules("silver")),
-        "gold": len(dq.build_rules("gold", years=pull_urban.parse_years("2015-2024"))),
+        "gold": len(
+            dq.build_rules(
+                "gold",
+                years=pull_urban.parse_years(job["years"]),
+                states=pull_urban.parse_states(job["states"]),
+            )
+        ),
     }
     report(
         f"latest job run {run_id}",
