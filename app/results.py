@@ -7,10 +7,14 @@ import re
 
 NUMBER = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 YEAR_LABEL = re.compile(r"^\d{4}-\d{2}$")
-YEAR_COLUMNS = ("school_year", "year", "school_year_label")
+YEAR_COLUMNS = ("school_year", "year", "school_year_label", "period")  # period: a Census 5-year span
 ID_COLUMNS = ("leaid", "ncessch", "state_fips", "grade_code", "race_code", "rank", "rnk")
 MAX_LINE_POINTS = 40
 MAX_BARS = 25
+# Columns that describe another column's quality (Census reliability, a suspect ratio, Zillow coverage, a
+# changed boundary) or its margin of error: shown in the table, never charted (v2 Phase 8)
+QUALITY_SUFFIXES = ("_reliability", "_suspect", "_status", "_flag", "_changed")
+MARGIN_SUFFIXES = ("_moe", "_se")
 
 
 def to_number(value):
@@ -78,7 +82,11 @@ def choose_chart(columns: list[str], rows: list[list]) -> dict | None:
     if len(rows) < 2:
         return None
     places = {i for i, name in enumerate(columns) if name.lower() in LATITUDE_COLUMNS + LONGITUDE_COLUMNS}
-    measures = [i for i in numeric_columns(columns, rows) if i not in places]  # coordinates go on the map
+    quality = {i for i, name in enumerate(columns) if name.lower().endswith(QUALITY_SUFFIXES)}
+    margins = {i for i, name in enumerate(columns) if name.lower().endswith(MARGIN_SUFFIXES)}
+    # coordinates go on the map; quality flags and margins of error stay in the table
+    zips = {i for i, name in enumerate(columns) if name.lower() in ZIP_COLUMNS}  # a ZIP code is a label
+    measures = [i for i in numeric_columns(columns, rows) if i not in places | quality | margins | zips]
     if not measures:
         return None
     year = year_column(columns, rows)
@@ -90,9 +98,10 @@ def choose_chart(columns: list[str], rows: list[list]) -> dict | None:
         for i, name in enumerate(columns)
         if i not in (year, label)
         and i not in measures
-        and i not in places
+        and i not in places | quality | margins
         and name.lower() not in ID_COLUMNS
-        and any(isinstance(row[i], str) for row in rows)
+        and (i in zips or any(isinstance(row[i], str) for row in rows))
+        and len({row[i] for row in rows}) > 1  # one value throughout (one ZIP code, district) is no category
     ]
     if year is not None and len(rows) <= MAX_LINE_POINTS * max(1, len(text_columns)):
         if len(text_columns) == 0:
@@ -147,7 +156,7 @@ def _in_box(lat, lon) -> bool:
     )
 
 
-def _zip_text(value) -> str:
+def zip_text(value) -> str:
     text = str(value).strip()
     if text.endswith(".0"):  # a ZIP code typed as a number
         text = text[:-2]
@@ -181,7 +190,7 @@ def map_points(columns: list[str], rows: list[list], zip_points: dict) -> tuple[
             lat, lon = row[lat_i], row[lon_i]
             fallback = ""
         else:
-            code = _zip_text(row[zip_i])
+            code = zip_text(row[zip_i])
             lat, lon = zip_points.get(code, (None, None))
             fallback = code
         if not _in_box(lat, lon):

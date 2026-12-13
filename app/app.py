@@ -21,6 +21,7 @@ import pydeck as pdk
 import streamlit as st
 from databricks.sdk import WorkspaceClient
 
+import citations
 import config
 import demo
 import events
@@ -312,6 +313,9 @@ def show_table_and_chart(entry: dict, index: int) -> None:
     columns = entry["columns"] or [f"column_{i + 1}" for i in range(len(rows[0]) if rows else 0)]
     chart = results.choose_chart(columns, rows)
     frame = pd.DataFrame(rows, columns=columns)
+    for name in columns:  # a ZIP code is a label: 20001, not 20,001 on a number scale
+        if name.lower() in results.ZIP_COLUMNS:
+            frame[name] = frame[name].map(results.zip_text)
     if chart:
         if chart["type"] == "line":
             st.line_chart(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
@@ -325,6 +329,9 @@ def show_table_and_chart(entry: dict, index: int) -> None:
     st.dataframe(table, hide_index=True, width="stretch")
     if note:
         st.caption(note)
+    flagged = citations.reliability_note(columns, rows)
+    if flagged:
+        st.warning(flagged)
 
 
 def show_map(columns: list[str], rows: list[list]) -> None:
@@ -383,6 +390,12 @@ def show_entry(entry: dict, index: int) -> None:
             show_table_and_chart(entry, index)
         elif kind == "empty":
             st.caption("The query ran but returned no rows.")
+        sources = citations.sources_for(entry.get("sql"))
+        if sources:
+            st.caption("Sources: " + "; ".join(sources) + ".")
+            census = citations.census_note(sources)
+            if census:
+                st.caption(census)
         if entry.get("sql"):
             with st.expander("SQL that Genie ran"):
                 st.code(entry["sql"], language="sql")
@@ -407,21 +420,66 @@ def show_entry(entry: dict, index: int) -> None:
                 )
 
 
+def show_sidebar(line: str) -> None:
+    """What the app is, what it can answer, the scope picker and where the data comes from (v2 Phase 8)."""
+    with st.sidebar:
+        st.header(config.APP_TITLE)
+        st.write(config.SIDEBAR_ABOUT)
+        st.subheader("What you can ask")
+        st.markdown("\n".join(f"- {item}" for item in config.CAN_ANSWER))
+        st.caption(config.CANNOT_ANSWER)
+        if not config.DEMO_MODE:  # demo answers were recorded for all three states
+            st.subheader("Settings")
+            st.radio(
+                "Area to ask about",
+                config.SCOPES,
+                key="scope",
+                on_change=scope_changed,
+                help="Added to your question. A question that names a place is answered for that place.",
+            )
+        with st.expander("About the data"):
+            st.markdown(config.ABOUT_DATA)
+        if line:
+            st.caption(line)
+        st.caption(config.PRIVACY_NOTE)
+
+
+def show_how_it_works() -> None:
+    for column, (title, text) in zip(st.columns(len(config.HOW_IT_WORKS)), config.HOW_IT_WORKS, strict=True):
+        with column.container(border=True):
+            st.markdown(f"**{title}**")
+            st.caption(text)
+
+
+def show_welcome(groups: list[tuple[str, list[str]]]) -> None:
+    """The first message, with example questions as buttons, one tab per topic and one button per row so the
+    whole question shows. Keys run example_0, example_1, ... in the order of the groups."""
+    with st.chat_message("assistant"):
+        st.write(config.WELCOME)
+        if not groups:
+            return
+        index = 0
+        for tab, (_, questions) in zip(st.tabs([topic for topic, _ in groups]), groups, strict=True):
+            with tab:
+                for question in questions:
+                    key = f"example_{index}"
+                    st.button(question, key=key, on_click=ask, args=(question,), width="stretch")
+                    index += 1
+
+
 def main() -> None:
     init_state()
     start_housekeeping()
+    show_sidebar(data_line())
     st.title(config.APP_TITLE)
-    st.write(config.INTRO)
-    line = data_line()
-    if line:
-        st.caption(line)
-    examples = config.EXAMPLE_QUESTIONS
+    st.caption(config.TAGLINE)
+    groups = config.examples_by_topic()
     if config.DEMO_MODE:
         st.info(
             f"Demo mode: answers were recorded from Databricks Genie on {recording()['recorded_on']}. "
             "Nothing is sent anywhere. With a Databricks workspace, any question goes to Genie."
         )
-        examples = [a["question"] for a in recording()["answers"]]
+        groups = config.examples_by_topic([a["question"] for a in recording()["answers"]])
         asked_by_link = st.query_params.get(
             "q"
         )  # ?q=... asks a recorded question at once (screenshots, links)
@@ -432,20 +490,18 @@ def main() -> None:
         st.error("GENIE_SPACE_ID is not set: attach the Genie space as an app resource named genie-space.")
         st.stop()
 
-    if not config.DEMO_MODE:  # demo answers were recorded for all three states
-        st.radio("Scope", config.SCOPES, key="scope", horizontal=True, on_change=scope_changed)
     if st.session_state.pending:  # before the examples, so they disappear as soon as a question is asked
         handle_pending()
     if not st.session_state.history:
-        st.write("Try one of these:")
-        for i, example in enumerate(examples):
-            st.button(example, key=f"example_{i}", on_click=ask, args=(example,))
+        show_how_it_works()
+        show_welcome(groups)
     for index, entry in enumerate(st.session_state.history):
         show_entry(entry, index)
 
     remaining = config.MAX_QUESTIONS_PER_SESSION - st.session_state.asked
-    st.caption(config.PRIVACY_NOTE)
-    question = st.chat_input(
+    # Inside a container the input sits at the end of the page instead of pinned to the window, so the
+    # page opens at the top, where a new visitor starts (a pinned input scrolls the page to the bottom).
+    question = st.container().chat_input(
         "Ask about schools or neighborhoods in VA, MD or DC"
         if remaining > 0
         else "Question limit reached for this session",

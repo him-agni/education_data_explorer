@@ -74,6 +74,42 @@ def test_examples_pass_the_scope_guard():
     assert all(config.scope_check(q) is None for q in config.EXAMPLE_QUESTIONS)
 
 
+def grouped_questions(groups):
+    return [q for _, questions in groups for q in questions]
+
+
+def test_example_groups_hold_every_space_sample_and_reach_genie():
+    """v2 Phase 8: the start page groups its examples by topic. Every Genie sample question is among them,
+    none repeats, and each one goes to Genie (the scope guard would answer it without Genie)."""
+    shown = grouped_questions(config.examples_by_topic())
+    assert set(config.EXAMPLE_QUESTIONS) <= set(shown)
+    assert len(shown) == len(set(shown))
+    assert all(config.scope_check(q) is None for q in shown)
+    assert all(events.redact(q) == q for q in shown)
+
+
+def test_demo_mode_groups_only_recorded_questions_and_keeps_the_rest():
+    recorded = [
+        "How many students are in Montgomery County?",
+        "A recorded question in no group",
+        "How many students did Howard County Public Schools in Maryland have in each school year?",
+    ]
+    groups = config.examples_by_topic(recorded)
+    assert groups == [
+        ("Schools and students", [recorded[2]]),
+        ("Handled with care", [recorded[0]]),
+        (config.MORE_QUESTIONS, [recorded[1]]),
+    ]
+    assert config.examples_by_topic([]) == []
+
+
+def test_every_recorded_demo_question_has_a_topic():
+    recording = json.loads((REPO / "app" / "demo_answers.json").read_text(encoding="utf-8"))
+    recorded = [a["question"] for a in recording["answers"]]
+    topics = [topic for topic, _ in config.examples_by_topic(recorded)]
+    assert config.MORE_QUESTIONS not in topics
+
+
 # ---------------------------------------------------------------- parse_message
 
 
@@ -669,3 +705,47 @@ def test_coordinates_are_never_the_charted_measure():
     assert chart is None or chart["y"] == ["total_enrollment"]
     only_places = results.typed_rows([["A High", "38.88", "-77.11"], ["B High", "38.86", "-77.08"]])
     assert results.choose_chart(["school_name", "latitude", "longitude"], only_places) is None
+
+
+def test_quality_flags_and_margins_of_error_are_never_charted():
+    """Found in the Phase 8 demo answers: DC incomes by ZIP code were drawn as their margins of error summed
+    by reliability flag, and a trend was split into a line per 'suspect' flag."""
+    income = "median_household_income"
+    cols = ["zcta", income, f"{income}_moe", f"{income}_reliability"]
+    rows = results.typed_rows(
+        [["20001", "138059.0", "8211.0", "reliable"], ["20006", "35011.0", "32229.0", "unreliable"]]
+    )
+    assert results.choose_chart(cols, rows) == {
+        "type": "bar",
+        "x": "zcta",
+        "y": [income],
+        "color": None,
+    }
+    cols = ["school_year_label", "students_per_teacher", "students_per_teacher_suspect"]
+    rows = results.typed_rows([["2015-16", "13.1", "false"], ["2016-17", "15.0", "false"]])
+    assert results.choose_chart(cols, rows) == {
+        "type": "line",
+        "x": "school_year_label",
+        "y": ["students_per_teacher"],
+        "color": None,
+    }
+    cols = ["school_name", "meps_poverty_pct", "meps_poverty_se"]
+    rows = results.typed_rows([["A High", "19.3", "1.1"], ["B High", "3.3", "0.6"]])
+    assert results.choose_chart(cols, rows)["y"] == ["meps_poverty_pct"]
+
+
+def test_a_column_with_one_value_is_not_a_category():
+    """One ZIP code over two periods is one line, not a series named 20814; a district's schools are bars."""
+    cols = ["zcta", "period", "median_household_income"]
+    rows = results.typed_rows([["20814", "2015-2019", "156937"], ["20814", "2020-2024", "150996"]])
+    assert results.choose_chart(cols, rows)["color"] is None
+    cols = ["school_name", "district_name", "school_year_label", "meps_poverty_pct", "meps_poverty_se"]
+    rows = results.typed_rows(
+        [["A HIGH", "Arlington", "2022-23", "19.3", "1.1"], ["B HIGH", "Arlington", "2022-23", "3.3", "0.6"]]
+    )
+    assert results.choose_chart(cols, rows) == {
+        "type": "bar",
+        "x": "school_name",
+        "y": ["meps_poverty_pct"],
+        "color": None,
+    }
