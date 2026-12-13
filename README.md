@@ -14,6 +14,8 @@ This repo holds a complete data product built on Databricks Free Edition:
 >
 > **"Which DMV neighborhood is the best place to buy a house?"** → It declines: the data describes places but does not rate them.
 
+**Try the public demo: [educationdataexplorer.streamlit.app](https://educationdataexplorer.streamlit.app/)**. It is the real app answering from 24 recorded Genie answers, so it needs no account and sends nothing to Databricks.
+
 ![A list of Arlington high schools answered with a map, the table and the SQL](docs/images/demo_map_schools.png)
 
 ## Try it in two minutes, without Databricks
@@ -92,7 +94,7 @@ There are no test scores, staff other than teachers, spending, attendance, crime
 - **Least privilege.** The app's identity can read the published tables (granted one by one) and write sealed event files it cannot open. A daily drift check fails on any missing **or extra** grant on the schemas, tables and volumes it inspects. The jobs run as a service principal that owns only the project's schemas, not as a person (D-026, D-032).
 - **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations. A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032). On the 1st of each month the job checks the Urban Institute for a new or revised school year (D-039).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 579 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 580 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
 - **Decisions are written down:** 50 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
@@ -117,7 +119,7 @@ You need a Databricks workspace (Free Edition works), the Databricks CLI, Python
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 579 unit tests, no workspace needed
+pytest                                                   # 580 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 

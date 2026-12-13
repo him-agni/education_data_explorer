@@ -225,6 +225,9 @@ PRIVACY_NOTE = (
     "Databricks Genie and kept for 90 days, both in the app's log and in Genie's conversation history. Email "
     "addresses, phone numbers, ID numbers and street addresses are removed first, but not names."
 )
+DEMO_PRIVACY_NOTE = (  # demo mode: no Genie call, no log, no trace, no feedback sent
+    "This demo answers only from recorded answers. What you type is not sent to Genie or saved by the app."
+)
 
 # Scope guard: topics the data does not cover. Matching any of these answers at once, without a 15-second
 # round trip to Genie. Genie's own instructions decline the same topics, so this is a fast first line only.

@@ -58,6 +58,15 @@ def test_demo_page_loads_offline_with_every_recorded_question(demo_app):
     assert any("data as of" in c for c in captions)
 
 
+def test_the_demo_privacy_note_does_not_say_questions_are_sent(demo_app):
+    """Found on the public demo (v2 Phase 8): the sidebar said questions go to Genie and are kept for 90 days,
+    under a banner saying nothing is sent anywhere. In demo mode nothing is sent, so the note says that."""
+    demo_app.run()
+    captions = " ".join(c.value for c in demo_app.sidebar.caption)
+    assert "kept for 90 days" not in captions
+    assert "not sent to Genie or saved by the app" in captions
+
+
 def test_a_recorded_question_shows_its_table_and_sql(demo_app):
     demo_app.run()
     demo_app.button(key="example_0").click().run()  # Howard County, each school year

@@ -441,7 +441,7 @@ def show_sidebar(line: str) -> None:
             st.markdown(config.ABOUT_DATA)
         if line:
             st.caption(line)
-        st.caption(config.PRIVACY_NOTE)
+        st.caption(config.DEMO_PRIVACY_NOTE if config.DEMO_MODE else config.PRIVACY_NOTE)
 
 
 def show_how_it_works() -> None:
