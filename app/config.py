@@ -79,6 +79,85 @@ EXAMPLE_QUESTIONS = [
     "What was the poverty rate in the neighborhood around Annandale High School?",
 ]
 
+# The page a new visitor sees (v2 Phase 8): what the app is, how it works, and questions grouped by topic.
+# EXAMPLE_QUESTIONS above stay equal to the Genie space's sample questions; the groups add the recorded demo
+# questions and two that show the app asking back and declining. Demo mode shows only recorded ones.
+TAGLINE = "Plain-English answers about public schools and neighborhoods in Virginia, Maryland and DC."
+SIDEBAR_ABOUT = (
+    "Ask a question the way you would ask a person. An AI (Databricks Genie) turns it into a database "
+    "query over tables built from public data, and shows you the answer with the query it ran, so you can "
+    "check it."
+)
+CAN_ANSWER = [
+    "Students by state, district, school, grade and race, 2015-16 to 2024-25",
+    "Schools opening and closing, charter schools, Title I (to 2021-22)",
+    "Teachers, students per teacher, and two poverty estimates",
+    "Income, rent, home values and poverty for every ZIP code, in 2015-2019 and 2020-2024",
+]
+CANNOT_ANSWER = (
+    "It doesn't rate or rank places, and it has no test scores, spending, safety or class-size data."
+)
+HOW_IT_WORKS = [
+    ("1. Public data", "Federal school data, the Census Bureau, Zillow and HRSA: about 4 million rows."),
+    ("2. Checked tables", "162 quality checks run before anything is published."),
+    ("3. AI writes SQL", "Databricks Genie turns your question into a query on those tables."),
+    ("4. You can check", "The answer, a chart or map, the table, the SQL and its sources."),
+]
+WELCOME = (
+    "Hi! Ask me about public schools in Virginia, Maryland and DC, or about the neighborhoods around them. "
+    "Pick a question to see how it works, or type your own below."
+)
+EXAMPLE_GROUPS = [
+    (
+        "Schools and students",
+        [
+            "How many students did Howard County Public Schools in Maryland have in each school year?",
+            "Which five Maryland school districts had the most students in 2024-25?",
+            "List the high schools in Arlington in 2023-24.",
+            "What share of Prince William County students were Hispanic in each school year?",
+            "How many public charter schools operated in DC in each school year?",
+        ],
+    ),
+    (
+        "Neighborhoods",
+        [
+            "What was the median household income in ZIP code 20814 in each period?",
+            "What was the poverty rate in the neighborhood around Annandale High School?",
+        ],
+    ),
+    (
+        "Questions it handles with care",
+        [
+            "How many students are in Montgomery County?",
+            "Which DMV neighborhood is the best place to buy a house?",
+        ],
+    ),
+]
+ABOUT_DATA = """
+- **Schools:** NCES Common Core of Data, with MEPS school poverty and SAIPE child poverty, via the Urban \
+Institute. School years 2015-16 to 2024-25. Totals leave out adult education.
+- **Neighborhoods:** Census Bureau American Community Survey 5-year estimates for 2015-2019 and 2020-2024, \
+by ZIP code area, with margins of error. Dollars are in 2024 terms. Zillow home values are not adjusted.
+- **A ZIP code is not a school zone.** The schools of a ZIP code are the schools located there, not the \
+schools its children attend.
+- **The data describes places; it does not rate them.** The app declines "best" or "safest" questions and \
+rankings by race.
+- **AI can be wrong.** Every answer shows its SQL and sources so you can check it.
+"""
+MORE_QUESTIONS = "More questions"
+
+
+def examples_by_topic(available: list[str] | None = None) -> list[tuple[str, list[str]]]:
+    """Example questions grouped by topic. With `available` (demo mode: the recorded questions), only those,
+    in the groups' order, and any others under "More questions". Empty groups are left out."""
+    if available is None:
+        return [(topic, list(questions)) for topic, questions in EXAMPLE_GROUPS]
+    grouped = [(topic, [q for q in questions if q in available]) for topic, questions in EXAMPLE_GROUPS]
+    placed = {q for _, questions in grouped for q in questions}
+    grouped.append((MORE_QUESTIONS, [q for q in available if q not in placed]))
+    return [(topic, questions) for topic, questions in grouped if questions]
+
+
 # The State/DMV picker (v2 Phase 6). The scope is added to the question sent to Genie, so its instructions
 # apply it, and is part of the answer-cache key. "All three states" adds nothing: a question that names a
 # state or ZIP code is asked exactly as the benchmark asks it.

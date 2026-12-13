@@ -18,7 +18,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 OUT = REPO / "docs" / "images"
 SQL_SHOWN = "SQL that Genie ran"
 SHOTS = [  # (file, question through ?q= or typed (starts with >), text that shows the page is ready)
-    ("demo_home.png", None, "Try one of these"),
+    ("demo_home.png", None, "Pick a question"),
     (
         "demo_trend_chart.png",
         "How many students did Howard County Public Schools in Maryland have in each school year?",

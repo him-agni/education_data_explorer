@@ -51,8 +51,11 @@ def test_demo_page_loads_offline_with_every_recorded_question(demo_app):
     assert not demo_app.exception, demo_app.exception
     assert any("Demo mode" in i.value for i in demo_app.info)
     buttons = [b.label for b in demo_app.button if b.key and b.key.startswith("example_")]
-    assert buttons == [a["question"] for a in recording()["answers"]]
-    assert any("data as of" in c.value for c in demo_app.caption)
+    recorded = [a["question"] for a in recording()["answers"]]
+    assert sorted(buttons) == sorted(recorded)  # grouped by topic since v2 Phase 8
+    assert buttons[0] == recorded[0]  # Howard County stays example_0
+    captions = [c.value for c in demo_app.caption] + [c.value for c in demo_app.sidebar.caption]
+    assert any("data as of" in c for c in captions)
 
 
 def test_a_recorded_question_shows_its_table_and_sql(demo_app):

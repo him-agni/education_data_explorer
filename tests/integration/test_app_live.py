@@ -25,7 +25,8 @@ def app():
     from streamlit.testing.v1 import AppTest
 
     sys.path.insert(0, str(APP))
-    for name in ("config", "events", "results", "genie_client", "guard"):  # re-read config with this env
+    modules = ("config", "events", "results", "genie_client", "guard", "citations")
+    for name in modules:  # re-read config with this env
         sys.modules.pop(name, None)
     at = AppTest.from_file(str(APP / "app.py"), default_timeout=240)
     at.run()
@@ -36,12 +37,16 @@ def app():
 def all_text(at) -> str:
     parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.info]
     parts += [e.value for e in at.text]  # Genie's text and the question are plain st.text since D-034
+    parts += [e.value for e in at.sidebar.markdown] + [e.value for e in at.sidebar.caption]  # Phase 8
     return "\n".join(str(p) for p in parts)
 
 
 def test_page_loads_with_examples_and_data_as_of(app):
+    import config  # the fixture put app/ on the path
+
     assert app.title[0].value == "DMV School Explorer"
-    assert len([b for b in app.button if b.key and b.key.startswith("example_")]) == 5
+    shown = [q for _, questions in config.examples_by_topic() for q in questions]
+    assert len([b for b in app.button if b.key and b.key.startswith("example_")]) == len(shown)
     assert app.radio(key="scope").value == "All three states"
     assert "data as of" in all_text(app), "gold.dataset_info line missing"
 
@@ -53,6 +58,7 @@ def test_question_gets_an_answer_table_and_sql(app):
     values = app.dataframe[0].value.astype(str).to_numpy().ravel().tolist()
     assert "188887" in values, values
     assert any("SQL" in e.label for e in app.expander)
+    assert "Sources: NCES Common Core of Data" in all_text(app)  # named under every answer (Phase 8)
 
 
 def test_feedback_is_recorded_once(app):

@@ -74,6 +74,42 @@ def test_examples_pass_the_scope_guard():
     assert all(config.scope_check(q) is None for q in config.EXAMPLE_QUESTIONS)
 
 
+def grouped_questions(groups):
+    return [q for _, questions in groups for q in questions]
+
+
+def test_example_groups_hold_every_space_sample_and_reach_genie():
+    """v2 Phase 8: the start page groups its examples by topic. Every Genie sample question is among them,
+    none repeats, and each one goes to Genie (the scope guard would answer it without Genie)."""
+    shown = grouped_questions(config.examples_by_topic())
+    assert set(config.EXAMPLE_QUESTIONS) <= set(shown)
+    assert len(shown) == len(set(shown))
+    assert all(config.scope_check(q) is None for q in shown)
+    assert all(events.redact(q) == q for q in shown)
+
+
+def test_demo_mode_groups_only_recorded_questions_and_keeps_the_rest():
+    recorded = [
+        "How many students are in Montgomery County?",
+        "A recorded question in no group",
+        "How many students did Howard County Public Schools in Maryland have in each school year?",
+    ]
+    groups = config.examples_by_topic(recorded)
+    assert groups == [
+        ("Schools and students", [recorded[2]]),
+        ("Questions it handles with care", [recorded[0]]),
+        (config.MORE_QUESTIONS, [recorded[1]]),
+    ]
+    assert config.examples_by_topic([]) == []
+
+
+def test_every_recorded_demo_question_has_a_topic():
+    recording = json.loads((REPO / "app" / "demo_answers.json").read_text(encoding="utf-8"))
+    recorded = [a["question"] for a in recording["answers"]]
+    topics = [topic for topic, _ in config.examples_by_topic(recorded)]
+    assert config.MORE_QUESTIONS not in topics
+
+
 # ---------------------------------------------------------------- parse_message
 
 
