@@ -18,3 +18,9 @@ param_style = dollar
 [sqlfluff:rules:capitalisation.keywords]
 capitalisation_policy = upper
 
+
+[sqlfluff:rules:capitalisation.identifiers]
+# Source column names are kept exactly as delivered (v2 Phase 7): ALL_CAPS from the Census Bureau and HRSA
+# (B19013_001E, GEOID_TABBLOCK_20, ZIP_TYPE) and CamelCase from Zillow (RegionName, SizeRank, RegionID). The project's
+# own names are lower snake_case, so anything else is still flagged.
+ignore_words_regex = ^([A-Z][A-Z0-9_]*|[A-Z][a-z]+([A-Z][a-z]+)*[A-Z]*)$

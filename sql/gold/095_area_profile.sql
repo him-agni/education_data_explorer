@@ -45,10 +45,12 @@ WITH geo AS (
 ),
 
 per AS (
-  SELECT * FROM VALUES
+  SELECT v.period, v.school_years_label
+  FROM (
+    VALUES
     ('2015-2019', '2015-16 to 2019-20'),
     ('2020-2024', '2020-21 to 2024-25')
-    AS per(period, school_years_label)
+  ) AS v (period, school_years_label)
 ),
 
 county_names AS (
@@ -62,8 +64,8 @@ county_names AS (
 dmv AS (
   SELECT z.zcta_2020 AS zcta, SUM(b.population_2020) AS dmv_residents
   FROM silver.census_block_zcta_2020 AS z
-  JOIN silver.census_block_2020 AS b ON b.block_geoid = z.block_geoid
-  JOIN gold.dmv_jurisdiction AS j ON j.county_fips = substr(z.block_geoid, 1, 5)
+  INNER JOIN silver.census_block_2020 AS b ON b.block_geoid = z.block_geoid
+  INNER JOIN gold.dmv_jurisdiction AS j ON j.county_fips = substr(z.block_geoid, 1, 5)
   WHERE z.zcta_2020 IS NOT NULL
   GROUP BY z.zcta_2020
 ),
@@ -139,7 +141,7 @@ early AS (
     MAX(CASE WHEN a.median_home_value_note = 'top_coded' THEN 1 ELSE 0 END) AS median_home_value_top_coded,
     MAX(CASE WHEN a.median_home_value_note = 'bottom_coded' THEN 1 ELSE 0 END) AS median_home_value_bottom_coded
   FROM cw
-  JOIN silver.acs_zcta AS a ON a.zcta = cw.zcta_2010 AND a.period = '2015-2019'
+  INNER JOIN silver.acs_zcta AS a ON a.zcta = cw.zcta_2010 AND a.period = '2015-2019'
   GROUP BY cw.zcta_2020
 ),
 
@@ -256,8 +258,12 @@ acs AS (
 measured AS (
   SELECT
     acs.*,
-    coalesce(aian_nh, 0) + coalesce(nhpi_nh, 0) + coalesce(other_race_nh, 0) + coalesce(two_or_more_nh, 0) AS other_or_multiple_nh,
-    round(sqrt(power(coalesce(aian_nh_moe, 0), 2) + power(coalesce(nhpi_nh_moe, 0), 2) + power(coalesce(other_race_nh_moe, 0), 2) + power(coalesce(two_or_more_nh_moe, 0), 2))) AS other_or_multiple_nh_moe
+    coalesce(acs.aian_nh, 0) + coalesce(acs.nhpi_nh, 0) + coalesce(acs.other_race_nh, 0) + coalesce(acs.two_or_more_nh, 0)
+      AS other_or_multiple_nh,
+    round(sqrt(
+      power(coalesce(acs.aian_nh_moe, 0), 2) + power(coalesce(acs.nhpi_nh_moe, 0), 2)
+      + power(coalesce(acs.other_race_nh_moe, 0), 2) + power(coalesce(acs.two_or_more_nh_moe, 0), 2)
+    )) AS other_or_multiple_nh_moe
   FROM acs
 ),
 
@@ -269,7 +275,7 @@ pcts AS (
       WHEN m.poverty_universe > 0 THEN 100.0 * sqrt(
         power(m.below_poverty_moe, 2)
         + CASE WHEN power(m.below_poverty_moe, 2) >= power(m.below_poverty / m.poverty_universe, 2) * power(m.poverty_universe_moe, 2) THEN -1 ELSE 1 END
-          * power(m.below_poverty / m.poverty_universe, 2) * power(m.poverty_universe_moe, 2)
+        * power(m.below_poverty / m.poverty_universe, 2) * power(m.poverty_universe_moe, 2)
       ) / m.poverty_universe
     END AS poverty_p_moe,
     CASE WHEN m.occupied_units > 0 THEN 100.0 * m.owner_occupied_units / m.occupied_units END AS owner_occupied_p,
@@ -277,7 +283,7 @@ pcts AS (
       WHEN m.occupied_units > 0 THEN 100.0 * sqrt(
         power(m.owner_occupied_units_moe, 2)
         + CASE WHEN power(m.owner_occupied_units_moe, 2) >= power(m.owner_occupied_units / m.occupied_units, 2) * power(m.occupied_units_moe, 2) THEN -1 ELSE 1 END
-          * power(m.owner_occupied_units / m.occupied_units, 2) * power(m.occupied_units_moe, 2)
+        * power(m.owner_occupied_units / m.occupied_units, 2) * power(m.occupied_units_moe, 2)
       ) / m.occupied_units
     END AS owner_occupied_p_moe,
     CASE WHEN m.occupied_units > 0 THEN 100.0 * m.renter_occupied_units / m.occupied_units END AS renter_occupied_p,
@@ -285,7 +291,7 @@ pcts AS (
       WHEN m.occupied_units > 0 THEN 100.0 * sqrt(
         power(m.renter_occupied_units_moe, 2)
         + CASE WHEN power(m.renter_occupied_units_moe, 2) >= power(m.renter_occupied_units / m.occupied_units, 2) * power(m.occupied_units_moe, 2) THEN -1 ELSE 1 END
-          * power(m.renter_occupied_units / m.occupied_units, 2) * power(m.occupied_units_moe, 2)
+        * power(m.renter_occupied_units / m.occupied_units, 2) * power(m.occupied_units_moe, 2)
       ) / m.occupied_units
     END AS renter_occupied_p_moe,
     CASE WHEN m.population > 0 THEN 100.0 * m.white_nh / m.population END AS white_nh_p,
@@ -293,7 +299,7 @@ pcts AS (
       WHEN m.population > 0 THEN 100.0 * sqrt(
         power(m.white_nh_moe, 2)
         + CASE WHEN power(m.white_nh_moe, 2) >= power(m.white_nh / m.population, 2) * power(m.population_moe, 2) THEN -1 ELSE 1 END
-          * power(m.white_nh / m.population, 2) * power(m.population_moe, 2)
+        * power(m.white_nh / m.population, 2) * power(m.population_moe, 2)
       ) / m.population
     END AS white_nh_p_moe,
     CASE WHEN m.population > 0 THEN 100.0 * m.black_nh / m.population END AS black_nh_p,
@@ -301,7 +307,7 @@ pcts AS (
       WHEN m.population > 0 THEN 100.0 * sqrt(
         power(m.black_nh_moe, 2)
         + CASE WHEN power(m.black_nh_moe, 2) >= power(m.black_nh / m.population, 2) * power(m.population_moe, 2) THEN -1 ELSE 1 END
-          * power(m.black_nh / m.population, 2) * power(m.population_moe, 2)
+        * power(m.black_nh / m.population, 2) * power(m.population_moe, 2)
       ) / m.population
     END AS black_nh_p_moe,
     CASE WHEN m.population > 0 THEN 100.0 * m.asian_nh / m.population END AS asian_nh_p,
@@ -309,7 +315,7 @@ pcts AS (
       WHEN m.population > 0 THEN 100.0 * sqrt(
         power(m.asian_nh_moe, 2)
         + CASE WHEN power(m.asian_nh_moe, 2) >= power(m.asian_nh / m.population, 2) * power(m.population_moe, 2) THEN -1 ELSE 1 END
-          * power(m.asian_nh / m.population, 2) * power(m.population_moe, 2)
+        * power(m.asian_nh / m.population, 2) * power(m.population_moe, 2)
       ) / m.population
     END AS asian_nh_p_moe,
     CASE WHEN m.population > 0 THEN 100.0 * m.hispanic / m.population END AS hispanic_p,
@@ -317,7 +323,7 @@ pcts AS (
       WHEN m.population > 0 THEN 100.0 * sqrt(
         power(m.hispanic_moe, 2)
         + CASE WHEN power(m.hispanic_moe, 2) >= power(m.hispanic / m.population, 2) * power(m.population_moe, 2) THEN -1 ELSE 1 END
-          * power(m.hispanic / m.population, 2) * power(m.population_moe, 2)
+        * power(m.hispanic / m.population, 2) * power(m.population_moe, 2)
       ) / m.population
     END AS hispanic_p_moe,
     CASE WHEN m.population > 0 THEN 100.0 * m.other_or_multiple_nh / m.population END AS other_or_multiple_nh_p,
@@ -325,7 +331,7 @@ pcts AS (
       WHEN m.population > 0 THEN 100.0 * sqrt(
         power(m.other_or_multiple_nh_moe, 2)
         + CASE WHEN power(m.other_or_multiple_nh_moe, 2) >= power(m.other_or_multiple_nh / m.population, 2) * power(m.population_moe, 2) THEN -1 ELSE 1 END
-          * power(m.other_or_multiple_nh / m.population, 2) * power(m.population_moe, 2)
+        * power(m.other_or_multiple_nh / m.population, 2) * power(m.population_moe, 2)
       ) / m.population
     END AS other_or_multiple_nh_p_moe
   FROM measured AS m
@@ -364,7 +370,7 @@ school_years AS (
     r.other_or_multiple,
     r.known_race
   FROM gold.school_year_profile AS p
-  JOIN silver.zip_zcta AS z ON z.zip = p.zip
+  INNER JOIN silver.zip_zcta AS z ON z.zip = p.zip
   LEFT JOIN gold.school_year_measures AS m ON m.ncessch = p.ncessch AND m.school_year = p.school_year
   LEFT JOIN gold.school_neighborhood_poverty AS n
     ON n.ncessch = p.ncessch AND n.period = CASE WHEN p.school_year <= 2019 THEN '2015-2019' ELSE '2020-2024' END
@@ -407,7 +413,7 @@ schools AS (
     round(100.0 * SUM(y.asian) / SUM(y.known_race), 1) AS students_asian_pct,
     round(100.0 * SUM(y.other_or_multiple) / SUM(y.known_race), 1) AS students_other_or_multiple_pct
   FROM school_years AS y
-  JOIN period_years AS py ON py.period = y.period
+  INNER JOIN period_years AS py ON py.period = y.period
   CROSS JOIN meps_span AS ms
   GROUP BY y.zcta, y.period
 )
@@ -422,7 +428,7 @@ SELECT
   cn.county_name,
   CASE
     WHEN g.population_2020 > 0 THEN coalesce(d.dmv_residents, 0) / g.population_2020 > 0.5
-    ELSE g.county_fips IN (SELECT county_fips FROM gold.dmv_jurisdiction)
+    ELSE g.county_fips IN (SELECT dj.county_fips FROM gold.dmv_jurisdiction AS dj)
   END AS in_dmv_region,
   CASE WHEN g.population_2020 > 0 THEN round(coalesce(d.dmv_residents, 0) / g.population_2020, 4) END AS dmv_resident_share,
   g.population_2020,
@@ -534,8 +540,10 @@ SELECT
   CASE per.period WHEN '2015-2019' THEN w.zhvi_2015_2019 ELSE w.zhvi_2020_2024 END AS zillow_home_value,
   coalesce(CASE per.period WHEN '2015-2019' THEN w.zhvi_2015_2019_months ELSE w.zhvi_2020_2024_months END, 0)
     AS zillow_months,
-  coalesce(CASE per.period WHEN '2015-2019' THEN w.zhvi_2015_2019_status ELSE w.zhvi_2020_2024_status END,
-    'not_covered') AS zillow_status,
+  coalesce(
+    CASE per.period WHEN '2015-2019' THEN w.zhvi_2015_2019_status ELSE w.zhvi_2020_2024_status END,
+    'not_covered'
+  ) AS zillow_status,
   coalesce(s.schools, 0) AS schools,
   coalesce(s.students_per_year, 0) AS students_per_year,
   s.meps_poverty_pct_avg,

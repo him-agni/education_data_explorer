@@ -12,7 +12,9 @@ CREATE OR REPLACE TABLE gold.dmv_jurisdiction
 COMMENT 'The 23 jurisdictions (counties, independent cities and DC) of the DMV region (DC, Maryland, Virginia), one row each, with the school districts that serve each. Fairfax City is served by Fairfax County Public Schools; DC by DC Public Schools and its public charter school districts.'
 AS
 WITH jurisdictions AS (
-  SELECT * FROM VALUES
+  SELECT j.county_fips, j.state_fips, j.leaid
+  FROM (
+    VALUES
     ('11001', 11, NULL),
     ('24003', 24, '2400060'),
     ('24005', 24, '2400120'),
@@ -36,7 +38,7 @@ WITH jurisdictions AS (
     ('51630', 51, '5101510'),
     ('51683', 51, '5102360'),
     ('51685', 51, '5102390')
-    AS j(county_fips, state_fips, leaid)
+  ) AS j (county_fips, state_fips, leaid)
 ),
 
 county_names AS (

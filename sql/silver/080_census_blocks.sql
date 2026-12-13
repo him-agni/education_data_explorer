@@ -546,7 +546,7 @@ top_county AS (
     population,
     SUM(population) OVER (PARTITION BY zcta) AS population_in_study,
     COUNT(*) OVER (PARTITION BY zcta) AS county_count,
-    ROW_NUMBER() OVER (PARTITION BY zcta ORDER BY population DESC, land_area DESC, county_fips) AS rn
+    ROW_NUMBER() OVER (PARTITION BY zcta ORDER BY population DESC, land_area DESC, county_fips ASC) AS rn
   FROM counties
 ),
 
