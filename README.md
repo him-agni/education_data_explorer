@@ -9,7 +9,9 @@ This repo holds a complete data product built on Databricks Free Edition:
 - a small web app with a map
 
 > **"List the high schools in Arlington in 2023-24."** → the four schools, on a map, with the SQL it ran.
+>
 > **"How many students are in Montgomery County?"** → "Montgomery County exists in both Maryland and Virginia. Could you specify which state you mean: Maryland or Virginia?"
+>
 > **"Which DMV neighborhood is the best place to buy a house?"** → It declines: the data describes places but does not rate them.
 
 ![A list of Arlington high schools answered with a map, the table and the SQL](docs/images/demo_map_schools.png)
@@ -23,7 +25,7 @@ pip install -r app/requirements.txt
 DEMO_MODE=1 streamlit run app/app.py      # Windows PowerShell: $env:DEMO_MODE=1; streamlit run app/app.py
 ```
 
-The recorded answers are in `app/demo_answers.json`, each checked against the gold tables before it was saved. Any other question gets a short note, except questions outside the data, which the scope guard answers offline. More screenshots: [a trend with its chart](docs/images/demo_trend_chart.png), [a ranking](docs/images/demo_ranking.png), [a ZIP area on the map](docs/images/demo_map_zip.png), [asking back about Montgomery County](docs/images/demo_clarify.png), [declining an out-of-scope question](docs/images/demo_out_of_scope.png).
+The recorded answers are in `app/demo_answers.json`, each checked against the gold tables before it was saved. Any other question gets a short note, except questions outside the data, which the scope guard answers offline. More screenshots: [the start page](docs/images/demo_home.png), [a trend with its chart](docs/images/demo_trend_chart.png), [a ranking](docs/images/demo_ranking.png), [a ZIP area on the map](docs/images/demo_map_zip.png), [asking back about Montgomery County](docs/images/demo_clarify.png), [declining an out-of-scope question](docs/images/demo_out_of_scope.png).
 
 ## Results
 
