@@ -50,16 +50,17 @@ SELECT
   p.period,
   p.dollar_year,
   latest.annual_average / own.annual_average AS to_2024_dollars
-FROM VALUES ('2015-2019', 2019), ('2020-2024', 2024) AS p (period, dollar_year)
-JOIN silver.cpi_u_rs AS own ON own.year = p.dollar_year
-JOIN silver.cpi_u_rs AS latest ON latest.year = 2024;
+FROM (VALUES ('2015-2019', 2019), ('2020-2024', 2024)) AS p (period, dollar_year)
+INNER JOIN silver.cpi_u_rs AS own ON own.year = p.dollar_year
+INNER JOIN silver.cpi_u_rs AS latest ON latest.year = 2024;
 
 CREATE OR REPLACE VIEW silver.v_acs_zcta_checked AS
 WITH typed AS (
   SELECT
     trim(b.`zip code tabulation area`) AS zcta,
     NULLIF(regexp_extract(b._source_file, 'period=([0-9]{4}-[0-9]{4})/', 1), '') AS period,
-    b.NAME AS name,
+    -- the source column NAME, renamed in lower case
+    b.NAME AS name,  -- noqa: AL09
     try_cast(b.B19013_001E AS DOUBLE) AS median_household_income_e,
     try_cast(b.B19013_001M AS DOUBLE) AS median_household_income_m,
     try_cast(b.B25064_001E AS DOUBLE) AS median_gross_rent_e,
@@ -198,7 +199,7 @@ SELECT
   c._source_file,
   c._ingested_at
 FROM silver.v_acs_zcta_checked AS c
-JOIN silver.v_acs_period AS p ON p.period = c.period
+INNER JOIN silver.v_acs_period AS p ON p.period = c.period
 WHERE c.final_reason IS NULL;
 
 INSERT INTO silver.quarantine
@@ -222,7 +223,8 @@ WITH typed AS (
     concat(trim(b.state), trim(b.county), trim(b.tract)) AS tract_geoid,
     NULLIF(regexp_extract(b._source_file, 'period=([0-9]{4}-[0-9]{4})/', 1), '') AS period,
     try_cast(b.state AS INT) AS state_fips,
-    b.NAME AS name,
+    -- the source column NAME, renamed in lower case
+    b.NAME AS name,  -- noqa: AL09
     try_cast(b.B17001_001E AS DOUBLE) AS poverty_universe_e,
     try_cast(b.B17001_001M AS DOUBLE) AS poverty_universe_m,
     try_cast(b.B17001_002E AS DOUBLE) AS below_poverty_e,

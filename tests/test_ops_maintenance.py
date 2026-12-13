@@ -330,26 +330,63 @@ def test_source_reports_a_new_year_a_revision_and_a_missing_year():
         "2025-26 is new at Urban (1,250,000 students): load it",
         "2024-25 is no longer at Urban",
     ]
-    assert om.source_differences({}, theirs) == ["no years in gold.state_year_enrollment"]
+    assert om.source_differences({}, theirs) == ["no years in silver.enrollment_total"]
 
 
 def test_source_task_runs_on_the_first_or_when_forced():
     def rows(sql):
-        return [["2024", "1257315"]]
+        return [["51", "2024", "1257315"]]
 
-    def urban():
+    def urban(fips):
         return {2024: 1257315}
 
-    not_due = om.run_task("source", None, rows, None, "workspace", "", TODAY, fetch_source=urban)
+    va = (51,)
+    args = (None, rows, None, "workspace", "")
+    not_due = om.run_task("source", *args, TODAY, fetch_source=urban, source_states=va)
     assert not_due[2].startswith("not due")
     first = date(2027, 1, 1)
-    due = om.run_task("source", None, rows, None, "workspace", "", first, fetch_source=urban)
-    assert due == (1, 1, "1 years match Urban, no new year")
-    with pytest.raises(RuntimeError, match="2025-26 is new"):
+    due = om.run_task("source", *args, first, fetch_source=urban, source_states=va)
+    assert due == (1, 1, "1 state-years match Urban (Virginia), no new year")
+    with pytest.raises(RuntimeError, match="Virginia: 2025-26 is new"):
         om.run_task(
             "source", None, rows, None, "workspace", "", TODAY,
-            fetch_source=lambda: {2024: 1257315, 2025: 1},
-            force=True,
+            fetch_source=lambda fips: {2024: 1257315, 2025: 1},
+            force=True, source_states=va,
+        )  # fmt: skip
+
+
+def test_source_compares_each_state_with_urbans_own_reported_totals():
+    """v2 Phase 7: gold holds three states, and DC's total leaves out adult learners (D-041).
+
+    The check reads Urban's own totals kept in silver (reported_total_enrollment), summed per state and year,
+    so a state's rows are never mixed with another's and DC matches Urban exactly.
+    """
+    seen = []
+
+    def rows(sql):
+        seen.append(sql)
+        return [["51", "2024", "1257315"], ["24", "2024", "891525"], ["11", "2024", "94038"]]
+
+    urban = {51: {2024: 1257315}, 24: {2024: 891525}, 11: {2024: 94038}}
+    due = om.run_task("source", None, rows, None, "workspace", "", date(2027, 1, 1), fetch_source=urban.get)
+    assert due == (3, 3, "3 state-years match Urban (District of Columbia, Maryland, Virginia), no new year")
+    assert "silver.enrollment_total" in seen[0] and "reported_total_enrollment" in seen[0]
+    assert "GROUP BY state_fips, year" in seen[0]
+
+    urban[24] = {2024: 891600}
+    revised = "Maryland: 2024-25 revised at Urban: 891,600 students, we have 891,525"
+    with pytest.raises(RuntimeError, match=revised):
+        om.run_task("source", None, rows, None, "workspace", "", TODAY, fetch_source=urban.get, force=True)
+
+
+def test_source_reports_a_state_missing_from_our_tables():
+    def rows(sql):
+        return [["51", "2024", "1257315"]]
+
+    with pytest.raises(RuntimeError, match="Maryland: no years in silver.enrollment_total"):
+        om.run_task(
+            "source", None, rows, None, "workspace", "", TODAY,
+            fetch_source=lambda fips: {2024: 1}, force=True, source_states=(51, 24),
         )  # fmt: skip
 
 

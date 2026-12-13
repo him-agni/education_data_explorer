@@ -57,7 +57,7 @@ def test_demo_page_loads_offline_with_every_recorded_question(demo_app):
 
 def test_a_recorded_question_shows_its_table_and_sql(demo_app):
     demo_app.run()
-    demo_app.button(key="example_0").click().run()  # Virginia Beach, each school year
+    demo_app.button(key="example_0").click().run()  # Howard County, each school year
     assert not demo_app.exception, demo_app.exception
     assert demo_app.dataframe and len(demo_app.dataframe[0].value) == 10
     assert any("SQL" in e.label for e in demo_app.expander)
@@ -73,8 +73,15 @@ def test_unrecorded_and_out_of_scope_questions(demo_app):
 
 
 def test_a_link_can_ask_a_recorded_question(demo_app):
-    demo_app.query_params["q"] = "How many students are in Richmond?"
+    demo_app.query_params["q"] = "How many students are in Montgomery County?"
     demo_app.run()
     assert not demo_app.exception, demo_app.exception
     entry = demo_app.session_state["history"][0]
-    assert entry["kind"] == "clarify" and "Richmond" in entry["text"]
+    assert entry["kind"] == "clarify" and "Maryland" in entry["text"] and "Virginia" in entry["text"]
+
+
+def test_a_recorded_school_list_draws_a_map(demo_app):
+    demo_app.query_params["q"] = "List the high schools in Arlington in 2023-24."
+    demo_app.run()
+    assert not demo_app.exception, demo_app.exception
+    assert demo_app.get("deck_gl_json_chart"), "no map for the recorded school list"

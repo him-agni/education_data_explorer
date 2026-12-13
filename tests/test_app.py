@@ -641,3 +641,31 @@ def test_gold_schema_switches_the_allow_list(monkeypatch):
         monkeypatch.delenv("GOLD_SCHEMA")
         importlib.reload(config)
     assert "workspace.gold.area_profile" in config.ALLOWED_TABLES
+
+
+def test_a_ranking_within_one_year_is_a_bar_chart_not_a_line():
+    """Phase 7 screenshots: a top-five for 2024-25 also returned school_year_label, and the app drew it as a
+    line chart over a single year, with one series per district: an empty chart."""
+    cols = ["district_name", "total_enrollment", "school_year_label"]
+    rows = results.typed_rows(
+        [
+            ["Montgomery", "159181", "2024-25"],
+            ["Prince George's", "132123", "2024-25"],
+            ["Baltimore", "110024", "2024-25"],
+        ]
+    )
+    assert results.choose_chart(cols, rows) == {
+        "type": "bar",
+        "x": "district_name",
+        "y": ["total_enrollment"],
+        "color": None,
+    }
+
+
+def test_coordinates_are_never_the_charted_measure():
+    cols = ["school_name", "total_enrollment", "latitude", "longitude"]
+    rows = results.typed_rows([["A High", "2900", "38.88", "-77.11"], ["B High", "149", "38.86", "-77.08"]])
+    chart = results.choose_chart(cols, rows)
+    assert chart is None or chart["y"] == ["total_enrollment"]
+    only_places = results.typed_rows([["A High", "38.88", "-77.11"], ["B High", "38.86", "-77.08"]])
+    assert results.choose_chart(["school_name", "latitude", "longitude"], only_places) is None

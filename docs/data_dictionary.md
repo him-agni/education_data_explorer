@@ -91,7 +91,29 @@ Notes:
 - Title I is NULL for 2022-2024 because Urban delivers no values.
 - Left out on purpose: test scores, budgets and staffing. No teacher or finance columns are kept.
 
-## Gold tables (built by `sql/gold/*.sql`)
+## Gold tables now (v2, live since 2026-12-13)
+
+The live Genie space "DMV School Explorer" and the app read these 12 tables, plus `dataset_info` for the app's "data as of" line. Virginia, Maryland and DC, school years 2015-16 to 2024-25. Every column is commented in Unity Catalog (`sql/gold/900_comments_and_keys.sql`). The sections below say how each group was built: the v1 section for the enrollment tables (renamed for three states, see "v2: Virginia, Maryland and DC"), "v2 school measures" and "v2 neighborhood layer".
+
+| Table | One row is | Rows |
+|---|---|---|
+| `gold.state_year_enrollment` | a state in a year (DC counts as a state) | 30 |
+| `gold.district_year_enrollment` | a school district in a year (each DC public charter school is its own district) | 2,158 |
+| `gold.school_year_profile` | a school in a year, with its address, coordinates and ZIP code | 38,158 |
+| `gold.district_year_grade` | a district, grade and year | 26,253 |
+| `gold.school_openings_closings` | a school ID | 4,055 |
+| `gold.district_year_demographics` | a district, race group and year | 17,045 |
+| `gold.district_year_grade_demographics` | a district, grade, race group and year | 207,438 |
+| `gold.district_year_measures` | a district in a year: teachers, students per teacher, SAIPE child poverty | 2,158 |
+| `gold.school_year_measures` | a school in a year: MEPS student poverty, reported lunch counts | 38,158 |
+| `gold.dmv_jurisdiction` | one of the 23 counties and cities of the DMV region | 23 |
+| `gold.school_neighborhood_poverty` | a school in a period: poverty of its census tract | 7,830 |
+| `gold.area_profile` | a 2020 ZIP area in a period: ACS income, rent, home value, poverty, residents' race, Zillow, and the schools located there | 2,874 |
+| `gold.dataset_info` | the whole dataset (1 row); not in the Genie space | 1 |
+
+`area_correlations` (166 rows, Phase 4) stays in `v2_gold` only: it backs `docs/findings.md` and is not in the Genie space. The v1 tables are kept unchanged in `v1_gold` for the archived v1 space.
+
+## Gold tables in v1 (Virginia only; kept in `v1_gold`)
 
 Designed around the benchmark questions in `eval/questions.csv`. One grain per table, plain column names, every column commented (see `sql/gold/900_comments_and_keys.sql`), informational primary keys on all seven, foreign keys from the child tables to `division_year_enrollment`. `school_year` is the year the school year begins (2023 = 2023-24); `school_year_label` shows it as text.
 
@@ -121,7 +143,7 @@ Rules built into gold:
 
 ## v2: Virginia, Maryland and DC (built 2026-12-11, D-041)
 
-v2 is built into the `v2_` schemas (`v2_bronze`, `v2_silver`, `v2_gold_next`, `v2_gold`, `v2_ops`; raw files in the volume `v2_bronze.raw`). The live app and Genie space still read the v1 tables described above until the Phase 6 switch-over ([`build_plan_v2.md`](build_plan_v2.md)).
+v2 was built in the `v2_` schemas (`v2_bronze`, `v2_silver`, `v2_gold_next`, `v2_gold`, `v2_ops`; raw files in the volume `v2_bronze.raw`) and moved into the live schemas at the switch-over on 2026-12-13 ([`switchover_v2.md`](switchover_v2.md)). The counts in this section and the two below are from the build; the live tables match them.
 
 **Pull.** 120 files (4 datasets, 3 states, 2015-2024), 2,404,679 rows: Virginia 1,271,837, Maryland 972,727, DC 160,115. The 40 Virginia files are byte-identical to v1's (same SHA-256), so the source has not changed since v1. Bronze 5 of 5, silver 25 of 25 and gold 23 of 23 rules pass.
 

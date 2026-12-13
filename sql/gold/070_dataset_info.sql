@@ -26,9 +26,11 @@ SELECT
   MAX(school_year),
   MAX_BY(school_year_label, school_year),
   DATE '${pulled_on}',
-  'NCES Common Core of Data (CCD), MEPS and SAIPE, via the Urban Institute Education Data Portal (ODC-By 1.0); '
-    'U.S. Census Bureau, ACS 5-year estimates and geography files; '
-    'Home values: Zillow Home Value Index (ZHVI), Zillow Research; '
-    'ZIP-to-ZCTA crosswalk: HRSA GeoCare Navigator (formerly UDS Mapper)',
+  concat(
+    'NCES Common Core of Data (CCD), MEPS and SAIPE, via the Urban Institute Education Data Portal (ODC-By 1.0); ',
+    'U.S. Census Bureau, ACS 5-year estimates and geography files; ',
+    'Home values: Zillow Home Value Index (ZHVI), Zillow Research; ',
+    'ZIP-to-ZCTA crosswalk: HRSA GeoCare Navigator (formerly UDS Mapper)'
+  ),
   current_timestamp()
 FROM gold.state_year_enrollment;

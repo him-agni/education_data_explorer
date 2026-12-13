@@ -68,11 +68,12 @@ rated AS (
       WHEN a.poverty_universe > 0 THEN 100.0 * sqrt(abs(
         power(a.below_poverty_moe, 2)
         - CASE
-            WHEN power(a.below_poverty_moe, 2)
-                 >= power(a.below_poverty / a.poverty_universe, 2) * power(a.poverty_universe_moe, 2)
-              THEN 1
-            ELSE -1
-          END * power(a.below_poverty / a.poverty_universe, 2) * power(a.poverty_universe_moe, 2)
+          WHEN
+            power(a.below_poverty_moe, 2)
+            >= power(a.below_poverty / a.poverty_universe, 2) * power(a.poverty_universe_moe, 2)
+            THEN 1
+          ELSE -1
+        END * power(a.below_poverty / a.poverty_universe, 2) * power(a.poverty_universe_moe, 2)
       )) / a.poverty_universe
     END AS pct_moe
   FROM periods AS p

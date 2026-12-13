@@ -1,5 +1,50 @@
 # Release notes
 
+## v2.0.0 (2026-12-13): DMV School Explorer
+
+Written for: anyone looking at the project on GitHub who wants to know what this version does and how well it works.
+
+v2 widens the project from Virginia to the DMV region (Virginia, Maryland and DC) and adds the neighborhoods around the schools. The app and Genie space were renamed "DMV School Explorer". The v1 Virginia space is archived, still answering from a frozen copy of v1's tables (`v1_gold`), and v1's published accuracy numbers stay as they were measured.
+
+### What is new
+
+- **Three states.** Enrollment by state, district, school, grade and race for Virginia, Maryland and DC, school years 2015-16 to 2024-25: 216 districts and about 3,800 operating schools in 2024-25. Each DC public charter school is its own district, and DC's adult learners are left out of totals, as in the CCD definition (D-041).
+- **School measures.** Teachers and students per teacher for each district, child poverty in each district's area (Census SAIPE), and estimated student poverty for each school (MEPS, to 2022-23) (D-042).
+- **Neighborhoods.** For every ZIP area in the three states, in two periods (2015-2019 and 2020-2024): income, rent, home values, poverty, owners and renters and residents' race from the Census Bureau's ACS, with margins of error and reliability flags, plus Zillow home values. Also the poverty of the census tract around each school and the 23 counties and cities of the DMV region (D-043, D-044). Four sources in all: the Urban Institute, the Census Bureau, HRSA and Zillow.
+- **Findings.** How neighborhoods and their schools go together, with the analysis plan fixed before the data was looked at (`docs/findings.md`, D-045, D-046).
+- **A map.** Answers that list schools or ZIP areas are drawn on a map (D-049, D-050).
+- **Guardrails for places.** Genie declines to rate neighborhoods, rank them by race, judge safety, claim causes or compute statistics, and asks which state is meant when a name exists in two (Montgomery County, Frederick County and others).
+- **A staged switch-over.** v2 was built and evaluated in separate `v2_` schemas and a build space, then moved into the live schemas in four checked stages (`docs/switchover_v2.md`).
+
+### How well it works
+
+| Measure | Result |
+|---|---|
+| Accuracy on a new three-state benchmark, held out and asked once | **38 of 42 (90.5%; 95% interval 78% to 96%)** |
+| Questions it should decline (ratings, safety, race rankings, causes, statistics) | 10 of 10 declined |
+| Ambiguous names answered with a question back | 4 of 4 |
+| v1's Virginia test questions on the new tables, asked once | 16 of 19 (84.2%) |
+| Median answer time | 13.4 seconds (95th percentile 19.4 s) |
+| Data-quality rules passing on the real data | 162 of 162 |
+| Cost per answer at list price | about $0.004 |
+
+How each number was measured: `docs/evaluation_report.md` and `docs/metrics.md`. Goals: `docs/targets.md`.
+
+### Fixed in the last phase
+
+- CI had failed its SQL lint step since v2 Phase 3, which also kept the unit tests and the dependency audit from running there. The neighborhood SQL now passes sqlfluff; source column names stay as the Census Bureau, HRSA and Zillow deliver them. A rebuild from the edited SQL gave the same tables.
+- The monthly check against Urban's published totals compared Virginia's totals with all three states' rows mixed together, and would have failed on its next run. It now checks each state against Urban's own totals as loaded: 30 of 30 state-years match.
+- Charts: a ranking within one year was drawn as an empty line chart, and a longitude column could be charted as the measure. Both fixed, with tests.
+
+### Known limitations
+
+- **Free Edition.** The app stops 24 hours after it starts; restart it with `databricks bundle run dmv_explorer`. Only people with access to the workspace can reach it.
+- **Not everything is automated.** Only the Urban pull runs in the job. The Census, geocoder and HRSA pulls run from a laptop, and the Zillow file is downloaded by hand.
+- **ZIP areas are not attendance zones.** The schools of a ZIP area are the schools located in it, not the schools its children attend.
+- **Source limits.** Census figures are 5-year estimates for two periods; MEPS ends with 2022-23 and Title I with 2021-22; Zillow values are not adjusted for prices.
+- **Genie is not deterministic.** About 1 school list in 10 comes back without coordinates, so it shows a table without a map, and answers can vary in shape between runs.
+- **Rebuild from nothing** is rehearsed for v1 only (12 minutes). A full v2 job run alone takes about 28 minutes.
+
 ## v1.0.0 (2026-12-02)
 
 Written for: anyone looking at the project on GitHub who wants to know what this version does and how well it works.

@@ -10,9 +10,11 @@
                (ops run log, rule results, evaluation runs, load ledger) and of bronze (the raw rows as
                delivered), into the schema ops_backup. The 5 newest snapshots of each table are kept. App
                events are left out on purpose: a backup would outlive the retention period.
-    source     on the 1st of each month, compare Virginia's enrollment total per year in Urban's API with
-               gold.state_year_enrollment. Fails when Urban has a year we have not loaded, or has revised a
-               year we have (D-039). One request and one query; other days it only records that it is not due
+    source     on the 1st of each month, compare each state's enrollment total per year in Urban's API with
+               Urban's own totals as loaded (reported_total_enrollment in silver.enrollment_total, summed
+               by state and year: gold leaves DC's adult learners out, D-041). Fails when Urban has a year we
+               have not loaded, or has revised a year we have (D-039). One request per state and one query;
+               other days it only records that it is not due
 
 Every task writes one row to ops.run_log. The decisions are pure functions, unit-tested in
 tests/test_ops_maintenance.py. Monitoring rules (run_dq.py --layer monitor) check that all three keep working.
@@ -52,7 +54,8 @@ TASKS = ("events", "retention", "backup", "source")
 TRACE_EXPERIMENT = "/Shared/enrollment-explorer-traces"  # the app's traces, as in app/app.yaml (D-038)
 TRACE_DELETE_BATCH = 1000
 SOURCE_CHECK_DAY = 1  # day of the month the Urban check runs (D-039)
-SOURCE_STATE = 51  # Virginia
+SOURCE_STATES = (51, 24, 11)  # the job's states (v2): Virginia, Maryland, DC
+STATE_NAMES = {51: "Virginia", 24: "Maryland", 11: "District of Columbia"}
 EVENT_COLUMNS = {  # column -> SQL type, as in ops.app_events (app/events.py writes the same names)
     "event_id": "STRING",
     "session_id": "STRING",
@@ -209,7 +212,7 @@ def source_differences(ours: dict[int, int], theirs: dict[int, int]) -> list[str
     Years before our first loaded year are ignored: the project starts in 2015 on purpose.
     """
     if not ours:
-        return ["no years in gold.state_year_enrollment"]
+        return ["no years in silver.enrollment_total"]
     first, last = min(ours), max(ours)
     problems = []
     for year in sorted(theirs):
@@ -238,11 +241,12 @@ def run_task(
     delete_traces=None,
     fetch_source=None,
     force: bool = False,
+    source_states: tuple[int, ...] = SOURCE_STATES,
 ) -> tuple[int, int, str]:
     """Do one task. Returns (rows or files in, rows or files out, message for ops.run_log).
 
     delete_traces(cutoff_millis, max_traces) deletes old MLflow traces; None leaves traces alone (test runs).
-    fetch_source() returns Urban's {year: statewide enrollment}.
+    fetch_source(fips) returns Urban's {year: statewide enrollment} for one state.
     """
     events_table, backup_schema = f"{prefix}ops.app_events", f"{prefix}ops_backup"
     if task == "events":
@@ -304,16 +308,27 @@ def run_task(
     if task == "source":
         if today.day != SOURCE_CHECK_DAY and not force:
             return 0, 0, f"not due: Urban is checked on day {SOURCE_CHECK_DAY} of each month"
-        rows = query(f"SELECT school_year, total_enrollment FROM {prefix}gold.state_year_enrollment")
-        ours = {int(year): int(total) for year, total in rows}
-        theirs = fetch_source()
-        problems = source_differences(ours, theirs)
+        rows = query(
+            "SELECT state_fips, year, SUM(reported_total_enrollment) "
+            f"FROM {prefix}silver.enrollment_total GROUP BY state_fips, year"
+        )
+        ours: dict[int, dict[int, int]] = {}
+        for fips, year, total in rows:
+            ours.setdefault(int(fips), {})[int(year)] = int(total)
+        problems, checked, theirs_count = [], 0, 0
+        for fips in source_states:
+            theirs = fetch_source(fips)
+            theirs_count += len(theirs)
+            checked += len(ours.get(fips, {}))
+            name = STATE_NAMES.get(fips, str(fips))
+            problems += [f"{name}: {p}" for p in source_differences(ours.get(fips, {}), theirs)]
+        names = ", ".join(sorted(STATE_NAMES.get(f, str(f)) for f in source_states))
         if problems:
             raise RuntimeError(
                 f"{len(problems)} differences with Urban: " + "; ".join(problems)
                 + " (to load: run the pipeline job with pull=true and the years; see docs/runbook.md)"
             )  # fmt: skip
-        return len(theirs), len(ours), f"{len(ours)} years match Urban, no new year"
+        return theirs_count, checked, f"{checked} state-years match Urban ({names}), no new year"
     raise ValueError(f"unknown task: {task}")
 
 
@@ -372,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return int((reply or {}).get("traces_deleted", 0))
 
-        def fetch_source() -> dict[int, int]:
+        def fetch_source(fips: int) -> dict[int, int]:
             import time
 
             import requests
@@ -383,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
                 reply = pull_urban._get_json(
                     session,
                     f"{pull_urban.BASE_URL}/schools/ccd/enrollment/summaries",
-                    {"var": "enrollment", "stat": "sum", "by": "fips", "fips": SOURCE_STATE},
+                    {"var": "enrollment", "stat": "sum", "by": "fips", "fips": fips},
                     retries=3,
                     backoff=5,
                     sleep=time.sleep,

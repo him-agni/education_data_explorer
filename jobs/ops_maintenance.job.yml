@@ -8,7 +8,7 @@
 #   monitor       data-quality rules about the running system (failed answers, withheld answers, rate limits,
 #                 retention, backup age, pipeline health); runs even when an earlier task failed
 #   check_grants  the app's grants match sql/governance/grants.sql exactly
-#   source        on the 1st of each month: Urban's Virginia totals per year match gold, and no new year is out
+#   source        on the 1st of each month: Urban's totals per state and year (VA, MD, DC) match what was loaded, and no new year is out
 #                 (D-039). Other days it only records that it is not due
 # Any failed task sends the failure email. Runs as the pipeline service principal, like the pipeline.
 

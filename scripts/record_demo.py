@@ -20,17 +20,15 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "app"))
 sys.path.insert(0, str(REPO / "scripts"))
 
-QUESTIONS = [
-    "How many students did Virginia Beach have in each school year?",
-    "Show pre-kindergarten enrollment by year for Arlington County.",
-    "What share of Prince William County students were Hispanic in each school year?",
-    "Which schools in Henrico County opened after 2018?",
-    "What percentage of Fairfax County elementary students were Asian in 2024-25?",
-    "Which five school divisions gained the most students from 2015-16 to 2024-25?",
-    # Not "How did statewide kindergarten enrollment change from 2015-16 to 2024-25?": Genie reversed that
-    # trend in 2 of 4 tries (MIN/MAX as start and end, batch C). The fresh benchmark measures that pattern.
-    "Show statewide kindergarten enrollment for each school year.",
-    "How many students are in Richmond?",
+QUESTIONS = [  # v2 (Phase 7): one per feature of the DMV School Explorer; each answer checked against gold
+    "How many students did Howard County Public Schools in Maryland have in each school year?",  # trend
+    "Which five Maryland school districts had the most students in 2024-25?",  # ranking
+    "List the high schools in Arlington in 2023-24.",  # schools on the map
+    "What was the median household income in ZIP code 20814 in each period?",  # a ZIP area, two periods
+    "What was the poverty rate in the neighborhood around Annandale High School?",  # tract poverty
+    "How many public charter schools operated in DC in each school year?",  # DC
+    "Which DMV neighborhood is the best place to buy a house?",  # declined: the data does not rate places
+    "How many students are in Montgomery County?",  # asked back: Maryland or Virginia
 ]
 OUT = REPO / "app" / "demo_answers.json"
 MAX_ROWS = 200

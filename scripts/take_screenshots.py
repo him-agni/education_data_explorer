@@ -19,23 +19,16 @@ OUT = REPO / "docs" / "images"
 SQL_SHOWN = "SQL that Genie ran"
 SHOTS = [  # (file, question through ?q= or typed (starts with >), text that shows the page is ready)
     ("demo_home.png", None, "Try one of these"),
-    ("demo_trend_chart.png", "How many students did Virginia Beach have in each school year?", SQL_SHOWN),
     (
-        "demo_elementary.png",
-        "What percentage of Fairfax County elementary students were Asian in 2024-25?",
+        "demo_trend_chart.png",
+        "How many students did Howard County Public Schools in Maryland have in each school year?",
         SQL_SHOWN,
     ),
-    (
-        "demo_ranking.png",
-        "Which five school divisions gained the most students from 2015-16 to 2024-25?",
-        SQL_SHOWN,
-    ),
-    ("demo_clarify.png", "How many students are in Richmond?", "Richmond County"),
-    (
-        "demo_out_of_scope.png",
-        ">What is the average class size in Virginia high schools?",
-        "does not include",
-    ),
+    ("demo_ranking.png", "Which five Maryland school districts had the most students in 2024-25?", SQL_SHOWN),
+    ("demo_map_schools.png", "List the high schools in Arlington in 2023-24.", SQL_SHOWN),
+    ("demo_map_zip.png", "What was the median household income in ZIP code 20814 in each period?", SQL_SHOWN),
+    ("demo_clarify.png", "How many students are in Montgomery County?", "exists in both"),
+    ("demo_out_of_scope.png", ">What is the safest ZIP code in the DMV?", "does not include"),
 ]
 LAST_BLOCK = (
     "() => Math.max(...[...document.querySelectorAll('[data-testid=\"stMainBlockContainer\"] > div')]"
@@ -48,12 +41,21 @@ def settle(page, expect: str | None = None) -> None:
     page.wait_for_selector('[data-testid="stApp"]', timeout=30_000)
     if expect:
         page.get_by_text(expect, exact=False).first.wait_for(timeout=30_000)
-    page.wait_for_function(
+    idle = (
         "() => ![...document.querySelectorAll('button, [data-testid=\"stStatusWidget\"]')]"
-        ".some(e => e.innerText.trim() === 'Stop')",
-        timeout=30_000,
+        ".some(e => e.innerText.trim() === 'Stop')"
+        " && !document.querySelector('[data-testid=\"stSkeleton\"]')"
     )
+    # Streamlit shows its running marker only after a short delay, so one idle check can pass too early:
+    # wait until the page is idle, with no element still loading, twice in a row 1.5 s apart (Phase 7).
+    for _ in range(20):
+        page.wait_for_function(idle, timeout=30_000)
+        page.wait_for_timeout(1500)
+        if page.evaluate(idle):
+            break
     page.wait_for_timeout(3000)  # charts draw after the script finishes
+    if page.query_selector('[data-testid="stDeckGlJsonChart"]'):
+        page.wait_for_timeout(5000)  # map tiles load from the tile server after the map draws
 
 
 def main(argv: list[str] | None = None) -> int:
