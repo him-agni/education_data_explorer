@@ -2,6 +2,36 @@
 
 Every number planned for the README or a resume goes here with how it was measured. Nothing here is a claim until its "How measured" column is filled in.
 
+## v2: the DMV School Explorer (measured 2026-12-11 to 2026-12-13)
+
+The sections after this one are v1 (Virginia only), kept as measured then. Accuracy numbers for v1 belong to the archived v1 space.
+
+| Metric | Value | How measured |
+|---|---|---|
+| Coverage | Virginia, Maryland and DC; school years 2015-16 to 2024-25; neighborhoods in two periods (2015-2019 and 2020-2024) | `gold.dataset_info`, `gold.area_profile` |
+| Raw data | 234 files from 4 sources (Urban Institute, Census Bureau, HRSA, Zillow), 4,086,872 rows | load ledger, `ops.run_log` rows in for the silver step |
+| Students, 2024-25 | DC 93,638; Maryland 891,525; Virginia 1,257,315 | `gold.state_year_enrollment` |
+| School districts, 2024-25 | DC 61 (DC Public Schools, and each public charter school as its own district); Maryland 24; Virginia 131 | `gold.district_year_enrollment` |
+| Operating schools, 2024-25 | DC 245; Maryland 1,408; Virginia 2,126 | `gold.school_year_profile`, status Open, New or Reopened |
+| ZIP areas | 1,437 in the three states, 446 of them in the DMV region (23 counties and cities) | `gold.area_profile`, one period |
+| Tables | bronze 19, silver 57, gold 13 (12 in the Genie space, plus `dataset_info`) | `information_schema.tables` |
+| Data-quality rules | 162 (bronze 20, silver 95, gold 47), all passing | `ops.dq_results`, job run 728338114896562 |
+| Full pipeline run, no pull | about 28 minutes: bronze 11.4, silver 2.6, gold 4.2, publish 4.7 | same job run |
+| Maryland against MSDE's September 30 counts | within 28 students (0.003%) in every year | data dictionary, "Outside check: Maryland and DC" |
+| DC against OSSE and the Charter Board | DC Public Schools 2024-25: 6 students fewer than OSSE's preliminary count; charter schools about 0.7% lower than the Charter Board's counts (adult learners left out of both) | same |
+| SQL lint fix (Phase 7) changes no data | 36 of 37 silver tables and all 13 gold tables identical (row counts and row hashes); the 3 quarantined rows are the same HRSA rows, differing only in the schema name in their source path | rebuild of silver and gold in the `v2_` schemas from the edited SQL, then `scripts/compare_tables.py --right-prefix v2_` |
+| **Held-out three-state test, asked once** | **38 of 42 (90.5%; 95% interval 78% to 96%)**; 17 of 21 groups | run eval-20261212T215735Z, [`evaluation_report.md`](evaluation_report.md) |
+| Virginia test (v1 questions on the v2 tables, asked once) | 16 of 19 (84.2%; 62% to 94%) | run eval-20261212T220812Z |
+| Declines and questions back, test | 10 of 10 declined; 4 of 4 ambiguous names asked back | same as the three-state test |
+| Three-state dev, live space after the switch-over | 54 of 54 | run eval-20261213T045450Z |
+| Answer time | median 13.4 s, 95th percentile 19.4 s, slowest 32.7 s | 929 answers in the v2 runs, `latency_seconds` |
+| Cost per answer at list price | $0.0043 | `scripts/cost_report.py`, 101 answers on 2026-12-13 |
+| Map placement | 9 of 10 live school lists came with coordinate columns; 0 of 10 replies wrote coordinates in the text | live probe after D-050 |
+| Demo answers checked against gold | 8 recorded answers; every number matched gold | `scripts/record_demo.py`, 2026-12-13 |
+| App grants against `grants.sql` | 0 missing, 0 extra, on 148 objects | `scripts/check_grants.py`, smoke test after the switch-over |
+| Live headless app tests | 8 of 8 | `tests/integration/test_app_live.py` |
+| Ratings | 14 thumbs-up, 0 thumbs-down (31 days to 2026-12-13) | `scripts/feedback_review.py` |
+
 ## Raw layer (Phases 1 and 4, measured 2026-11-25)
 
 | Metric | Value | How measured |
