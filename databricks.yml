@@ -2,7 +2,7 @@
 #   databricks bundle validate        check the configuration
 #   databricks bundle deploy          upload scripts, SQL and codebook; create or update the job
 #   databricks bundle run education_pipeline
-#   databricks bundle run explorer            deploy the app code and start the app
+#   databricks bundle run dmv_explorer        deploy the app code and start the app
 #   databricks bundle run ops_maintenance     daily housekeeping and monitoring (also runs on its schedule)
 # The failure-alert address is a variable with no default, kept out of git. Set it once per machine in
 # .databricks/bundle/dev/variable-overrides.json (gitignored): {"alert_email": "you@example.com"}
