@@ -586,3 +586,8 @@ Himani's choices (2026-12-12): a new app `dmv-school-explorer` (the old one dele
 - **Credits:** the footer and `gold.dataset_info.source` credit Urban (CCD, MEPS, SAIPE), the Census Bureau (with its API notice), Zillow and HRSA.
 - **`GOLD_SCHEMA`** (gold or v2_gold only) sets the schema the app's allow-list and data line use, so the new app can be tested on the v2 build space before the switch-over. Found by the live test: a variable name reused by the rate-limit step dropped the picked scope from answers; fixed.
 - **Switch-over** written as a staged runbook with checks and rollbacks: `docs/switchover_v2.md`. Not run yet.
+
+## D-050: Location columns for the map (2026-12-13)
+- **Problem:** the app draws a map only from location columns (`latitude`/`longitude`, or a ZIP code). Genie listed schools without them, so a list of schools got no map (Himani's browser check, switch-over stage 3).
+- **Decision:** the ZIP 20852 example now selects `latitude, longitude`, and a short "Places on the map" instruction asks for them on every school list (and `zcta` on ZIP-area lists), keeping the columns the question asks for. The instruction alone did nothing; the example did the work. A live headless test now checks that a school list carries coordinates and gets a map.
+- **Checked:** all four v2 dev sets on the build space hold their floors (54, 29, 9, 13; `docs/eval/changelog.md`), then deployed to the live space.

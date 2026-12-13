@@ -77,6 +77,20 @@ def test_a_zip_answer_gets_a_map(app):
     assert "center of their ZIP area" in all_text(app)
 
 
+def test_a_school_list_gets_a_map(app):
+    # Himani's browser check, 2026-12-13: Genie listed the schools without their coordinates, so no map.
+    # The ZIP 20852 example and the "Places on the map" instruction now ask for latitude and longitude.
+    question = (
+        "Which public schools had an address in ZIP code 20852 in 2023-24, "
+        "and how many students did each have?"
+    )
+    app.chat_input[0].set_value(question).run()
+    assert not app.exception, app.exception
+    entry = app.session_state["history"][-1]
+    assert {"latitude", "longitude"} <= set(entry["columns"]), entry["columns"]
+    assert app.get("deck_gl_json_chart"), "no map for a list of schools"
+
+
 def test_the_picked_scope_reaches_genie(app):
     app.radio(key="scope").set_value("Maryland").run()
     app.chat_input[0].set_value("How many students were enrolled in public schools in 2023-24?").run()

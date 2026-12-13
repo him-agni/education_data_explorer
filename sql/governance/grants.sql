@@ -4,10 +4,10 @@
 -- app can also read the files waiting there: at most about two days of redacted events, as the daily job loads
 -- and removes them. It has no access to ops.app_events itself. No bronze, no silver, no other ops objects, no DDL.
 -- The Genie space ("Can run") and the SQL warehouse ("Can use") are granted as app resources in
--- resources/explorer.app.yml, not here.
+-- resources/dmv_explorer.app.yml, not here.
 -- Run: python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<application id>
 -- Find the ID: databricks apps get <app name> (field service_principal_client_id).
--- Verify afterwards: python scripts/check_grants.py --app enrollment-explorer (fails on any missing or extra grant on the objects it inspects).
+-- Verify afterwards: python scripts/check_grants.py --app dmv-school-explorer (fails on any missing or extra grant on the objects it inspects).
 -- Run it as the owner of the objects (or someone with MANAGE): since D-032 that is the pipeline service principal
 -- or a workspace admin.
 

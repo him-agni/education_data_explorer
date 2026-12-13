@@ -250,3 +250,14 @@ The test split showed two misses with no dev question behind them: Virginia char
 **Title I:** counts for 2023-24, 2024-25 and 2024 now decline (4 of 4 runs each). The ranking "Which Virginia divisions had the most Title I schools in 2022-23?" (q411) still runs the 2021-22 ranking in every run. Listing the case under "Questions to decline" did not change that, and in the same run Virginia's q019 (Title I by locale, no year) counted all years up to 2021-22 instead of 2021-22 alone (it passed in the three runs before and the one after), so that change was reverted. q411 is a known miss.
 
 Floors: `charter_title_dev` in `eval/baseline.json`, floor 12 of 14, with the eight charter questions as must-pass.
+
+## v2: location columns for the map (D-050, 2026-12-13)
+
+Himani's browser check of the new app (switch-over stage 3) found no map under "Which public schools had an address in ZIP code 20852 in 2023-24, and how many students did each have?". The answer listed the six schools without their coordinates, so the app had nothing to draw. The question is one of the space's examples, and Genie copied its SQL. A new instruction alone ("Places on the map") changed nothing in three tries; adding `latitude, longitude` to that example's SQL made Genie add them to all four school-list questions tried, including three the example does not match.
+
+| Space | Run | Three-state dev (54) | Virginia dev (32) | Change dev (12) | Charter and Title I (14) |
+|---|---|---|---|---|---|
+| Live space, before the change | eval-20261213T045450Z | 54 | | | |
+| **Build space, instruction + example** | …051631Z, …052915Z, …053740Z, …054059Z | **54** | **29** | **9** | **13** |
+
+Every set holds its floor. Virginia dev missed q006, q009 and q011, as in both earlier v2 runs; the change set missed q204 and q211 (each missed once before) and q209 (statewide kindergarten change: every year listed instead of one row), none of them a school list; charter and Title I missed q411, the known miss. Then deployed to the live space; the live headless tests, with a new one for a school list, pass 8 of 8.

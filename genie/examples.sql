@@ -153,7 +153,7 @@ WHERE j.state_name = 'Maryland' AND e.school_year = 2021
 ORDER BY j.jurisdiction_name;
 
 -- question: Which public schools had an address in ZIP code 20852 in 2023-24, and how many students did each have?
-SELECT school_name, district_name, school_level, total_enrollment
+SELECT school_name, district_name, school_level, total_enrollment, latitude, longitude
 FROM gold.school_year_profile
 WHERE zip = '20852' AND school_year = 2023 AND school_status IN ('Open', 'New', 'Reopened')
 ORDER BY school_name;

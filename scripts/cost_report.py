@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     days = max(1, min(args.days, 90))
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()
     warehouse = run_sql.find_warehouse(client)
-    space = genie_space.find_space(client, "Virginia School Enrollment Explorer")
+    space = genie_space.find_space(client, "DMV School Explorer")  # the live space (v1 archived, D-049)
 
     def q(sql: str) -> list[list]:
         return run_sql.query_rows(client, warehouse, args.catalog, sql)

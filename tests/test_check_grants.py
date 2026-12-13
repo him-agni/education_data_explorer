@@ -110,3 +110,13 @@ def test_heartbeat_flags_late_and_missing_daily_tasks():
     assert smoke_test.heartbeat_problems(fresh) == ""
     assert smoke_test.heartbeat_problems({**fresh, "ops_backup": 30.0}) == "ops_backup 30 h ago"
     assert smoke_test.heartbeat_problems({**fresh, "monitor": None}) == "monitor never"
+
+
+def test_smoke_counts_rules_with_the_jobs_own_defaults():
+    import smoke_test
+
+    job = smoke_test.job_defaults(smoke_test.JOB_FILE.read_text(encoding="utf-8"), "workspace")
+    assert job["states"] == "51,24,11"
+    assert job["sources"] == "urban,census,hrsa,zillow"
+    assert job["years"] == "2015-2024"
+    assert job["raw_root"] == "/Volumes/workspace/bronze/raw/urban"

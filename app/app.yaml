@@ -1,5 +1,5 @@
 # Databricks Apps runtime settings. Resources (Genie space, SQL warehouse) are attached in
-# resources/explorer.app.yml; their keys must match the valueFrom names below.
+# resources/dmv_explorer.app.yml; their keys must match the valueFrom names below.
 command: ["streamlit", "run", "app.py"]
 env:
   - name: GENIE_SPACE_ID
