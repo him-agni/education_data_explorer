@@ -105,9 +105,10 @@ def normalize_question(question: str) -> str:
     return " ".join((question or "").lower().split()).rstrip(" ?.!")
 
 
-def cache_key(question: str, data_version: str) -> str:
-    """Key for a first question. The data version (gold's build time) makes a rebuild start a fresh cache."""
-    return f"{data_version}|{normalize_question(question)}"
+def cache_key(question: str, data_version: str, scope: str = "") -> str:
+    """Key for a first question. The data version (gold's build time) makes a rebuild start a fresh cache;
+    the picked scope (v2 Phase 6) keeps "Maryland" and "Virginia" answers to the same words apart."""
+    return f"{data_version}|{scope}|{normalize_question(question)}"
 
 
 class AnswerCache:

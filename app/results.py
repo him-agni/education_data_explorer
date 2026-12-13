@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 
 NUMBER = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
@@ -116,3 +117,83 @@ def friendly_column(name: str) -> str:
     """school_year_label -> School year label (for table headers)."""
     text = name.replace("_", " ").strip()
     return text[:1].upper() + text[1:]
+
+
+# Map view (v2 Phase 6): answers with school coordinates, or with ZIP codes placed at their ZIP area's center
+# (app/zip_points.json, from the Census Gazetteer). Points outside this box are bad coordinates, not schools.
+LATITUDE_COLUMNS = ("latitude", "lat")
+LONGITUDE_COLUMNS = ("longitude", "lon", "lng", "long")
+ZIP_COLUMNS = ("zcta", "zip", "zip_code", "zipcode", "zcta5")
+DMV_BOX = {"lat": (36.0, 40.5), "lon": (-84.0, -74.5)}  # Virginia, Maryland and DC with room to spare
+MAX_MAP_POINTS = 2000
+
+
+def _find(columns: list[str], names: tuple[str, ...]) -> int | None:
+    lowered = [c.lower() for c in columns]
+    return next((lowered.index(n) for n in names if n in lowered), None)
+
+
+def _in_box(lat, lon) -> bool:
+    return (
+        isinstance(lat, (int, float))
+        and isinstance(lon, (int, float))
+        and DMV_BOX["lat"][0] <= lat <= DMV_BOX["lat"][1]
+        and DMV_BOX["lon"][0] <= lon <= DMV_BOX["lon"][1]
+    )
+
+
+def _zip_text(value) -> str:
+    text = str(value).strip()
+    if text.endswith(".0"):  # a ZIP code typed as a number
+        text = text[:-2]
+    return text.zfill(5) if text.isdigit() and len(text) <= 5 else ""
+
+
+def map_points(columns: list[str], rows: list[list], zip_points: dict) -> tuple[list[dict], int]:
+    """(points, rows that could not be placed) for a map, or ([], 0) when the answer has no place column.
+
+    Each point is {"lat", "lon", "label"}. Coordinates come first; without them, a ZIP code column is placed
+    at its ZIP area's center. The label is the first other text column (a school or county name), else the
+    ZIP code.
+    """
+    rows = typed_rows(rows)
+    lat_i, lon_i = _find(columns, LATITUDE_COLUMNS), _find(columns, LONGITUDE_COLUMNS)
+    zip_i = None if lat_i is not None and lon_i is not None else _find(columns, ZIP_COLUMNS)
+    if zip_i is None and (lat_i is None or lon_i is None):
+        return [], 0
+    used = {lat_i, lon_i, zip_i}
+    label_i = next(
+        (
+            i
+            for i in range(len(columns))
+            if i not in used and any(isinstance(row[i], str) and row[i].strip() for row in rows)
+        ),
+        None,
+    )
+    points, missing = [], 0
+    for row in rows[:MAX_MAP_POINTS]:
+        if zip_i is None:
+            lat, lon = row[lat_i], row[lon_i]
+            fallback = ""
+        else:
+            code = _zip_text(row[zip_i])
+            lat, lon = zip_points.get(code, (None, None))
+            fallback = code
+        if not _in_box(lat, lon):
+            missing += 1
+            continue
+        label = row[label_i] if label_i is not None and row[label_i] not in (None, "") else fallback
+        points.append({"lat": float(lat), "lon": float(lon), "label": str(label)})
+    return points, missing + max(0, len(rows) - MAX_MAP_POINTS)
+
+
+def map_view(points: list[dict]) -> dict:
+    """Center and zoom that fit the points: zoom 11 for one place, down to 6 for all three states."""
+    lats, lons = [p["lat"] for p in points], [p["lon"] for p in points]
+    span = max(max(lats) - min(lats), max(lons) - min(lons), 0.02)
+    zoom = max(5.5, min(11.0, round(math.log2(360 / span) - 1.5, 1)))
+    return {"latitude": (min(lats) + max(lats)) / 2, "longitude": (min(lons) + max(lons)) / 2, "zoom": zoom}
+
+
+def has_coordinates(columns: list[str]) -> bool:
+    return _find(columns, LATITUDE_COLUMNS) is not None and _find(columns, LONGITUDE_COLUMNS) is not None

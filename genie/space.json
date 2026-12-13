@@ -1,5 +1,5 @@
 {
-  "title": "Virginia School Enrollment Explorer",
+  "title": "DMV School Explorer",
   "description": "Ask plain-English questions about public schools in Virginia, Maryland and DC, 2015-16 to 2024-25: statewide and district enrollment, grades, race and ethnicity, school openings and closings, teachers and students per teacher, and poverty estimates (MEPS for schools, Census SAIPE for districts); and about neighborhoods in two periods (2015-2019 and 2020-2024): income, rent, home values, poverty and residents by ZIP area, the poverty around each school, and the DMV region. Sources: NCES Common Core of Data, MEPS and SAIPE via the Urban Institute Education Data Portal; U.S. Census Bureau ACS 5-year estimates; Zillow Research; HRSA ZIP code crosswalk. It describes places but does not rate them.",
   "tables": [
     "gold.state_year_enrollment",
@@ -16,9 +16,10 @@
     "gold.area_profile"
   ],
   "sample_questions": [
-    "Show pre-kindergarten enrollment by year for Arlington County.",
+    "How many students did Howard County Public Schools in Maryland have in each school year?",
     "What share of Prince William County students were Hispanic in each school year?",
-    "Which schools in Henrico County opened after 2018?",
-    "How many students did Virginia Beach have in each school year?"
+    "How many public charter schools operated in DC in each school year?",
+    "What was the median household income in ZIP code 20814 in each period?",
+    "What was the poverty rate in the neighborhood around Annandale High School?"
   ]
 }

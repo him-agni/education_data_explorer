@@ -4,7 +4,8 @@ Genie space and warehouse, then check that the event files reached the volume op
 Needs a workspace, so it is skipped unless RUN_APP_TESTS=1. Run:
     RUN_APP_TESTS=1 DATABRICKS_CONFIG_PROFILE=<profile> GENIE_SPACE_ID=<id> DATABRICKS_WAREHOUSE_ID=<id> \
         python -m pytest tests/integration/test_app_live.py -q
-It asks Genie one question (about 15 s) and writes a few event files to ops.app_event_files.
+Before the v2 switch-over, test the new app on the v2 build space: GOLD_SCHEMA=v2_gold and that space's ID.
+It asks Genie three questions (about 15 s each) and writes a few event files to ops.app_event_files.
 """
 
 import os
@@ -39,8 +40,9 @@ def all_text(at) -> str:
 
 
 def test_page_loads_with_examples_and_data_as_of(app):
-    assert app.title[0].value == "Virginia School Enrollment Explorer"
-    assert len([b for b in app.button if b.key and b.key.startswith("example_")]) == 4
+    assert app.title[0].value == "DMV School Explorer"
+    assert len([b for b in app.button if b.key and b.key.startswith("example_")]) == 5
+    assert app.radio(key="scope").value == "All three states"
     assert "data as of" in all_text(app), "gold.dataset_info line missing"
 
 
@@ -63,6 +65,26 @@ def test_feedback_is_recorded_once(app):
 def test_out_of_scope_is_answered_at_once(app):
     app.chat_input[0].set_value("Which divisions have the best SOL test scores?").run()
     assert "does not include test scores" in all_text(app)
+    app.chat_input[0].set_value("What is the safest ZIP code in the DMV?").run()
+    assert "does not include crime or safety" in all_text(app)
+
+
+def test_a_zip_answer_gets_a_map(app):
+    question = "What was the median household income in ZIP code 20814 in each period?"
+    app.chat_input[0].set_value(question).run()
+    assert not app.exception, app.exception
+    assert app.get("deck_gl_json_chart"), "no map for a ZIP answer"
+    assert "center of their ZIP area" in all_text(app)
+
+
+def test_the_picked_scope_reaches_genie(app):
+    app.radio(key="scope").set_value("Maryland").run()
+    app.chat_input[0].set_value("How many students were enrolled in public schools in 2023-24?").run()
+    assert not app.exception, app.exception
+    entry = app.session_state["history"][-1]
+    assert entry["scope"] == "Maryland" and "Scope: Maryland" in all_text(app)
+    values = app.dataframe[-1].value.astype(str).to_numpy().ravel().tolist()
+    assert "890122" in values, values
 
 
 def test_events_were_recorded(app):
