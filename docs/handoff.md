@@ -42,7 +42,7 @@ v1 (Virginia) is finished and tagged `v1.0.0`; everything below this section des
 - **Census key: done (2026-12-11).** Stored as the Databricks secret `education-data-explorer/census-api-key` (the `education-pipeline` principal already has READ on the scope). Tested from the laptop: ACS 5-year 2015-2019 and 2020-2024 both answer for DC. Not saved on the laptop; read it from the secret. No secrets page exists in the Databricks UI; add or rotate secrets with `databricks secrets put-secret` (on PowerShell, `Read-Host -AsSecureString` keeps the key off screen).
 - **Zillow: approved 2026-12-11** (D-040). Downloaded by hand in a browser, never by script; Claude asks for the file in Phase 3.
 - **Open for Phase 3:** how to convert 2010 ZIP areas to 2020 ones (population weights), and 2020 population for the "most residents" rule. Options in `feasibility_v2.md`.
-- **Working style for v2:** one branch per phase, merged after Himani's review.
+- **Working style for v2:** one branch per phase, merged after Himani's review, then deleted on GitHub and locally (the merged phase 0-6 branches were deleted 2026-12-13). The 10 Dependabot pull requests are handled as one batch after `v2.0.0`.
 
 ## Where v1 ended (2026-12-02; v1 only, the live system is v2, above)
 
