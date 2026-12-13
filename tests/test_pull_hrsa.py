@@ -61,3 +61,9 @@ def test_missing_cells_are_none_and_empty_rows_are_skipped():
 def test_a_value_outside_the_header_is_refused():
     with pytest.raises(PullError, match="outside"):
         ph.sheet_rows(workbook(HEADER + '<row r="2"><c r="E2"><v>1</v></c></row>'))
+
+
+def test_in_the_job_hrsa_files_go_beside_the_urban_folder():
+    args = ph.build_parser().parse_args(["--raw-root", "/Volumes/workspace/bronze/raw/urban"])
+    assert str(ph.output_folder(args)).replace("\\", "/") == "/Volumes/workspace/bronze/raw/hrsa"
+    assert str(ph.output_folder(ph.build_parser().parse_args([]))).replace("\\", "/") == "raw/v2/hrsa"

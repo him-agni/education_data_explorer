@@ -81,3 +81,11 @@ def test_main_geocodes_only_schools_with_coordinates_and_records_the_file(urban,
     assert "NAME" not in rows[0]
     entry = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["files"][pg.DATASET]
     assert entry["rows"] == 2 and entry["file"] == pg.FILE and len(entry["requests"]) == 1
+
+
+def test_in_the_job_the_geocoder_reads_urban_and_writes_beside_it():
+    args = pg.build_parser().parse_args(["--raw-root", "/Volumes/workspace/bronze/raw/urban"])
+    urban, out = (str(p).replace("\\", "/") for p in pg.folders(args))
+    assert (urban, out) == ("/Volumes/workspace/bronze/raw/urban", "/Volumes/workspace/bronze/raw/census")
+    urban, out = (str(p).replace("\\", "/") for p in pg.folders(pg.build_parser().parse_args([])))
+    assert (urban, out) == ("raw/v2/urban", "raw/v2/census")

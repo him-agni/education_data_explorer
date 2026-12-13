@@ -125,14 +125,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--urban", default="raw/v2/urban", help="Urban raw folder (default raw/v2/urban)")
     parser.add_argument("--out", default="raw/v2/census", help="census raw folder (default raw/v2/census)")
     parser.add_argument("--pause", type=float, default=0.2, help="seconds between requests (default 0.2)")
+    parser.add_argument(
+        "--raw-root", default=None, help="Urban's raw folder: read it, write census beside it (the job)"
+    )
     return parser
+
+
+def folders(args) -> tuple[pathlib.Path, pathlib.Path]:
+    """(Urban's raw folder, the census folder): --urban and --out, or in the job both from --raw-root."""
+    if not args.raw_root:
+        return pathlib.Path(args.urban), pathlib.Path(args.out)
+    from check_bronze import source_root
+
+    return pathlib.Path(args.raw_root), pathlib.Path(source_root(args.raw_root, "census"))
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    out_dir = pathlib.Path(args.out)
+    urban_dir, out_dir = folders(args)
     try:
-        schools = schools_without_tract(pathlib.Path(args.urban))
+        schools = schools_without_tract(urban_dir)
         if not schools:
             raise PullError(f"every {YEAR} school already has a tract: nothing to geocode")
         rows, requests_made = geocode(requests.Session(), schools, args.pause)

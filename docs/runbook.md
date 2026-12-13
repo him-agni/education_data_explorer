@@ -93,7 +93,7 @@ Once on, in the workspace: **Experiments**, `/Shared/enrollment-explorer-traces`
 | Goal | Command |
 |---|---|
 | Rebuild everything from the raw files already in the Volume (about 28 minutes) | `databricks bundle run education_pipeline` |
-| Pull from the Urban Institute again, then rebuild | `databricks bundle run education_pipeline --params pull=true` |
+| Pull every source again (Urban, Census, geocoder, HRSA; about 57 minutes, then the rebuild), then rebuild | `databricks bundle run education_pipeline --params pull=true` |
 | Add a new school year once Urban publishes it, for example 2025 | `databricks bundle run education_pipeline --params pull=true,years=2015-2025` |
 | Rehearse the whole pipeline in scratch schemas, without touching the real tables | create the schemas `test_bronze`, `test_silver`, `test_gold` and `test_ops`, then `databricks bundle run education_pipeline --params schema_prefix=test_` |
 
@@ -104,7 +104,7 @@ After a new year is added, check three more things, because they assume 2015-202
 
 Then redeploy the space on the build schemas first (`--schema-prefix v2_`), rerun the dev sets, then deploy the live space (see "Deploying changes").
 
-**Neighborhood sources** are pulled from the laptop, not by the job (the job's pull task fetches Urban only):
+**Neighborhood sources** are pulled by the job with `pull=true` since v2 Phase 8 (D-052): after Urban, the tasks `pull_census` (the key comes from the secret `education-data-explorer/census-api-key`, which the pipeline principal can read), `pull_geocode` and `pull_hrsa` write into the `census` and `hrsa` folders beside `bronze.raw/urban`. Measured in the cloud on 2026-12-13: Urban 50.6 minutes, Census 5.7, geocoder 0.4, HRSA 0.3, and all 233 files byte-identical to the laptop pulls. The Zillow file is still downloaded by hand (below). The same scripts run from the laptop:
 ```bash
 python scripts/pull_census.py --out raw/v2/census          # ACS and geography; reads the Census key from the secret education-data-explorer/census-api-key
 python scripts/pull_geocode.py --urban raw/v2/urban --out raw/v2/census   # tracts for schools Urban has not geocoded yet
@@ -195,7 +195,7 @@ Rehearsed for v1 on 2026-12-02 (D-028): the job, Genie space, app, and silver an
    - `python scripts/run_sql.py sql/governance/pipeline_grants.sql --set pipeline_sp=<application id> --set maintainer=<your user name>`: it creates `ops_backup` and the event volume, keeps your full rights, and makes the principal the owner of the schemas and volumes.
 2. **Local settings:** create `.databricks/bundle/dev/variable-overrides.json` with `{"alert_email": "<address>"}`. Step 5 adds `genie_space_id` to the same file.
 3. **Job:** `databricks bundle deploy`. On a first deploy this creates the job, then stops at the app with "no value for genie_space_id". That is expected: the Genie space does not exist yet.
-4. **Data:** first the neighborhood raw files from the laptop ("Neighborhood sources" above: Census, geocoder, HRSA, and the Zillow file by hand), copied into `bronze.raw`. Then `databricks bundle run education_pipeline --params pull=true` (about 28 minutes, plus the pull). It pulls from the Urban Institute, then builds and checks every layer. Leave out `pull=true` if the Urban raw files are still in the Volume.
+4. **Data:** first the Zillow file, downloaded by hand and registered ("Neighborhood sources" above), copied into `bronze.raw/zillow`. Then `databricks bundle run education_pipeline --params pull=true` (about 57 minutes of pulls, then about 28 of building). It pulls Urban, Census, geocoder and HRSA, then builds and checks every layer. Leave out `pull=true` if the raw files are still in the Volume.
 5. **Genie space:** `python scripts/genie_space.py deploy`. It needs the gold tables from step 4. It creates the space and records its ID for the bundle.
 6. **App:** `databricks bundle deploy` (now creates the app), then `databricks bundle run dmv_explorer`. The app keeps the same URL, but gets a **new identity**.
 7. **Grants:** `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<new application id>` (from `databricks apps get dmv-school-explorer`). Until this step, `check_grants.py` reports all 18 grants missing, which is a useful check that it detects drift.
