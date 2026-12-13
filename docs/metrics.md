@@ -28,6 +28,7 @@ The sections after this one are v1 (Virginia only), kept as measured then. Accur
 | Cost per answer at list price | $0.0043 | `scripts/cost_report.py`, 101 answers on 2026-12-13 |
 | Map placement | 9 of 10 live school lists came with coordinate columns; 0 of 10 replies wrote coordinates in the text | live probe after D-050 |
 | Demo answers checked against gold | 24 recorded answers (8 in Phase 7, 16 in Phase 8); every table matched independent SQL on gold; 2 replies with wrong wording were retaken or reworded | `scripts/record_demo.py`, 2026-12-13 |
+| Reply numbers the table does not back (D-052) | 4 of 749 stored evaluation replies flagged, all 4 real text errors on answers whose tables were right; 0 of 24 demo answers | `app/claims.py` over the v2 evaluation artifacts, 2026-12-13 |
 | App grants against `grants.sql` | 0 missing, 0 extra, on 148 objects | `scripts/check_grants.py`, smoke test after the switch-over |
 | Live headless app tests | 8 of 8 | `tests/integration/test_app_live.py` |
 | Ratings | 14 thumbs-up, 0 thumbs-down (31 days to 2026-12-13) | `scripts/feedback_review.py` |
