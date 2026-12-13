@@ -111,12 +111,12 @@ def write_event(client, volume: str, event: dict, public_key_pem: bytes) -> str:
         return f"event not recorded: {type(exc).__name__}: {exc}"
 
 
-def read_dataset_info(client, warehouse_id: str, catalog: str) -> dict:
-    """The one row of gold.dataset_info as a dict, or {} if it cannot be read."""
+def read_dataset_info(client, warehouse_id: str, catalog: str, schema: str = "gold") -> dict:
+    """The one row of <schema>.dataset_info as a dict, or {} if it cannot be read."""
     try:
         response = client.statement_execution.execute_statement(
             warehouse_id=warehouse_id,
-            statement=f"SELECT * FROM {catalog}.gold.dataset_info LIMIT 1",
+            statement=f"SELECT * FROM {catalog}.{schema}.dataset_info LIMIT 1",
             wait_timeout="30s",
         )
         columns = [c.name for c in response.manifest.schema.columns]

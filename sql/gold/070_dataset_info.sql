@@ -3,7 +3,8 @@
 -- ${pulled_on} is the date the raw files were fetched from the Urban Institute (latest fetch in the manifest),
 -- filled in by scripts/run_step.py. _built_at is when this gold build ran; the leading underscore marks it as
 -- a load-time column, so scripts/compare_tables.py leaves it out when proving two builds identical.
--- Not part of the Genie space: it describes the data, it is not data to ask about.
+-- Not part of the Genie space: it describes the data, it is not data to ask about. source credits every source
+-- in gold (v2 Phase 6): the same credits as the app's footer.
 
 CREATE OR REPLACE TABLE gold.dataset_info (
   states STRING COMMENT 'States the data covers, comma-separated, for example District of Columbia, Maryland, Virginia',
@@ -25,6 +26,9 @@ SELECT
   MAX(school_year),
   MAX_BY(school_year_label, school_year),
   DATE '${pulled_on}',
-  'NCES Common Core of Data (CCD), via the Urban Institute Education Data Portal (ODC-By 1.0)',
+  'NCES Common Core of Data (CCD), MEPS and SAIPE, via the Urban Institute Education Data Portal (ODC-By 1.0); '
+    'U.S. Census Bureau, ACS 5-year estimates and geography files; '
+    'Home values: Zillow Home Value Index (ZHVI), Zillow Research; '
+    'ZIP-to-ZCTA crosswalk: HRSA GeoCare Navigator (formerly UDS Mapper)',
   current_timestamp()
 FROM gold.state_year_enrollment;

@@ -16,7 +16,7 @@ resources:
   jobs:
     education_pipeline:
       name: education-pipeline
-      description: Urban Institute CCD data to bronze, silver and gold, with data-quality gates.
+      description: Virginia, Maryland and DC schools (Urban Institute) and neighborhoods (Census, HRSA, Zillow) to bronze, silver and gold, with data-quality gates.
       max_concurrent_runs: 1
       timeout_seconds: 7200
       run_as:  # a service principal with rights on the project's schemas only, not the owner's account (D-032)
@@ -27,8 +27,8 @@ resources:
       parameters:
         - name: pull
           default: "false"
-        - name: states
-          default: "51"
+        - name: states  # Virginia, Maryland, DC (v2, D-049)
+          default: "51,24,11"
         - name: years
           default: "2015-2024"
         - name: datasets
@@ -37,10 +37,10 @@ resources:
           default: ${var.catalog}
         - name: raw_root
           default: /Volumes/${var.catalog}/bronze/raw/urban
-        # raw sources loaded into bronze (D-043): the others sit beside raw_root. v2 (Phase 6) sets
-        # urban,census,hrsa,zillow; their pulls are run from the laptop until then.
+        # raw sources loaded into bronze (D-043): the others sit beside raw_root. The pull task fetches Urban
+        # only; the Census, geocoder and HRSA pulls run from the laptop and Zillow is downloaded by hand.
         - name: sources
-          default: urban
+          default: urban,census,hrsa,zillow
         - name: schema_prefix
           default: ""
 

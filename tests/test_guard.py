@@ -280,3 +280,9 @@ def test_escaped_labels_contain_no_live_markdown(label):
 
 def test_ordinary_questions_survive_escaping_readably():
     assert guard.escape_markdown("How many students in Fairfax?") == "How many students in Fairfax?"
+
+
+def test_cache_key_keeps_scopes_apart():
+    question = "How many students were enrolled in 2023-24?"
+    assert guard.cache_key(question, "v1", "Maryland") != guard.cache_key(question, "v1", "Virginia")
+    assert guard.cache_key(question, "v1") == guard.cache_key(question, "v1", "")

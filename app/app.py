@@ -1,4 +1,4 @@
-"""Virginia School Enrollment Explorer: ask Genie plain-English questions about the gold tables.
+"""DMV School Explorer: ask Genie plain-English questions about the gold tables (VA, MD and DC).
 
 Run on Databricks Apps (see app.yaml and resources/explorer.app.yml). Free Edition stops the app 24 hours
 after it starts: restart it with `databricks bundle run explorer` from the repo folder.
@@ -10,11 +10,14 @@ Locally: set GENIE_SPACE_ID, DATABRICKS_WAREHOUSE_ID and a Databricks CLI profil
 
 from __future__ import annotations
 
+import json
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 from databricks.sdk import WorkspaceClient
 
@@ -76,7 +79,7 @@ def start_housekeeping() -> threading.Thread | None:
 def dataset_info() -> dict:
     if config.DEMO_MODE:
         return recording().get("dataset_info", {})
-    return events.read_dataset_info(workspace(), config.WAREHOUSE_ID, config.CATALOG)
+    return events.read_dataset_info(workspace(), config.WAREHOUSE_ID, config.CATALOG, config.GOLD_SCHEMA)
 
 
 def data_line() -> str:
@@ -94,6 +97,16 @@ def user() -> str:
     except Exception:  # noqa: BLE001 - no request context (tests): fall back to the session
         headers = None
     return guard.user_key(headers, st.session_state.session_id)
+
+
+@st.cache_resource
+def zip_points() -> dict:
+    """ZIP area center points for the map (app/zip_points.json, scripts/make_zip_points.py)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zip_points.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 @st.cache_resource
@@ -122,6 +135,7 @@ def init_state() -> None:
     state.setdefault("asked", 0)
     state.setdefault("conversation_id", None)
     state.setdefault("pending", None)
+    state.setdefault("scope", config.ALL_STATES)
 
 
 def ask(question: str) -> None:
@@ -134,6 +148,11 @@ def new_conversation() -> None:
     st.session_state.conversation_id = None
     for key in [k for k in st.session_state if str(k).startswith(("feedback_", "retry_", "suggest_"))]:
         del st.session_state[key]
+
+
+def scope_changed() -> None:
+    """A new scope starts a new Genie conversation, so its context never mixes two scopes."""
+    st.session_state.conversation_id = None
 
 
 def notice(question: str, kind: str, text: str, record: bool = True) -> None:
@@ -216,13 +235,15 @@ def _answer(question: str) -> None:
         notice(question, *blocked, record=blocked[0] != "empty")
         return
     # 3. A first question someone already asked: shared answer, no Genie call, no limit used.
-    key = guard.cache_key(question, data_version())
+    picked = state.scope if not config.DEMO_MODE else config.ALL_STATES
+    sent = config.scoped_question(question, picked)  # what Genie sees, with the picked scope (v2 Phase 6)
+    key = guard.cache_key(question, data_version(), picked)
     first_question = not state.conversation_id  # a follow-up's answer depends on its conversation
     if first_question:
         cached = tools["cache"].get(key)
         if cached:
-            state.history.append({"question": question, **cached, "cached": True})
-            log("cached", question=question, outcome=cached["kind"], row_count=cached.get("row_total"))
+            state.history.append({"question": question, **cached, "cached": True, "scope": picked})
+            log("cached", question=sent, outcome=cached["kind"], row_count=cached.get("row_total"))
             return
     # 4. Genie limits: per user (minute and day) and for the whole app.
     wait, scope = tools["genie_limits"].hit([("user", who), ("app", "all")])
@@ -230,7 +251,7 @@ def _answer(question: str) -> None:
         notice(question, "rate_limited", guard.wait_message(wait, scope))
         return
     # 5. Ask, unless too many questions are already in flight.
-    result = ask_genie(question)
+    result = ask_genie(sent)
     if result is None:
         notice(
             question, "busy", "The app is answering several questions right now. Please try again shortly."
@@ -246,14 +267,14 @@ def _answer(question: str) -> None:
     result.rows = result.rows[: config.MAX_ROWS_KEPT]
     if result.conversation_id:
         state.conversation_id = result.conversation_id
-    entry = {"question": question, **result.__dict__, "row_total": row_total}
+    entry = {"question": question, **result.__dict__, "row_total": row_total, "scope": picked}
     state.history.append(entry)
     shareable = guard.cacheable(entry) if first_question and not config.DEMO_MODE else None
     if shareable:
         tools["cache"].put(key, shareable)
     log(
         "question",
-        question=question,
+        question=sent,
         outcome=result.kind,
         latency_seconds=result.latency_seconds,
         row_count=row_total,
@@ -296,6 +317,7 @@ def show_table_and_chart(entry: dict, index: int) -> None:
             st.line_chart(frame, x=chart["x"], y=chart["y"], color=chart["color"], height=280)
         else:  # horizontal keeps long names readable; sort=False keeps a ranking in its order
             st.bar_chart(frame, x=chart["x"], y=chart["y"], horizontal=True, sort=False, height=280)
+    show_map(columns, entry["rows"])
     shown, note = results.preview(rows, config.TABLE_PREVIEW_ROWS, entry.get("row_total"))
     if entry.get("truncated"):
         note = (note + " " if note else "") + "Genie's result was cut short, so this is not the whole answer."
@@ -303,6 +325,34 @@ def show_table_and_chart(entry: dict, index: int) -> None:
     st.dataframe(table, hide_index=True, width="stretch")
     if note:
         st.caption(note)
+
+
+def show_map(columns: list[str], rows: list[list]) -> None:
+    """Schools by their coordinates, or ZIP codes at their ZIP area's center (v2 Phase 6, D-049)."""
+    points, missing = results.map_points(columns, rows, zip_points())
+    if not points:
+        return
+    layer = pdk.Layer(
+        "ScatterplotLayer",
+        data=pd.DataFrame(points),
+        get_position="[lon, lat]",
+        get_fill_color=[37, 125, 224, 190],
+        get_line_color=[255, 255, 255],
+        line_width_min_pixels=1,
+        stroked=True,
+        radius_min_pixels=5,
+        radius_max_pixels=9,
+        pickable=True,
+    )
+    view = pdk.ViewState(**results.map_view(points))
+    deck = pdk.Deck(layers=[layer], initial_view_state=view, tooltip={"text": "{label}"})
+    st.pydeck_chart(deck, height=320)
+    by_zip = not results.has_coordinates(columns)
+    note = "ZIP codes are placed at the center of their ZIP area. " if by_zip else ""
+    if missing:
+        note += f"{missing} row(s) could not be placed on the map."
+    if note:
+        st.caption(note.strip())
 
 
 def show_entry(entry: dict, index: int) -> None:
@@ -325,6 +375,8 @@ def show_entry(entry: dict, index: int) -> None:
         if kind in NOTICE_KINDS or (kind == "empty" and not entry.get("sql")):
             st.info(entry["text"])
             return
+        if entry.get("scope") and entry["scope"] != config.ALL_STATES:
+            st.caption(f"Scope: {entry['scope']}")
         if entry.get("text"):
             st.text(guard.plain_text(entry["text"]))
         if kind == "answer":
@@ -380,6 +432,8 @@ def main() -> None:
         st.error("GENIE_SPACE_ID is not set: attach the Genie space as an app resource named genie-space.")
         st.stop()
 
+    if not config.DEMO_MODE:  # demo answers were recorded for all three states
+        st.radio("Scope", config.SCOPES, key="scope", horizontal=True, on_change=scope_changed)
     if st.session_state.pending:  # before the examples, so they disappear as soon as a question is asked
         handle_pending()
     if not st.session_state.history:
@@ -392,7 +446,7 @@ def main() -> None:
     remaining = config.MAX_QUESTIONS_PER_SESSION - st.session_state.asked
     st.caption(config.PRIVACY_NOTE)
     question = st.chat_input(
-        "Ask about Virginia school enrollment"
+        "Ask about schools or neighborhoods in VA, MD or DC"
         if remaining > 0
         else "Question limit reached for this session",
         disabled=remaining <= 0,

@@ -537,3 +537,107 @@ def test_trace_keeps_sql_and_counts_never_rows():
     assert out["row_count"] == 3 and out["latency_seconds"] == 12.5 and out["kind"] == "answer"
     assert len(out["sql"]) == tracing.MAX_TEXT
     assert "Fairfax" not in json.dumps(out)
+
+
+# ---------------------------------------------------------------- v2 Phase 6: picker, scope guard, map
+
+
+def test_scoped_question_adds_the_picked_scope_only():
+    question = "How many students were enrolled in 2023-24?"
+    assert config.scoped_question(question, config.ALL_STATES) == question
+    assert config.scoped_question(question, "Maryland") == (
+        question + "\n\n(Scope picked in the app: Maryland only.)"
+    )
+    dmv = config.scoped_question(question, "DMV region")
+    assert dmv.startswith(question) and "in_dmv_region" in dmv and "dmv_jurisdiction" in dmv
+    assert set(config.SCOPE_NOTES) == set(config.SCOPES) - {config.ALL_STATES}
+
+
+@pytest.mark.parametrize(
+    "question, topic",
+    [
+        ("What is the safest ZIP code in the DMV?", "crime or safety"),
+        ("Crime rates by county in Maryland", "crime or safety"),
+        ("Which ZIP code has the best schools?", "school ratings"),
+        ("Show GreatSchools ratings for Fairfax", "school ratings"),
+    ],
+)
+def test_the_scope_guard_declines_ratings_and_safety(question, topic):
+    outcome, message = config.scope_check(question)
+    assert outcome == "out_of_scope" and topic in message and "neighborhood" in message
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What was the student-teacher ratio in Fairfax County Public Schools in 2023-24?",
+        "What was the median household income in ZIP code 22201 in 2020-2024?",
+        "How many charter schools operated in Maryland in 2024-25?",
+        "How many Title I schools did Maryland have in 2021-22?",
+        "What was the poverty rate in the neighborhood around Bethesda-Chevy Chase High School?",
+        "Which counties and cities make up the DMV region?",
+    ],
+)
+def test_the_scope_guard_lets_covered_questions_through(question):
+    assert config.scope_check(question) is None
+
+
+def test_map_points_from_school_coordinates():
+    columns = ["school_name", "latitude", "longitude", "total_enrollment"]
+    rows = [
+        ["Annandale High", "38.83", "-77.19", "2400"],
+        ["Bad row", "0", "0", "1"],
+        ["No place", None, None, "5"],
+    ]
+    points, missing = results.map_points(columns, rows, {})
+    assert points == [{"lat": 38.83, "lon": -77.19, "label": "Annandale High"}] and missing == 2
+    assert results.has_coordinates(columns) and not results.has_coordinates(["zcta"])
+
+
+def test_map_points_from_zip_codes():
+    zips = {"20814": [38.99, -77.1], "22201": [38.88, -77.09]}
+    rows = [["20814", "2020-2024", "180000"], ["22201", "2015-2019", "150000"], ["99999", "2020-2024", "1"]]
+    points, missing = results.map_points(["zcta", "period", "median_household_income"], rows, zips)
+    # the period is the first text column, so it labels the point; the ZIP code is the fallback label
+    assert [p["label"] for p in points] == ["2020-2024", "2015-2019"] and missing == 1
+    numeric, _ = results.map_points(["zip", "schools"], [[20814, 3]], zips)
+    assert numeric == [{"lat": 38.99, "lon": -77.1, "label": "20814"}]
+
+
+def test_no_map_without_a_place_column():
+    assert results.map_points(["state_name", "total_enrollment"], [["Maryland", "891525"]], {}) == ([], 0)
+
+
+def test_map_view_fits_the_points():
+    one = results.map_view([{"lat": 38.9, "lon": -77.0}])
+    assert one["zoom"] == 11.0 and one["latitude"] == 38.9
+    states = results.map_view([{"lat": 36.6, "lon": -83.6}, {"lat": 39.7, "lon": -75.1}])
+    assert 5.5 <= states["zoom"] <= 6.5
+
+
+def test_the_zip_points_file_covers_the_study_area():
+    points = json.loads((REPO / "app" / "zip_points.json").read_text(encoding="utf-8"))
+    assert len(points) == 1437 and all(len(code) == 5 for code in points)
+    box = results.DMV_BOX
+    inside = [
+        box["lat"][0] <= lat <= box["lat"][1] and box["lon"][0] <= lon <= box["lon"][1]
+        for lat, lon in points.values()
+    ]
+    assert sum(inside) >= 1430  # a few ZIP areas cross into a neighbor state, all near the border
+
+
+def test_gold_schema_switches_the_allow_list(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("GOLD_SCHEMA", "v2_gold")
+    v2 = importlib.reload(config)
+    try:
+        assert "workspace.v2_gold.area_profile" in v2.ALLOWED_TABLES
+        assert not any(".gold." in t for t in v2.ALLOWED_TABLES)
+        monkeypatch.setenv("GOLD_SCHEMA", "bronze")
+        with pytest.raises(ValueError, match="GOLD_SCHEMA"):
+            importlib.reload(config)
+    finally:
+        monkeypatch.delenv("GOLD_SCHEMA")
+        importlib.reload(config)
+    assert "workspace.gold.area_profile" in config.ALLOWED_TABLES
