@@ -47,15 +47,19 @@ Rollback: copy the `v1_gold` tables back over `gold` (DEEP CLONE) and the v1 raw
    - `python scripts/smoke_test.py --app dmv-school-explorer`: **PASS** (app, Genie, pipeline 20/95/47 rules, grants). It first failed on the pipeline check, which still counted v1's Urban-only bronze rules; it now builds the full counts from the job's own defaults and the volume manifests.
    - The live headless tests against the new space (default `GOLD_SCHEMA=gold`): **7 of 7.**
    - The regression check on a dev run of the new space: `python eval/run_eval.py --questions eval/questions_dmv.csv --split dev ...`, then `python eval/check_regression.py --set dmv_dev --run <that run>` (`--run` skips the set's `v2_` prefix match). Run `eval-20261213T045450Z`: **54 of 54**, holds the baseline (floor 50). A first attempt stopped on a DNS failure reaching the workspace and saved nothing.
-   - **Himani opens the app in a browser** and confirms the map tiles load (if they do not, the fallback of D-040: points over state and county outlines, no tiles).
+   - **Himani opens the app in a browser** and confirms the map tiles load (if they do not, the fallback of D-040: points over state and county outlines, no tiles). 2026-12-13: the first try showed no map at all, because Genie listed schools without coordinates (fixed, D-050). After the fix, "List the high schools in Arlington in 2023-24" drew the four schools on the street tiles (OpenStreetMap, CARTO). **Passed.** The same morning Databricks stopped the app ("due to workspace or account status") and dropped its deployment; `databricks bundle run dmv_explorer` from main restored it.
 
 Rollback: users stay on the old app (`databricks apps start enrollment-explorer`); delete the new app and space.
 
-### 4. Retire the old app
-1. Delete `enrollment-explorer` (`databricks apps delete enrollment-explorer`: it is no longer a bundle resource); revoke its identity's grants. Drop the v1-only `division_*` tables from `gold` and `gold_next` (archived in `v1_gold`). Point the v1 space at `v1_gold` and retitle it "(v1, archived)". Rename the remaining defaults (`smoke_test.py`, `check_grants.py`, `setup_tracing.py`, `cost_report.py`, the `ops_maintenance` job's `--app`).
-2. Check: the next scheduled job and `ops-maintenance` runs succeed; the smoke test passes.
+### 4. Retire the old app — run 2026-12-13
+1. Revoke the old app identity's grants: the 22 it held (catalog, `gold` and `ops` schemas, 17 tables, the events volume), read with `check_grants.collect_grants` and revoked one by one; none left. None on `v1_gold`.
+2. `databricks apps delete enrollment-explorer` (no longer a bundle resource). Only `dmv-school-explorer` remains.
+3. `python scripts/run_sql.py sql/switchover/040_drop_v1_division_tables.sql`: the four `division_*` tables dropped from `gold` and `gold_next`, after their row counts were checked equal in `gold`, `gold_next` and `v1_gold`.
+4. The v1 space: every `workspace.gold.` in its definition (22, tables and example SQL) replaced with `workspace.v1_gold.`, titled "Virginia School Enrollment Explorer (v1, archived)", description notes the archive. Its definition before the change was saved outside git. Check: it answers "How many students did Fairfax County have in the 2019-20 school year?" with 188,887 from `v1_gold.division_year_enrollment`. **Passed.**
+5. Defaults renamed to `dmv-school-explorer`: `smoke_test.py`, `check_grants.py`, `setup_tracing.py`, the `ops_maintenance` job's `--app`, `grants.sql` comments; `cost_report.py` reads the "DMV School Explorer" space. The trace experiment keeps its name, `/Shared/enrollment-explorer-traces` (tracing is off on Free Edition, D-038).
+6. Check: the `ops-maintenance` job (its grant check now on the new app), the smoke test, and the next scheduled `education-pipeline` run.
 
-Rollback: none needed for users (the new app is live); the archived v1 space remains in `v1_gold` for the v1 numbers.
+Rollback: none needed for users (the new app is live); the archived v1 space reads `v1_gold` for the v1 numbers. The v1 app itself can only come back by redeploying the `v1.0.0` tag as a new app.
 
 ## After it
 - Docs: README (DMV list, sources and credits, known limits), runbook, data dictionary, the handoff's v1 sections (7 gold tables), evaluation report v2. That is Phase 7.

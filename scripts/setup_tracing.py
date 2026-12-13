@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     from databricks.sdk.service.ml import ExperimentAccessControlRequest, ExperimentPermissionLevel
 
     parser = argparse.ArgumentParser(description="Create the trace experiment and grant access.")
-    parser.add_argument("--app", default="enrollment-explorer")
+    parser.add_argument("--app", default="dmv-school-explorer")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)
     client = WorkspaceClient(profile=args.profile) if args.profile else WorkspaceClient()

@@ -107,7 +107,7 @@ resources:
           spark_python_task:
             python_file: ../scripts/check_grants.py
             parameters:
-              - "--app=enrollment-explorer"
+              - "--app=dmv-school-explorer"
               - "--catalog={{job.parameters.catalog}}"
               - "--skip-catalog"  # SHOW GRANTS on the catalog needs MANAGE on it; the smoke test checks that level
 

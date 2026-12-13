@@ -6,7 +6,7 @@ table in them and every volume in bronze and ops, and compares what SHOW GRANTS 
 identity with EXPECTED below (keep the two files in step).
 
 Usage:
-    python scripts/check_grants.py --app enrollment-explorer
+    python scripts/check_grants.py --app dmv-school-explorer
 Exit code 0 when the grants on the inspected objects match exactly, 1 otherwise. Inspected: the catalog, the
 six project schemas, every table in them, and the volumes in bronze and ops. Not inspected: other catalogs,
 functions, workspace permissions and group membership.
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     import run_sql
 
     parser = argparse.ArgumentParser(description="Check the app's grants against sql/governance/grants.sql.")
-    parser.add_argument("--app", default="enrollment-explorer")
+    parser.add_argument("--app", default="dmv-school-explorer")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument(

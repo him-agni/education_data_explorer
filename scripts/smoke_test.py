@@ -12,7 +12,7 @@
     4. grants     the app's identity holds exactly the grants in sql/governance/grants.sql
 
 Usage:
-    python scripts/smoke_test.py --app enrollment-explorer
+    python scripts/smoke_test.py --app dmv-school-explorer
 Exit code 0 when every check passes, 1 otherwise. Genie is asked as the person running the script, not as the
 app's identity (there is no way to sign in as it from a laptop); the app's identity is covered by check 4, by
 the daily monitor's failed-answer rule, and by a browser check.
@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     from genie_client import GenieClient
 
     parser = argparse.ArgumentParser(description="Smoke test after a deploy.")
-    parser.add_argument("--app", default="enrollment-explorer")
+    parser.add_argument("--app", default="dmv-school-explorer")
     parser.add_argument("--catalog", type=run_sql.identifier, default="workspace")
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     args = parser.parse_args(argv)

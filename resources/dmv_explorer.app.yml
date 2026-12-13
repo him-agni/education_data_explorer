@@ -3,9 +3,8 @@
 # table grants (sql/governance/grants.sql), which a bundle resource cannot express.
 #   databricks bundle deploy && databricks bundle run dmv_explorer     # upload the code and (re)start the app
 #
-# v2 switch-over (docs/switchover_v2.md, D-049): this app replaces enrollment-explorer, the v1 app. That one
-# was unbound from the bundle (bundle deployment unbind explorer), so it keeps its v1 code and space until
-# stage 4 deletes it; a bundle allows only one app per source folder.
+# v2 switch-over (docs/switchover_v2.md, D-049): this app replaced enrollment-explorer, the v1 app, which was
+# unbound from the bundle (a bundle allows one app per source folder) and deleted at stage 4.
 
 resources:
   apps:
