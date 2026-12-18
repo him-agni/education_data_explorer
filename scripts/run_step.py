@@ -4,7 +4,8 @@
     silver   full rebuild of the cleaned tables and the quarantine
     gold     full rebuild of the gold tables and dataset_info, their comments and keys, in the staging
              schema gold_next (D-035)
-    publish  copy the checked gold_next into gold, the tables the app and Genie read (after check_gold)
+    publish  copy the checked gold_next into gold, the tables the app and Genie read (after check_gold),
+             in one transaction (scripts/publish.py, D-052)
 
 --sources (default urban) names the raw sources to load (D-043). Urban's files are in --raw-root and its SQL
 in sql/bronze/*.sql. Each other source's files are in the folder of its name beside --raw-root, with its
@@ -43,6 +44,7 @@ import check_bronze  # noqa: E402
 import check_gold  # noqa: E402
 import check_silver  # noqa: E402
 import ops_log  # noqa: E402
+import publish as publish_gold  # noqa: E402
 import run_sql  # noqa: E402
 
 STEPS = ("bronze", "silver", "gold", "publish")
@@ -157,13 +159,28 @@ def main(argv: list[str] | None = None) -> int:
         for statement in constraint_drops(rows, schema):
             execute(statement)
 
-    def publish() -> None:
-        """Copy the checked gold_next into gold, table by table (D-035).
+    def publish() -> str:
+        """Publish the checked gold_next into gold in one transaction (D-052), or table by table when a
+        release changes tables, columns or keys. Runs only after check_gold passed on gold_next. Returns
+        how it published, for ops.run_log. Rollback: RESTORE TABLE ... TO VERSION AS OF, per table."""
+        pairs = [(name(table, staged=True), name(table)) for table in PUBLISHED]
+        mode, why = publish_gold.run(
+            pairs,
+            lambda sql: run_sql.query_rows(client, warehouse_id, args.catalog, sql),
+            execute,
+            table_by_table=copy_table_by_table,
+        )
+        print(f"published {len(pairs)} tables {mode.replace('_', ' ')}: {why}")
+        for table in PUBLISHED:
+            staged_rows, live_rows = count([table], staged=True), count([table])
+            if staged_rows != live_rows:
+                raise RuntimeError(f"{table}: {staged_rows} rows staged but {live_rows} published")
+        return f"published {mode.replace('_', ' ')}: {why}"
 
-        Runs only after check_gold passed on gold_next. DEEP CLONE keeps each table's grants, and copies its
-        keys too (pointing at gold_next), so the copied keys are dropped and the project's keys re-added.
-        The previous gold stays available through Delta time travel (RESTORE TABLE ... TO VERSION AS OF).
-        """
+    def copy_table_by_table() -> None:
+        """The previous publish (D-035), for a release that changes tables, columns or keys. DEEP CLONE keeps
+        each table's grants, and copies its keys too (pointing at gold_next), so the copied keys are dropped
+        and the project's keys re-added."""
         live = f"{prefix}gold"
         drop_constraints(live)
         for table in PUBLISHED:
@@ -173,10 +190,6 @@ def main(argv: list[str] | None = None) -> int:
         run_sql.run_file(
             client, warehouse_id, args.catalog, repo_root / KEYS_SQL, {"catalog": args.catalog}, prefix
         )
-        for table in PUBLISHED:
-            staged_rows, live_rows = count([table], staged=True), count([table])
-            if staged_rows != live_rows:
-                raise RuntimeError(f"{table}: {staged_rows} rows staged but {live_rows} published")
 
     def ledger_state() -> dict[str, str]:
         sql = bronze_ledger.ledger_query(run_sql.redirect(bronze_ledger.LEDGER_TABLE, prefix))
@@ -235,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         if args.step == "publish":
-            publish()
+            row["message"] = publish()
         stage = (lambda sql: run_sql.stage_gold(sql, prefix)) if args.step == "gold" else None
         if args.step == "bronze":  # each source's SQL reads its own folder and names its own pull date
             for source, path in bronze_sql(repo_root, args.sources):

@@ -22,6 +22,7 @@ import streamlit as st
 from databricks.sdk import WorkspaceClient
 
 import citations
+import claims
 import config
 import demo
 import events
@@ -386,6 +387,9 @@ def show_entry(entry: dict, index: int) -> None:
             st.caption(f"Scope: {entry['scope']}")
         if entry.get("text"):
             st.text(guard.plain_text(entry["text"]))
+            unbacked = claims.entry_note(entry)  # numbers in the words that the table does not hold (D-052)
+            if unbacked:
+                st.warning(unbacked)
         if kind == "answer":
             show_table_and_chart(entry, index)
         elif kind == "empty":

@@ -194,3 +194,10 @@ def test_main_fails_on_an_empty_answer(tmp_path, monkeypatch):
     monkeypatch.setattr(pc.requests, "Session", lambda: session)
     code = pc.main(["--out", str(tmp_path), "--states", "11", "--datasets", "acs_tract", "--pause", "0"])
     assert code == 1
+
+
+def test_in_the_job_census_files_go_beside_the_urban_folder():
+    """v2 Phase 8: the job knows only Urban's raw folder; the Census folder sits beside it."""
+    args = pc.build_parser().parse_args(["--raw-root", "/Volumes/workspace/bronze/raw/urban"])
+    assert str(pc.output_folder(args)).replace("\\", "/") == "/Volumes/workspace/bronze/raw/census"
+    assert str(pc.output_folder(pc.build_parser().parse_args([]))).replace("\\", "/") == "raw/v2/census"

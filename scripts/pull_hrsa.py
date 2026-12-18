@@ -123,12 +123,22 @@ def sheet_rows(data: bytes) -> list[dict]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Pull HRSA's ZIP code to ZIP area crosswalk.")
     parser.add_argument("--out", default="raw/v2/hrsa", help="output folder (default raw/v2/hrsa)")
+    parser.add_argument(
+        "--raw-root", default=None, help="Urban's raw folder: write into the folder beside it (the job's way)"
+    )
     return parser
+
+
+def output_folder(args) -> pathlib.Path:
+    """--out, or in the job the hrsa folder beside Urban's raw folder (v2 Phase 8)."""
+    from check_bronze import source_root
+
+    return pathlib.Path(source_root(args.raw_root, "hrsa") if args.raw_root else args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    out_dir = pathlib.Path(args.out)
+    out_dir = output_folder(args)
     try:
         workbook = b"".join(download_chunks(requests.Session(), URL))
         rows = sheet_rows(workbook)

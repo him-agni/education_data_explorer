@@ -1,9 +1,16 @@
 # The pipeline job: optional pull, then each layer is built and checked before the next one starts.
 #
-#   should_pull -> pull -> bronze -> check_bronze -> silver -> check_silver -> gold -> check_gold -> publish_gold
+#   should_pull -> pull -> pull_census -> pull_geocode -> pull_hrsa -> bronze -> check_bronze -> silver
+#               -> check_silver -> gold -> check_gold -> publish_gold
+#
+# With pull=true the job pulls every source it may pull by script (v2 Phase 8): Urban, the Census Bureau
+# (ACS and block data, key from the secret), the Census geocoder (schools without a 2020 tract) and HRSA's
+# ZIP crosswalk, each into its folder beside raw_root. Zillow is downloaded by hand only (D-040). The pulls run
+# one after another: the Census pull and the geocoder write the same census manifest.
 #
 # gold builds into the staging schema gold_next and check_gold checks it there; only then does publish_gold copy
-# it into gold, the tables the app and Genie read. A failed gold rule leaves the published gold as it was (D-035).
+# it into gold, the tables the app and Genie read, in one transaction (D-052). A failed gold rule leaves the
+# published gold as it was (D-035).
 #
 # A failed data-quality rule makes its check task fail, so the next layer is never built on bad data and the
 # failure email goes out. Every step writes ops.run_log; every check writes ops.dq_results.
@@ -37,8 +44,8 @@ resources:
           default: ${var.catalog}
         - name: raw_root
           default: /Volumes/${var.catalog}/bronze/raw/urban
-        # raw sources loaded into bronze (D-043): the others sit beside raw_root. The pull task fetches Urban
-        # only; the Census, geocoder and HRSA pulls run from the laptop and Zillow is downloaded by hand.
+        # raw sources loaded into bronze (D-043): the others sit beside raw_root. The pull tasks fetch Urban,
+        # Census, geocoder and HRSA (v2 Phase 8); Zillow is downloaded by hand.
         - name: sources
           default: urban,census,hrsa,zillow
         - name: schema_prefix
@@ -73,14 +80,46 @@ resources:
               - "--datasets={{job.parameters.datasets}}"
               - "--out={{job.parameters.raw_root}}"
 
-        # bronze runs after either branch: "no pull" (should_pull false) or a successful pull. Depending on
-        # pull alone does not work: when pull is skipped, Databricks skips everything after it, even with
-        # run_if NONE_FAILED, and still reports the run as a success (seen 2026-12-02).
+        - task_key: pull_census  # ACS by ZIP area and tract, and the block data for the 2010-to-2020 weights
+          depends_on:
+            - task_key: pull
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/pull_census.py
+            parameters:
+              - "--states={{job.parameters.states}}"
+              - "--raw-root={{job.parameters.raw_root}}"
+
+        - task_key: pull_geocode  # 2020 tracts of schools Urban has none for; reads Urban's new files
+          depends_on:
+            - task_key: pull_census
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/pull_geocode.py
+            parameters:
+              - "--raw-root={{job.parameters.raw_root}}"
+
+        - task_key: pull_hrsa  # HRSA's ZIP code to ZIP area crosswalk
+          depends_on:
+            - task_key: pull_geocode
+          max_retries: 1
+          environment_key: default
+          spark_python_task:
+            python_file: ../scripts/pull_hrsa.py
+            parameters:
+              - "--raw-root={{job.parameters.raw_root}}"
+
+        # bronze runs after either branch: "no pull" (should_pull false) or the last pull. Depending on the
+        # pulls alone does not work: when they are skipped, Databricks skips everything after them, even
+        # with run_if NONE_FAILED, and still reports the run as a success (seen 2026-12-02). A failed pull
+        # stops the chain, so bronze does not run and the failure email goes out.
         - task_key: bronze
           depends_on:
             - task_key: should_pull
               outcome: "false"
-            - task_key: pull
+            - task_key: pull_hrsa
           run_if: AT_LEAST_ONE_SUCCESS
           max_retries: 1
           environment_key: default
@@ -181,7 +220,7 @@ resources:
         - task_key: publish_gold
           depends_on:
             - task_key: check_gold
-          max_retries: 1  # publishing repeats safely: each table is replaced whole
+          max_retries: 1  # publishing repeats safely: one transaction, every table replaced whole
           environment_key: default
           spark_python_task:
             python_file: ../scripts/run_step.py

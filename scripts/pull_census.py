@@ -369,7 +369,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--profile", default=os.environ.get("DATABRICKS_CONFIG_PROFILE"))
     parser.add_argument("--pause", type=float, default=0.2, help="seconds between API requests (default 0.2)")
     parser.add_argument("--dry-run", action="store_true", help="print the files it would write and exit")
+    parser.add_argument(
+        "--raw-root", default=None, help="Urban's raw folder: write into the folder beside it (the job's way)"
+    )
     return parser
+
+
+def output_folder(args) -> pathlib.Path:
+    """--out, or in the job the census folder beside Urban's raw folder (v2 Phase 8)."""
+    from check_bronze import source_root
+
+    return pathlib.Path(source_root(args.raw_root, "census") if args.raw_root else args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -386,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{dataset}: {pull['file']}")
         return 0
 
-    out_dir = pathlib.Path(args.out)
+    out_dir = output_folder(args)
     census = Census(requests.Session(), census_key(args.profile), pause=args.pause)
     manifest_path = out_dir / "manifest.json"
     manifest = load_manifest(manifest_path)
