@@ -38,7 +38,7 @@ How each number was measured: `docs/evaluation_report.md` and `docs/metrics.md`.
 
 ### Known limitations
 
-- **Free Edition.** The app stops 24 hours after it starts; restart it with `databricks bundle run dmv_explorer`. Only people with access to the workspace can reach it.
+- **Free Edition.** The app stops 24 hours after it starts; restart it with `databricks bundle run dmv_explorer`. When the owner has not signed in for a while, Free Edition pauses all compute until they sign in to the web UI. Only people with access to the workspace can reach it.
 - **One source is a hand download.** The job pulls Urban, Census, geocoder and HRSA data; the Zillow file is downloaded by hand, as Zillow's terms require.
 - **ZIP areas are not attendance zones.** The schools of a ZIP area are the schools located in it, not the schools its children attend.
 - **Source limits.** Census figures are 5-year estimates for two periods; MEPS ends with 2022-23 and Title I with 2021-22; Zillow values are not adjusted for prices.

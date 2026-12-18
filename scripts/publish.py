@@ -13,12 +13,17 @@ inside one. So:
                   (the caller's function), then the feature is switched on for every table, so the next
                   release is atomic again.
 
+Comments: the gold SQL is staged by rewriting gold. to gold_next. everywhere, so gold_next's comments name
+gold_next ("Join to gold_next.dmv_jurisdiction"). Both paths copy them with the staging schema's name changed
+to the live one (live_wording), so the published comments name gold (found in the rebuild rehearsal, D-052).
+
 run() takes the warehouse's query and execute functions, so it is tested with fakes (tests/test_publish.py).
 Rollback is unchanged: RESTORE TABLE ... TO VERSION AS OF, per table (the block is one version of each).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 FEATURE = "delta.feature.catalogManaged"
@@ -95,17 +100,26 @@ def _quote(text: str) -> str:
     return "'" + text.replace("\\", "\\\\").replace("'", "''") + "'"
 
 
+def live_wording(comment: str, staged_schema: str, live_schema: str) -> str:
+    """A staged comment as the published table should read: gold_next.x -> gold.x (r8_gold_next.x ->
+    r8_gold.x). The word boundary leaves a longer name alone (r8_gold_next is not gold_next)."""
+    return re.sub(rf"\b{re.escape(staged_schema)}\.", f"{live_schema}.", comment)
+
+
 def comment_sql(pairs, staged_cols, live_cols, staged_comments, live_comments) -> list[str]:
-    """COMMENT statements for the table and column comments that differ, gold_next's wording winning."""
+    """COMMENT statements for the table and column comments that differ, gold_next's wording winning, with the
+    live schema's name in place of the staging schema's."""
     out = []
     for staged, live in pairs:
-        s_table, l_table = _schema_table(staged)[1], _schema_table(live)[1]
-        if staged_comments.get(s_table, "") != live_comments.get(l_table, ""):
-            out.append(f"COMMENT ON TABLE {live} IS {_quote(staged_comments.get(s_table, ''))}")
+        (s_schema, s_table), (l_schema, l_table) = _schema_table(staged), _schema_table(live)
+        wanted = live_wording(staged_comments.get(s_table, ""), s_schema, l_schema)
+        if wanted != live_comments.get(l_table, ""):
+            out.append(f"COMMENT ON TABLE {live} IS {_quote(wanted)}")
         live_by_name = {c: comment for c, _, comment in live_cols.get(l_table, [])}
         for column, _, comment in staged_cols.get(s_table, []):
-            if comment != live_by_name.get(column, ""):
-                out.append(f"COMMENT ON COLUMN {live}.{column} IS {_quote(comment)}")
+            wanted = live_wording(comment, s_schema, l_schema)
+            if wanted != live_by_name.get(column, ""):
+                out.append(f"COMMENT ON COLUMN {live}.{column} IS {_quote(wanted)}")
     return out
 
 
@@ -128,11 +142,12 @@ def run(
         table_by_table()
         for _, live in pairs:  # recreated by the copy: switch the feature on for the next release
             execute(enable_sql(live))
-        return mode, why
-    for _, live in pairs:
-        if not _managed(query, live):
-            execute(enable_sql(live))
-    execute(atomic_sql(pairs))
+        metadata = read_metadata(pairs, query)  # the copy brought gold_next's comments: name gold in them
+    else:
+        for _, live in pairs:
+            if not _managed(query, live):
+                execute(enable_sql(live))
+        execute(atomic_sql(pairs))
     _, staged_cols, live_cols, _, _, staged_comments, live_comments = metadata
     for statement in comment_sql(pairs, staged_cols, live_cols, staged_comments, live_comments):
         execute(statement)

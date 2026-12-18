@@ -42,6 +42,6 @@ Free Edition offers no uptime guarantee and stops the app 24 hours after each st
 | App events kept longer than 90 days: 0 | 0 | `monitor.app_events_past_retention` |
 | Known vulnerabilities in pinned dependencies: 0 | 0 | pip-audit in CI |
 | Secrets in git history: 0 | 0 | gitleaks in CI |
-| Rebuild from nothing, following the runbook: under 30 minutes | 12 minutes for v1 (D-028). v2 is not rehearsed; its pipeline run alone takes about 28 minutes, so the target is at risk | rebuild rehearsal |
+| Rebuild from nothing, following the runbook: under 30 minutes | **Missed for v2:** 83 minutes for the job with every pull (pulls 52.5, build, checks and publish 29.7), plus a few minutes of setup, rehearsed into fresh `r8_` schemas on 2026-12-18 (D-052). The pulls are the floor: Urban's API alone took 45.7 minutes. With the raw files kept, about 30 minutes. v1: 12 minutes (D-028) | rebuild rehearsal |
 | Cost per Genie answer at list price: under $0.02 | $0.0043 (101 answers, 2026-12-13) | `scripts/cost_report.py` |
 | Thumbs-down ratings: under 20% of ratings, each one reviewed monthly | 0 of 14 (31 days to 2026-12-13) | `scripts/feedback_review.py` |

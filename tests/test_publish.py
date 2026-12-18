@@ -99,6 +99,40 @@ def _metadata(fake):
     return publish.read_metadata(PAIRS, fake.query)
 
 
+def test_comments_naming_the_staging_schema_name_the_live_one_once_published():
+    """Gold is staged by rewriting gold. to gold_next., comments included (rebuild rehearsal, 2026-12-18)."""
+    staged = {**COLUMNS, "a": [("id", "int", "Join to gold_next.b."), ("n", "bigint", "rows")]}
+    fake = FakeWarehouse(staged=staged)
+    fake.table_comments["gold_next"]["b"] = "Built from gold_next.a; see gold_next.a."
+    publish.run(PAIRS, fake.query, fake.execute)
+    comments = [s for s in fake.executed if s.startswith("COMMENT")]
+    assert comments == [
+        "COMMENT ON COLUMN gold.a.id IS 'Join to gold.b.'",
+        "COMMENT ON TABLE gold.b IS 'Built from gold.a; see gold.a.'",
+    ]
+    live = {**COLUMNS, "a": [("id", "int", "Join to gold.b."), ("n", "bigint", "rows")]}
+    fake = FakeWarehouse(staged=staged, live=live)  # already published: nothing to change
+    publish.run(PAIRS, fake.query, fake.execute)
+    assert not any(s.startswith("COMMENT") for s in fake.executed)
+
+
+def test_a_prefixed_staging_name_is_rewritten_but_a_longer_one_is_left_alone():
+    assert publish.live_wording("see r8_gold_next.a", "r8_gold_next", "r8_gold") == "see r8_gold.a"
+    assert publish.live_wording("see r8_gold_next.a", "gold_next", "gold") == "see r8_gold_next.a"
+
+
+def test_table_by_table_names_the_live_schema_in_the_copied_comments():
+    staged = {"a": [("id", "bigint", "Join to gold_next.b.")], "b": [("id", "int", "")]}
+    fake = FakeWarehouse(staged=staged)
+
+    def deep_clone():  # the copy brings gold_next's comments along as they are
+        fake.schemas["gold"] = {table: list(cols) for table, cols in staged.items()}
+
+    mode, _ = publish.run(PAIRS, fake.query, fake.execute, table_by_table=deep_clone)
+    assert mode == "table_by_table"
+    assert "COMMENT ON COLUMN gold.a.id IS 'Join to gold.b.'" in fake.executed
+
+
 def test_table_by_table_runs_the_old_copy_then_switches_the_feature_on():
     fake = FakeWarehouse(staged={**COLUMNS, "b": [("id", "bigint", "")]}, managed=())
     copied = []

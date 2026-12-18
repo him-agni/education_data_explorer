@@ -42,7 +42,7 @@ databricks bundle run dmv_explorer        # from main: redeploys app/ and starts
 databricks apps get dmv-school-explorer   # compute_status ACTIVE and app_status RUNNING = up
 ```
 
-The Databricks UI also works: Compute, Apps, dmv-school-explorer, Start. If the app then says it "has not been deployed yet" (Free Edition once stopped it "due to workspace or account status" and dropped its deployment, 2026-12-13), use `bundle run`, which deploys the code again.
+The Databricks UI also works: Compute, Apps, dmv-school-explorer, Start. If the app then says it "has not been deployed yet" (Free Edition stops it "due to workspace or account status" when it pauses the workspace; sign in to the web UI first, see "Free Edition limits that matter"), use `bundle run`, which deploys the code again.
 
 ### Check that everything works
 
@@ -174,7 +174,8 @@ WHERE run_id = '<run id>' AND status = 'fail';
 
 ## Free Edition limits that matter
 
-- Apps stop 24 hours after they start (see "Restart the app"). Once, an app was also stopped "due to workspace or account status" and lost its deployment.
+- Apps stop 24 hours after they start (see "Restart the app").
+- **Free Edition pauses all compute when the owner has not signed in for a while.** The app says "stopped due to workspace or account status", the warehouse will not start ("Cannot create the resource, please try again later") and scheduled jobs do not run (the daily maintenance run of 2026-12-18 never started). Sign in to the web UI ("Welcome back, your workload was paused as you were away"), then `databricks bundle run dmv_explorer`, then `python scripts/smoke_test.py`. Seen on 2026-12-13 (the app also lost its deployment) and 2026-12-18.
 - A bundle allows only one app per source folder, which is why the old app was unbound from the bundle at the switch-over (`databricks bundle deployment unbind`).
 - At most a handful of apps per account (not confirmed; two ran side by side during the switch-over).
 - One 2X-Small SQL warehouse, shared by the job, Genie, the app and evaluation runs.
@@ -183,7 +184,7 @@ WHERE run_id = '<run id>' AND status = 'fail';
 
 ## Rebuilding from nothing
 
-Rehearsed for v1 on 2026-12-02 (D-028): the job, Genie space, app, and silver and gold tables were deleted and rebuilt with these steps in 12 minutes, and the tables came back identical. v2 adds the raw pulls from the laptop (step 4) and has not been rehearsed from nothing; its silver and gold were rebuilt in the build schemas and found identical to live gold (2026-12-13). The order matters, because each step needs the one before.
+Rehearsed for v1 on 2026-12-02 (D-028): the job, Genie space, app, and silver and gold tables were deleted and rebuilt with these steps in 12 minutes, and the tables came back identical. v2 was rehearsed on 2026-12-18 (D-052) without touching live: the deployed job with `pull=true` into fresh `r8_` schemas (set up like step 1b, owned by the pipeline principal) pulled every source but Zillow and built, checked and published every layer in 83 minutes, and silver and gold came out identical to live (`scripts/compare_tables.py --right-prefix r8_`). The job, Genie space and app steps were not repeated; they are unchanged since v1. The order matters, because each step needs the one before.
 
 1. **Workspace objects:** schemas `bronze`, `silver`, `gold`, `gold_next` and `ops` in catalog `workspace`, and the Volume `bronze.raw`:
    `CREATE SCHEMA IF NOT EXISTS workspace.<name>` (five times), then `CREATE VOLUME IF NOT EXISTS workspace.bronze.raw`.
@@ -195,7 +196,7 @@ Rehearsed for v1 on 2026-12-02 (D-028): the job, Genie space, app, and silver an
    - `python scripts/run_sql.py sql/governance/pipeline_grants.sql --set pipeline_sp=<application id> --set maintainer=<your user name>`: it creates `ops_backup` and the event volume, keeps your full rights, and makes the principal the owner of the schemas and volumes.
 2. **Local settings:** create `.databricks/bundle/dev/variable-overrides.json` with `{"alert_email": "<address>"}`. Step 5 adds `genie_space_id` to the same file.
 3. **Job:** `databricks bundle deploy`. On a first deploy this creates the job, then stops at the app with "no value for genie_space_id". That is expected: the Genie space does not exist yet.
-4. **Data:** first the Zillow file, downloaded by hand and registered ("Neighborhood sources" above), copied into `bronze.raw/zillow`. Then `databricks bundle run education_pipeline --params pull=true` (about 57 minutes of pulls, then about 28 of building). It pulls Urban, Census, geocoder and HRSA, then builds and checks every layer. Leave out `pull=true` if the raw files are still in the Volume.
+4. **Data:** first the Zillow file, downloaded by hand and registered ("Neighborhood sources" above), copied into `bronze.raw/zillow`. Then `databricks bundle run education_pipeline --params pull=true` (about 53 minutes of pulls, then about 30 of building, checking and publishing: 83 minutes in the 2026-12-18 rehearsal). It pulls Urban, Census, geocoder and HRSA, then builds and checks every layer. Leave out `pull=true` if the raw files are still in the Volume.
 5. **Genie space:** `python scripts/genie_space.py deploy`. It needs the gold tables from step 4. It creates the space and records its ID for the bundle.
 6. **App:** `databricks bundle deploy` (now creates the app), then `databricks bundle run dmv_explorer`. The app keeps the same URL, but gets a **new identity**.
 7. **Grants:** `python scripts/run_sql.py sql/governance/grants.sql --set app_sp=<new application id>` (from `databricks apps get dmv-school-explorer`). Until this step, `check_grants.py` reports all 18 grants missing, which is a useful check that it detects drift.
