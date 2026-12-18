@@ -94,7 +94,7 @@ There are no test scores, staff other than teachers, spending, attendance, crime
 - **Least privilege.** The app's identity can read the published tables (granted one by one) and write sealed event files it cannot open. A daily drift check fails on any missing **or extra** grant on the schemas, tables and volumes it inspects. The jobs run as a service principal that owns only the project's schemas, not as a person (D-026, D-032).
 - **Privacy and operations.** Emails, phone numbers, ID numbers and street addresses are removed before a question reaches Genie (names are not), and questions are kept 90 days, both in the app's log and in Genie's conversations. A daily job loads app events, applies the retention, takes weekly backups and runs monitoring rules that email on failure (D-032). On the 1st of each month the job checks the Urban Institute for a new or revised school year (D-039).
 - **Tested failure paths.** Corrupted files were fed to the job on purpose. Each was caught at the right layer, and the job stopped and emailed.
-- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 580 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
+- **CI** on GitHub Actions (Python 3.12): ruff, sqlfluff, 608 unit tests, pip-audit, and gitleaks over the whole history, with actions pinned to commit SHAs. No cloud credentials are stored in GitHub.
 - **Decisions are written down:** 50 numbered decisions in [docs/decision_log.md](docs/decision_log.md), each with the evidence behind it.
 
 ## Repository layout
@@ -119,7 +119,7 @@ You need a Databricks workspace (Free Edition works), the Databricks CLI, Python
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows Git Bash: .venv/Scripts/activate
 pip install -r requirements-dev.txt
-pytest                                                   # 580 unit tests, no workspace needed
+pytest                                                   # 608 unit tests, no workspace needed
 databricks auth login --profile <your-profile>
 ```
 
@@ -148,8 +148,8 @@ Choices made on purpose, and what was given up:
   - ZIP areas are not school attendance zones: "the schools of a ZIP area" means the schools located in it, not the schools its children attend.
   - Census figures are 5-year estimates for two periods; MEPS ends with 2022-23 and Title I with 2021-22. Zillow values are not adjusted for prices.
   - About 1 school list in 10 comes back without coordinates, so the app shows the table without a map.
-  - The v1 teardown-and-rebuild was rehearsed (12 minutes); v2's was not. A full v2 job run takes about 28 minutes.
-  - Gold is published table by table, not in one transaction. Rate limits and the answer cache live in one app process. Nothing outside Databricks watches the daily job.
+  - A v2 rebuild from nothing takes about 83 minutes, mostly the pulls (Urban's API alone takes about 46), against a 30-minute target; rehearsed into fresh schemas on 2026-12-18 with identical results.
+  - Rate limits and the answer cache live in one app process. Nothing outside Databricks watches the daily job.
   - MLflow tracing is off in the app: on Free Edition the app cannot reach the cloud storage MLflow uploads trace contents to (D-038).
 
 Goals with current measurements: [targets](docs/targets.md). What went wrong and what changed because of it: [postmortems](docs/postmortems/).
